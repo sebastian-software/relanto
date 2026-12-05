@@ -3708,13 +3708,25 @@ export function runRetention(now = nowIso()): void {
  * atomically via a conditional UPDATE to prevent double-processing.
  *
  * @param limit - Maximum number of jobs to process in this tick. Defaults to 10.
+ * @param options - Optional controls for this tick.
+ * @param options.shouldStop - Checked before every claim, never after one. When it
+ *   returns `true`, the tick stops without claiming another job. A job that has
+ *   already been claimed always finishes processing; jobs not yet claimed stay
+ *   `queued` or `retry_scheduled` for a later tick.
  * @returns The final state of each processed job.
  */
-export async function processDueJobs(limit = 10): Promise<MailJob[]> {
+export async function processDueJobs(
+  limit = 10,
+  options: { shouldStop?: () => boolean } = {},
+): Promise<MailJob[]> {
   reapTimedOutProcessingJobs();
   const processed: MailJob[] = [];
 
   for (let index = 0; index < limit; index += 1) {
+    if (options.shouldStop?.()) {
+      break;
+    }
+
     const claimedJob = claimNextDueJob(nowIso());
 
     if (!claimedJob) {

@@ -19,7 +19,7 @@ function tickWorker(): void {
 
   tickInFlight = true;
 
-  currentTick = processDueJobs()
+  currentTick = processDueJobs(undefined, { shouldStop: () => shuttingDown })
     .catch((error: unknown) => {
       console.error("[mailer-worker]", error);
     })
@@ -151,7 +151,8 @@ export async function waitForCurrentTick(timeoutMs = getShutdownTimeoutMs()): Pr
  * Initiates a graceful shutdown of the in-process worker.
  *
  * Stops the interval timers, drains the current in-flight tick (up to the
- * configured or provided timeout), closes the SQLite database, and by default
+ * configured or provided timeout; the tick finishes its claimed job but claims
+ * no new ones), closes the SQLite database, and by default
  * terminates the process with exit code 0. Pass `exit: false` in tests or
  * embedding contexts where process termination is undesirable.
  *
