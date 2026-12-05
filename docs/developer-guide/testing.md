@@ -73,7 +73,7 @@ Schlägt einer dieser Tests fehl, blockiert das auch den lokalen Gate `pnpm agen
 
 ## Backup-Skript-Test
 
-`scripts/test-backup-script.sh` prüft `deploy/backup-relanto-data.sh` und `deploy/restore-relanto-data.sh` gegen echte Podman-Volumes: leeres Volume, falsch geschriebener Datenbankname, gültiger abweichender Name, Nicht-SQLite-Datei, ungültige Eingaben, fehlendes Volume und ein nicht lesbares Restore-Archiv.
+`scripts/test-backup-script.sh` prüft `deploy/backup-relanto-data.sh` und `deploy/restore-relanto-data.sh` gegen echte Podman-Volumes: leeres Volume, falsch geschriebener Datenbankname, gültiger abweichender Name, Nicht-SQLite-Datei, ungültige Eingaben, fehlendes Volume, ein nicht lesbares Restore-Archiv und ein fehlendes Restore-Volume.
 
 ```bash
 RELANTO_BACKUP_TEST_REQUIRE_PODMAN=1 bash scripts/test-backup-script.sh

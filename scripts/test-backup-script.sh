@@ -392,6 +392,23 @@ scenario_9_fatal_copy_form() {
   assert "probe confirms fatal copy form (got '${probe_out}')" grep -qxF -- probe-ok <<<"$probe_out"
 }
 
+scenario_10_restore_missing_volume() {
+  local volume dir archive
+  volume="${VOLUME_PREFIX}restore-missing"
+  dir="$(new_dir s10)" || fatal "could not create directory s10"
+  mkdir "${dir}/content"
+  printf 'from archive\n' >"${dir}/content/restored.txt"
+  archive="${dir}/backup.tar.gz"
+  tar -C "${dir}/content" -czf "$archive" . || fatal "could not create test archive"
+
+  run_restore "$volume" --yes "$archive"
+  assert "exit status is non-zero (got ${rc})" test "$rc" -ne 0
+  assert "stderr names the volume" grep -qF -- "'${volume}' does not exist" "$ERR"
+  assert "stderr names RELANTO_VOLUME_NAME" grep -qF -- "RELANTO_VOLUME_NAME" "$ERR"
+  assert "stdout does not report success" bash -c '! grep -q "Restore completed" "$1"' _ "$OUT"
+  assert "volume was not created" bash -c '! podman volume exists "$1"' _ "$volume"
+}
+
 # --- runner ------------------------------------------------------------------
 
 run_scenario() {
@@ -425,6 +442,7 @@ run_scenario scenario_6_target_is_directory "6 target path that is a directory i
 run_scenario scenario_7_missing_volume "7 missing volume fails without creating it"
 run_scenario scenario_8_restore_unreadable_archive "8 restore refuses an unreadable archive"
 run_scenario scenario_9_fatal_copy_form "9 copy form makes find fail when cp fails"
+run_scenario scenario_10_restore_missing_volume "10 restore against a missing volume fails without creating it"
 
 if ((failed_count > 0)); then
   echo "FAIL: ${failed_count} scenario(s) failed." >&2

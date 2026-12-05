@@ -406,7 +406,10 @@ Eine Datenbank in einem Unterverzeichnis des Volumes wird nicht mehr unterstütz
 Auch `ARCHIVE_PATH` wird vor dem Start geprüft: Er darf nicht auf `/` enden und kein Symlink oder bestehendes Verzeichnis sein.
 
 Das fertige Archiv hat den Modus `0600`, weil es personenbezogene Mailer-Daten enthält.
-Restore muss deshalb als Besitzer des Archivs oder als root laufen. Ist das Archiv nicht lesbar, bricht Restore ab, bevor das Volume angefasst wird.
+Restore muss als derselbe Benutzer laufen, dessen Podman das Volume gehört – im rootless-Betrieb normalerweise der Besitzer des Archivs. Der Benutzer `root` hat einen eigenen Podman-Speicher und eignet sich nur für rootful-Deployments.
+Ist dieser Benutzer nicht der Besitzer des Archivs, muss das Archiv zuvor für ihn lesbar gemacht werden.
+Existiert das Volume (`RELANTO_VOLUME_NAME`, Standard `relanto-data`) im Podman des aufrufenden Benutzers nicht oder ist das Archiv nicht lesbar, bricht Restore mit Exit-Code 1 ab, bevor das Volume angefasst wird.
+Auf einem neuen Host muss das Volume deshalb vorher als dieser Benutzer angelegt werden, zum Beispiel mit `podman volume create relanto-data`.
 
 Nach einem harten Abbruch (SIGKILL) kann im Backup-Verzeichnis eine Datei der Form `.<name>.partial.XXXXXX` zurückbleiben.
 Sie kann personenbezogene Daten enthalten und sollte geprüft und gelöscht werden. Sie passt nie auf Rotationsmuster wie `*.tar.gz`, wird also nicht automatisch aufgeräumt.
