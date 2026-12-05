@@ -173,26 +173,26 @@ function formatIssueCount(count: unknown, issuePaths: unknown): string | undefin
   return `${label}: ${value}`;
 }
 
+function formatTruncationHint(marker: unknown): string | undefined {
+  return marker === true ? t`Details truncated` : undefined;
+}
+
 export function formatDetails(failure: ApiRequestFailure): string {
+  if (failure.detailsUnreadable === true) {
+    return t`Details unreadable`;
+  }
+
   if (!failure.details) {
     return "";
   }
 
-  const parts: string[] = [];
-  const expected = formatExpectedScope(failure.details.expectedScope);
-  if (expected !== undefined) {
-    parts.push(expected);
-  }
-
-  const paths = formatIssuePathsField(failure.details.issuePaths);
-  if (paths !== undefined) {
-    parts.push(paths);
-  }
-
-  const count = formatIssueCount(failure.details.issueCount, failure.details.issuePaths);
-  if (count !== undefined) {
-    parts.push(count);
-  }
+  const { details } = failure;
+  const parts = [
+    formatExpectedScope(details.expectedScope),
+    formatIssuePathsField(details.issuePaths),
+    formatIssueCount(details.issueCount, details.issuePaths),
+    formatTruncationHint(details.detailsTruncated),
+  ].filter((part): part is string => part !== undefined);
 
   return parts.join(" · ");
 }

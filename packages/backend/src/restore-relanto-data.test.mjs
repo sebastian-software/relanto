@@ -59,6 +59,10 @@ function writeExecutable(filePath, content) {
 
 const fakePodman = `#!/bin/sh
 printf '%s\\n' "$*" >> "$FAKE_PODMAN_LOG"
+if [ "$1 $2" = "volume exists" ]; then
+  [ -d "$FAKE_VOLUMES_DIR/$3" ]
+  exit $?
+fi
 if [ "$1 $2" = "container exists" ]; then
   [ -d "$FAKE_STATE_DIR/$3" ]
   exit $?

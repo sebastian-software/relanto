@@ -391,9 +391,36 @@ Hinweise:
 - Gesichert werden die persistenten App-Daten im Volume, aktuell insbesondere `mailer.sqlite`.
 - Secrets, Quadlet-Dateien und andere Host-Konfigurationen sind nicht Teil dieses Backups.
 
+Das Backup schlägt fehl (Exit-Code ungleich 0, keine Zeile „Backup written to …“), wenn
+
+- das Volume nicht existiert (es wird nie angelegt; `RELANTO_VOLUME_NAME` prüfen),
+- die konfigurierte Datenbankdatei im Volume fehlt (Standard: `mailer.sqlite`, anpassbar über `RELANTO_DB_FILENAME`),
+- das Kopieren einer anderen Datei aus dem Volume scheitert oder
+- der konsistente SQLite-Snapshot scheitert, etwa weil die Datei keine SQLite-Datenbank ist.
+
+Ein leeres oder falsch benanntes Volume und ein Tippfehler im Dateinamen lassen einen geplanten Backup-Job damit nicht mehr als Erfolg erscheinen.
+Ein bereits vorhandenes Archiv am Zielpfad bleibt in jedem Fehlerfall unverändert: Das Backup schreibt zuerst in eine versteckte Temporärdatei im Zielverzeichnis und benennt sie erst nach erfolgreichem Lauf um.
+
+`RELANTO_DB_FILENAME` muss ein einfacher Dateiname direkt im Wurzelverzeichnis des Volumes sein (erlaubt sind `^[A-Za-z0-9][A-Za-z0-9._-]*$`).
+Eine Datenbank in einem Unterverzeichnis des Volumes wird nicht mehr unterstützt.
+Auch `ARCHIVE_PATH` wird vor dem Start geprüft: Er darf nicht auf `/` enden und kein Symlink oder bestehendes Verzeichnis sein.
+
+Das fertige Archiv hat den Modus `0600`, weil es personenbezogene Mailer-Daten enthält.
+Restore muss als derselbe Benutzer laufen, dessen Podman das Volume gehört – im rootless-Betrieb normalerweise der Besitzer des Archivs. Der Benutzer `root` hat einen eigenen Podman-Speicher und eignet sich nur für rootful-Deployments.
+Ist dieser Benutzer nicht der Besitzer des Archivs, muss das Archiv zuvor für ihn lesbar gemacht werden.
+Existiert das Volume (`RELANTO_VOLUME_NAME`, Standard `relanto-data`) im Podman des aufrufenden Benutzers nicht oder ist das Archiv nicht lesbar, bricht Restore mit Exit-Code 1 ab, bevor das Volume angefasst wird.
+Auf einem neuen Host muss das Volume deshalb vorher als dieser Benutzer angelegt werden, zum Beispiel mit `podman volume create relanto-data`.
+
+Nach einem harten Abbruch (SIGKILL) kann im Backup-Verzeichnis eine Datei der Form `.<name>.partial.XXXXXX` zurückbleiben.
+Sie kann personenbezogene Daten enthalten und sollte geprüft und gelöscht werden. Sie passt nie auf Rotationsmuster wie `*.tar.gz`, wird also nicht automatisch aufgeräumt.
+
+Bekannte Einschränkung auf Hosts mit SELinux im Enforcing-Modus: Der Bind-Mount `/backup` trägt kein SELinux-Label, deshalb kann das Schreiben verweigert werden; das Backup scheitert dann sauber.
+`:Z` oder `:z` wird bewusst nicht verwendet, weil es das Zielverzeichnis rekursiv umlabeln würde.
+
+Der Integrationstest `scripts/test-backup-script.sh` läuft manuell auf einem Host mit Podman, siehe [Teststrategie](../../docs/developer-guide/testing.md#backup-skript-test). Die automatisierte Restore-Suite prüft zusätzlich die Fehlerfälle mit einem Podman-Stub.
 Das Skript prüft das Archiv, bevor es den Volume-Inhalt verändert: Die Archivliste muss lesbar sein (ein abgeschnittenes Archiv scheitert hier) und genau einen Dateieintrag mit dem Namen der Datenbank enthalten (`RELANTO_DB_FILENAME`, Standard `mailer.sqlite`). Archive mit einer `..`-Pfadkomponente, einem `.restore-*`-Eintrag auf oberster Ebene oder einer `-wal`-, `-shm`- oder `-journal`-Datei der Datenbank werden abgelehnt. Danach entpackt das Skript das Archiv in ein Staging-Verzeichnis auf demselben Volume (`.restore-staging-<ts>`) und prüft, dass die Datenbank eine reguläre Datei mit SQLite-Header ist. Erst dann parkt es den bisherigen Inhalt in `.restore-previous-<ts>`, verschiebt die neuen Einträge an ihren Platz und löscht danach die geparkte Kopie.
 
-Ein erfolgreicher Restore ersetzt den Volume-Inhalt vollständig; auch alte `-wal`-, `-shm`- oder `-journal`-Dateien bleiben nicht erhalten. Schlägt ein Schritt fehl, stellt das Skript den ursprünglichen Inhalt wieder her und endet mit einem Fehler. Während des Restores braucht das Volume freien Platz für etwa eine weitere Kopie seines Inhalts. Der Restore benötigt keinen Netzwerkzugriff.
+Ein erfolgreicher Restore ersetzt den Volume-Inhalt vollständig; auch alte `-wal`-, `-shm`- oder `-journal`-Dateien bleiben nicht erhalten. Scheitert ein Schritt vor Abschluss des Tauschs, stellt das Skript den ursprünglichen Inhalt wieder her und meldet den Fehler. Scheitert danach nur das Aufräumen, bleiben die wiederhergestellten Daten aktiv. Für die Reste gilt Verfahren (c). Während des Restores braucht das Volume freien Platz für etwa eine weitere Kopie seines Inhalts. Der Restore benötigt keinen Netzwerkzugriff.
 
 Nur Archive zurückspielen, die selbst mit `backup-relanto-data.sh` erstellt wurden. Abgesehen von der Datenbankdatei und den genannten Ablehnungen werden Eintragstypen (symbolische Links, Hardlinks) nicht geprüft. Ein Backup, das während eines noch ungeklärten früheren Restores erstellt wurde, wird abgelehnt.
 

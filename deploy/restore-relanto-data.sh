@@ -58,6 +58,14 @@ Important:
   Podman allows one restore helper per volume on the same engine.
   The volume needs free space for roughly one extra copy of its contents.
   Restore needs no network access.
+  Run restore as the user whose Podman storage holds the volume (normally
+  the archive owner). Use root only for rootful deployments: root has its own
+  Podman storage and does not see a rootless user's volumes.
+  The volume must already exist (on a fresh host, create it first as that
+  user with "podman volume create") and the archive must be readable by the
+  invoking user. Backups are written with mode 0600, so make the archive
+  readable for that user first if needed; otherwise restore fails before
+  the volume is touched.
 
 Arguments:
   ARCHIVE_PATH  Required backup archive path on the host.
@@ -399,10 +407,25 @@ if ! command -v podman >/dev/null 2>&1; then
   exit 1
 fi
 
+# "podman run --volume" would silently create a missing (empty) volume, e.g.
+# in root's Podman storage when restore runs as root on a rootless deployment,
+# and then report a successful restore while the real volume is unchanged.
+# Check explicitly instead.
+if ! podman volume exists "$VOLUME_NAME"; then
+  echo "Podman volume '${VOLUME_NAME}' does not exist. Check RELANTO_VOLUME_NAME and run restore as the user whose Podman owns the volume. On a fresh host, create it first as that user: podman volume create ${VOLUME_NAME}" >&2
+  exit 1
+fi
+
 archive_path="$1"
 
 if [[ ! -f "$archive_path" ]]; then
   echo "Backup archive not found: $archive_path" >&2
+  exit 1
+fi
+
+# Check readability on the host before starting the restore helper.
+if [[ ! -r "$archive_path" ]]; then
+  echo "Cannot read backup archive: ${archive_path}. Run restore as the user whose Podman owns the volume (normally the archive owner), or make the archive readable for that user first." >&2
   exit 1
 fi
 

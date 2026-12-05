@@ -525,6 +525,8 @@ export type ApiRequestFailure = {
   clientId?: string;
   createdAt: string;
   details?: Record<string, unknown>;
+  /** Set when stored details exist but do not parse to a JSON object (e.g. legacy rows cut mid-token). */
+  detailsUnreadable?: boolean;
   httpStatus: number;
   id: string;
   reasonCategory: ApiFailureReason;

@@ -861,5 +861,268 @@ describe("regression suite", () => {
       expect(remaining).toHaveLength(1);
       expect(remaining[0].reasonMessage).toBe("recent");
     });
+
+    describe("oversized details", () => {
+      const MAX_DETAILS_JSON_LENGTH = 2_000;
+      const UNPAIRED_SURROGATE =
+        /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+      function recordValidationFailure(details) {
+        recordApiFailure(
+          {
+            details,
+            httpStatus: 400,
+            reasonCategory: "validation",
+            reasonMessage: "Bad input",
+            requestMethod: "POST",
+            requestPath: "/api/v1/send",
+          },
+          "2026-06-04T10:00:00.000Z",
+        );
+      }
+
+      function readStoredDetailsJson() {
+        const rows = getDatabase()
+          .prepare("SELECT details_json FROM api_request_failures ORDER BY rowid ASC")
+          .all();
+        return rows.map((row) => String(row.details_json));
+      }
+
+      function insertLegacyFailure(id, detailsJson) {
+        getDatabase()
+          .prepare(
+            `INSERT INTO api_request_failures (
+              id, created_at, http_status, request_method, request_path,
+              reason_category, reason_message, details_json
+            ) VALUES (?, ?, 400, 'POST', '/api/v1/send', 'validation', 'Bad input', ?)`,
+          )
+          .run(id, "2026-06-04T10:00:00.000Z", detailsJson);
+      }
+
+      /**
+       * Parses stored details and asserts the bounded-output contract: a plain object
+       * within the length limit whose keys, string prefixes and array prefixes all come
+       * from the normalized input, with the marker as the last key.
+       */
+      function expectBoundedTruncation(storedJson, input) {
+        expect(storedJson.length).toBeLessThanOrEqual(MAX_DETAILS_JSON_LENGTH);
+
+        const stored = JSON.parse(storedJson);
+        expect(stored).toBeTypeOf("object");
+        expect(stored).not.toBeNull();
+        expect(Array.isArray(stored)).toBe(false);
+        expect(stored.detailsTruncated).toBe(true);
+        expect(Object.keys(stored).at(-1)).toBe("detailsTruncated");
+
+        const normalized = JSON.parse(JSON.stringify(input));
+        const expectPrefixOf = (value, original) => {
+          if (typeof value === "string") {
+            expect(typeof original).toBe("string");
+            expect(original.startsWith(value)).toBe(true);
+          } else {
+            expect(value).toStrictEqual(original);
+          }
+        };
+
+        for (const [key, value] of Object.entries(stored)) {
+          if (key === "detailsTruncated") {
+            continue;
+          }
+
+          expect(Object.hasOwn(normalized, key)).toBe(true);
+          const original = normalized[key];
+
+          if (Array.isArray(value)) {
+            expect(Array.isArray(original)).toBe(true);
+            expect(value.length).toBeLessThanOrEqual(original.length);
+            for (const [index, entry] of value.entries()) {
+              expectPrefixOf(entry, original[index]);
+            }
+          } else {
+            expectPrefixOf(value, original);
+          }
+        }
+
+        return stored;
+      }
+
+      it("stores details under the limit unchanged and without a marker", () => {
+        const details = { expectedScope: "readConfig", issueCount: 1, issuePaths: ["to"] };
+        const callerMarked = { detailsTruncated: true, issueCount: 2 };
+
+        recordValidationFailure(details);
+        recordValidationFailure(callerMarked);
+
+        expect(readStoredDetailsJson()).toStrictEqual([
+          JSON.stringify(details),
+          JSON.stringify(callerMarked),
+        ]);
+      });
+
+      it("keeps a validation failure with long issue paths readable through listApiFailures", () => {
+        const issuePaths = Array.from({ length: 10 }, (_, index) =>
+          `${String(index)}`.padEnd(500, "p"),
+        );
+
+        recordValidationFailure({ issueCount: 10, issuePaths });
+
+        const [storedJson] = readStoredDetailsJson();
+        expectBoundedTruncation(storedJson, { issueCount: 10, issuePaths });
+
+        const [failure] = listApiFailures();
+        expect(failure.details).toBeDefined();
+        expect(failure.details.issueCount).toBe(10);
+        expect(failure.details.issuePaths).toStrictEqual(issuePaths.slice(0, 3));
+        expect(failure.details.detailsTruncated).toBe(true);
+        expect(failure.detailsUnreadable).toBeUndefined();
+      });
+
+      it("bounds a single string of about 1 MB", () => {
+        const details = { expectedScope: "x".repeat(1_000_000), issueCount: 1 };
+
+        recordValidationFailure(details);
+
+        const [storedJson] = readStoredDetailsJson();
+        const stored = expectBoundedTruncation(storedJson, details);
+        expect(stored.issueCount).toBe(1);
+        expect(stored.expectedScope.length).toBeGreaterThan(0);
+      });
+
+      it("never splits a surrogate pair when shortening strings", () => {
+        const emojiText = `a${"😀".repeat(3_000)}`;
+        const details = { issuePaths: [emojiText, emojiText], message: emojiText };
+
+        recordValidationFailure(details);
+
+        const [storedJson] = readStoredDetailsJson();
+        const stored = expectBoundedTruncation(storedJson, details);
+        const storedStrings = [stored.message, ...stored.issuePaths].filter(
+          (value) => typeof value === "string",
+        );
+        expect(storedStrings.length).toBeGreaterThan(0);
+        for (const value of storedStrings) {
+          expect(UNPAIRED_SURROGATE.test(value)).toBe(false);
+        }
+      });
+
+      it("rejects a cheaper candidate that would end in a lone high surrogate", () => {
+        // Without the surrogate guard, a cap of 978 would store `a` ending in a lone
+        // high surrogate (serialized as a 6-character escape) at exactly the limit.
+        const details = {
+          a: `x${"😀".repeat(1_500)}`,
+          b: `${"y".repeat(978)}${"\u0001".repeat(1_100)}`,
+        };
+
+        recordValidationFailure(details);
+
+        const [storedJson] = readStoredDetailsJson();
+        const stored = expectBoundedTruncation(storedJson, details);
+        expect(stored.a.length).toBeGreaterThan(0);
+        expect(UNPAIRED_SURROGATE.test(stored.a)).toBe(false);
+      });
+
+      it("accounts for escape sequences when measuring the stored length", () => {
+        const escaped = '"\\\u0001'.repeat(2_000);
+        const details = { issuePaths: [escaped, escaped, escaped], message: escaped };
+
+        recordValidationFailure(details);
+
+        const [storedJson] = readStoredDetailsJson();
+        expectBoundedTruncation(storedJson, details);
+      });
+
+      it("produces the same stored output for the same input", () => {
+        const details = {
+          issueCount: 25,
+          issuePaths: Array.from({ length: 25 }, (_, index) => `body.items.${String(index)}.value`),
+          message: "m".repeat(5_000),
+        };
+
+        recordValidationFailure(details);
+        recordValidationFailure(details);
+
+        const [first, second] = readStoredDetailsJson();
+        expect(first).toBe(second);
+        expectBoundedTruncation(first, details);
+      });
+
+      it("bounds an array of about 100,000 short strings and keeps at least one entry", () => {
+        const issuePaths = Array.from({ length: 100_000 }, (_, index) => `p${String(index)}`);
+
+        recordValidationFailure({ issueCount: issuePaths.length, issuePaths });
+
+        const [storedJson] = readStoredDetailsJson();
+        const stored = expectBoundedTruncation(storedJson, {
+          issueCount: issuePaths.length,
+          issuePaths,
+        });
+        expect(stored.issueCount).toBe(100_000);
+        expect(stored.issuePaths.length).toBeGreaterThanOrEqual(1);
+      });
+
+      it("flattens nested values and replaces a caller-supplied marker", () => {
+        const details = {
+          detailsTruncated: "caller",
+          keep: 1,
+          mixed: ["a", { nested: true }, "c"],
+          nested: { text: "n".repeat(3_000) },
+        };
+
+        recordValidationFailure(details);
+
+        const [storedJson] = readStoredDetailsJson();
+        expect(JSON.parse(storedJson)).toStrictEqual({
+          keep: 1,
+          mixed: ["a"],
+          detailsTruncated: true,
+        });
+        expectBoundedTruncation(storedJson, details);
+      });
+
+      it("keeps keys from the front when shortening values is not enough", () => {
+        const details = Object.fromEntries(
+          Array.from({ length: 500 }, (_, index) => [`key${String(index)}`, index]),
+        );
+
+        recordValidationFailure(details);
+
+        const [storedJson] = readStoredDetailsJson();
+        const stored = expectBoundedTruncation(storedJson, details);
+        const keptKeys = Object.keys(stored).slice(0, -1);
+        expect(keptKeys.length).toBeGreaterThan(0);
+        expect(keptKeys).toStrictEqual(Object.keys(details).slice(0, keptKeys.length));
+      });
+
+      it("falls back to the bare marker when nothing else fits or details are not an object", () => {
+        recordValidationFailure({ ["k".repeat(3_000)]: 1 });
+        recordValidationFailure({ toJSON: () => ["x".repeat(3_000)] });
+
+        expect(readStoredDetailsJson()).toStrictEqual([
+          '{"detailsTruncated":true}',
+          '{"detailsTruncated":true}',
+        ]);
+      });
+
+      it("loads legacy rows with unreadable details and flags them", () => {
+        insertLegacyFailure("apifail_cut", '{"issueCount":10,"issuePaths":["body.to","bo');
+        insertLegacyFailure("apifail_array", '["body.to"]');
+        insertLegacyFailure("apifail_null", null);
+        insertLegacyFailure("apifail_primitive", '"body.to"');
+        insertLegacyFailure("apifail_empty", "");
+
+        const failures = new Map(listApiFailures().map((failure) => [failure.id, failure]));
+
+        expect(failures.get("apifail_cut")).toMatchObject({ details: undefined });
+        expect(failures.get("apifail_cut").detailsUnreadable).toBe(true);
+        expect(failures.get("apifail_array").details).toBeUndefined();
+        expect(failures.get("apifail_array").detailsUnreadable).toBe(true);
+        expect(failures.get("apifail_null").details).toBeUndefined();
+        expect(failures.get("apifail_null").detailsUnreadable).toBeUndefined();
+        expect(failures.get("apifail_primitive").details).toBeUndefined();
+        expect(failures.get("apifail_primitive").detailsUnreadable).toBe(true);
+        expect(failures.get("apifail_empty").details).toBeUndefined();
+        expect(failures.get("apifail_empty").detailsUnreadable).toBeUndefined();
+      });
+    });
   });
 });

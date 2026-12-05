@@ -242,6 +242,9 @@ msgstr "{value0} ist bereit fuer eine SMTP-Konfiguration und Anwendungs-Token."
 msgid "System Admin Session"
 msgstr "Sitzung des Systemadministrators"
 
+msgid "The SMTP handoff was interrupted, so this message may already have been delivered. Check delivery before you retry."
+msgstr "Die Übergabe an den SMTP-Server wurde unterbrochen, daher wurde die Nachricht möglicherweise bereits zugestellt. Prüfe die Zustellung, bevor du „Erneut versuchen“ wählst."
+
 msgid "Transport"
 msgstr "Transport"
 

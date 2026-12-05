@@ -175,6 +175,7 @@ function initializeSchema(databaseInstance: DatabaseSync): void {
         updated_at TEXT NOT NULL,
         accepted_at TEXT,
         processing_started_at TEXT,
+        handoff_started_at TEXT,
         sent_at TEXT,
         deleted_at TEXT
       );
@@ -661,6 +662,38 @@ function migrateLegacyTlsVersionSchema(databaseInstance: DatabaseSync): void {
   setUserVersion(databaseInstance, 12);
 }
 
+/**
+ * Adds the internal SMTP handoff marker `mail_jobs.handoff_started_at` (schema version 13).
+ *
+ * The worker sets the marker immediately before handing a message to the SMTP transport.
+ * Jobs that are still `processing` at upgrade time get the marker backfilled, so the first
+ * startup reclaim after the upgrade treats them as possibly delivered instead of resending them.
+ *
+ * @param databaseInstance - The SQLite connection to migrate.
+ */
+function migrateHandoffMarkerSchema(databaseInstance: DatabaseSync): void {
+  const userVersion = getUserVersion(databaseInstance);
+
+  if (userVersion >= 13) {
+    return;
+  }
+
+  if (!hasColumn(databaseInstance, "mail_jobs", "handoff_started_at")) {
+    execute(databaseInstance, "ALTER TABLE mail_jobs ADD COLUMN handoff_started_at TEXT");
+  }
+
+  execute(
+    databaseInstance,
+    `
+      UPDATE mail_jobs
+      SET handoff_started_at = COALESCE(processing_started_at, updated_at)
+      WHERE status = 'processing'
+    `,
+  );
+
+  setUserVersion(databaseInstance, 13);
+}
+
 function migrateLegacySchema(databaseInstance: DatabaseSync): void {
   const userVersion = getUserVersion(databaseInstance);
 
@@ -1070,6 +1103,7 @@ function migrateDatabase(databaseInstance: DatabaseSync): void {
   migrateSmtpConfigsPrimaryKeySchema(databaseInstance);
   migrateLegacyTokenScopesSchema(databaseInstance);
   migrateLegacyTlsVersionSchema(databaseInstance);
+  migrateHandoffMarkerSchema(databaseInstance);
 }
 
 export function getDatabase(): DatabaseSync {
