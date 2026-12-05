@@ -75,12 +75,23 @@ ENV RELANTO_GIT_SHORT_SHA=$RELANTO_GIT_SHORT_SHA
 
 WORKDIR /app
 
-# The base image still ships libpcre2-8-0 10.42-1, which is affected by
-# CVE-2026-86145 and CVE-2026-89161 (fixed in 10.42-1+deb12u1 from
-# bookworm-security). Upgrade only that package; drop this step once the
-# node:24 bookworm-slim base ships libpcre2-8-0 >= 10.42-1+deb12u1.
+# The base image still ships Debian packages with HIGH findings whose fixes are
+# only available from bookworm-security. Upgrade exactly these packages; drop
+# an entry once the node:24 bookworm-slim base ships at least the fixed version:
+# - libpcre2-8-0 >= 10.42-1+deb12u1 (CVE-2026-86145, CVE-2026-89161)
+# - libpam0g, libpam-modules, libpam-modules-bin, libpam-runtime
+#   >= 1.5.2-6+deb12u3 (CVE-2025-6020)
+# - libzstd1 >= 1.5.4+dfsg2-5+deb12u1 (CVE-2026-124851)
+# - zlib1g >= 1:1.2.13.dfsg-1+deb12u1 (CVE-2026-85091)
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends --only-upgrade libpcre2-8-0 \
+  && apt-get install -y --no-install-recommends --only-upgrade \
+    libpcre2-8-0 \
+    libpam0g \
+    libpam-modules \
+    libpam-modules-bin \
+    libpam-runtime \
+    libzstd1 \
+    zlib1g \
   && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build --chown=node:node /app/runtime ./
