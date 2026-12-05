@@ -176,7 +176,64 @@ Das Backup erzeugt einen konsistenten Online-Snapshot der SQLite-Datenbank über
 
 Das Backup schlägt fehl, statt Erfolg zu melden, wenn das Volume oder die konfigurierte Datenbankdatei fehlt oder der Snapshot scheitert; ein früheres Archiv am Zielpfad bleibt dabei unverändert. Ein Restore muss als derselbe Benutzer laufen, dessen Podman das Volume gehört (rootless: normalerweise der Besitzer des Archivs; root nur bei rootful-Deployments), und schlägt fehl, wenn das Volume dort nicht existiert. Das Archiv hat den Modus `0600` und muss gegebenenfalls zuvor für diesen Benutzer lesbar gemacht werden. Details stehen in der [Frontend-Dokumentation](packages/frontend/README.md#backup-und-restore-der-persistenten-daten).
 
-Beim Restore muss die laufende Relanto-Instanz weiterhin vorher gestoppt werden. Der bestehende Volume-Inhalt – inklusive eventueller alter `-wal`/`-shm`-Dateien – wird vor dem Entpacken gelöscht, sodass die wiederhergestellte Datenbank ein sauberer, konsistenter Stand ist.
+Beim Restore muss die laufende Relanto-Instanz weiterhin vorher gestoppt werden. Das Skript prüft das Archiv, bevor es den Volume-Inhalt verändert: Die Archivliste muss lesbar sein (ein abgeschnittenes Archiv scheitert hier) und genau einen Dateieintrag mit dem Namen der Datenbank enthalten (`RELANTO_DB_FILENAME`, Standard `mailer.sqlite`). Archive mit einer `..`-Pfadkomponente, einem `.restore-*`-Eintrag auf oberster Ebene oder einer `-wal`-, `-shm`- oder `-journal`-Datei der Datenbank werden abgelehnt. Danach entpackt das Skript das Archiv in ein Staging-Verzeichnis auf demselben Volume (`.restore-staging-<ts>`) und prüft, dass die Datenbank eine reguläre Datei mit SQLite-Header ist. Erst dann parkt es den bisherigen Inhalt in `.restore-previous-<ts>`, verschiebt die neuen Einträge an ihren Platz und löscht danach die geparkte Kopie.
+
+Ein erfolgreicher Restore ersetzt den Volume-Inhalt vollständig; auch alte `-wal`-, `-shm`- oder `-journal`-Dateien bleiben nicht erhalten. Scheitert ein Schritt vor Abschluss des Tauschs, stellt das Skript den ursprünglichen Inhalt wieder her und meldet den Fehler. Scheitert danach nur das Aufräumen, bleiben die wiederhergestellten Daten aktiv. Für die Reste gilt Verfahren (c). Während des Restores braucht das Volume freien Platz für etwa eine weitere Kopie seines Inhalts. Der Restore benötigt keinen Netzwerkzugriff.
+
+Nur Archive zurückspielen, die selbst mit `backup-relanto-data.sh` erstellt wurden. Abgesehen von der Datenbankdatei und den genannten Ablehnungen werden Eintragstypen (symbolische Links, Hardlinks) nicht geprüft. Ein Backup, das während eines noch ungeklärten früheren Restores erstellt wurde, wird abgelehnt.
+
+### Wiederherstellung nach einem fehlgeschlagenen Restore
+
+Lässt sich der ursprüngliche Inhalt nicht wiederherstellen oder wurde der Restore unterbrochen, löscht das Skript nichts. Die Statusdatei `.restore-state-<ts>-<zustand>` im Volume nennt das passende Verfahren. Das Skript gibt dieses Verfahren mit dem echten Zeitstempel aus und danach den Einstiegsbefehl mit den tatsächlichen Werten von `RELANTO_VOLUME_NAME` und `RELANTO_BACKUP_IMAGE`. Solange `.restore-*`-Einträge im Volume liegen, verweigert ein neuer Restore den Start und nennt das passende Verfahren. Ohne lesbare Statusdatei gilt die oberste Ebene des Volumes als Originalinhalt (Verfahren (a)), sofern nicht sicher ist, dass der Tausch bereits begonnen hatte. Relanto erst nach der Wiederherstellung wieder starten: Fehlt `mailer.sqlite` im Volume, legt Relanto beim Start eine leere Datenbank an.
+
+Alle Verfahren beginnen mit denselben drei Schritten:
+
+1. Eine Shell im Volume öffnen. Das Volume gehört dem gemappten Container-Benutzer und lässt sich deshalb nicht direkt vom Host aus bearbeiten. Mit abweichendem `RELANTO_VOLUME_NAME` oder `RELANTO_BACKUP_IMAGE` die Werte entsprechend ersetzen:
+
+   ```sh
+   podman run --rm -it --volume "relanto-data:/volume" "docker.io/library/alpine:3.22" sh
+   ```
+
+2. Die Statusdatei erneut lesen und den Zeitstempel des Restore-Laufs setzen. `<ts>` ist der Zeitstempel aus dem Namen der Statusdatei:
+
+   ```sh
+   ls -A /volume
+   ts='<ts>'
+   ```
+
+3. Die Hilfsfunktion zum Verschieben definieren:
+
+   ```sh
+   move_all() { find "$1" -mindepth 1 -maxdepth 1 ! -name '.restore-*' > /tmp/restore-list || return 1; while IFS= read -r p; do t="$2/$(basename "$p")"; if [ -e "$t" ] || [ -L "$t" ] || ! mv -- "$p" "$t"; then echo "move failed: $p" >&2; return 1; fi; done < /tmp/restore-list; }
+   ```
+
+Danach folgen die Schritte passend zur Statusdatei:
+
+- **(a) Statusdatei `originals`:** Die oberste Ebene enthält den Originalinhalt; dort nichts löschen. Schritt 4: Die geparkten Originale (falls vorhanden) zurück auf die oberste Ebene verschieben, danach das geparkte Verzeichnis, das Staging-Verzeichnis und die Statusdatei entfernen:
+
+  ```sh
+  [ ! -e "/volume/.restore-state-$ts-placing" ] && [ ! -e "/volume/.restore-state-$ts-done" ] && if [ -d "/volume/.restore-previous-$ts" ]; then move_all "/volume/.restore-previous-$ts" /volume && rmdir "/volume/.restore-previous-$ts"; fi && rm -rf "/volume/.restore-staging-$ts" && rm -f "/volume/.restore-state-$ts-originals"
+  ```
+
+- **(b) Statusdatei `placing`:** Die oberste Ebene enthält keine oder nur einen Teil der neuen Daten, `.restore-previous-<ts>` enthält den gesamten Originalinhalt. Schritt 4: Alle Einträge der obersten Ebene außer `.restore-*` in das Staging-Verzeichnis verschieben, danach die Statusdatei in `originals` umbenennen:
+
+  ```sh
+  [ -f "/volume/.restore-state-$ts-placing" ] && move_all /volume "/volume/.restore-staging-$ts" && mv -- "/volume/.restore-state-$ts-placing" "/volume/.restore-state-$ts-originals"
+  ```
+
+  Schritt 5: Wie bei (a) fortfahren, also die geparkten Originale zurückverschieben und danach das geparkte Verzeichnis, das Staging-Verzeichnis und die Statusdatei entfernen:
+
+  ```sh
+  [ ! -e "/volume/.restore-state-$ts-placing" ] && [ ! -e "/volume/.restore-state-$ts-done" ] && if [ -d "/volume/.restore-previous-$ts" ]; then move_all "/volume/.restore-previous-$ts" /volume && rmdir "/volume/.restore-previous-$ts"; fi && rm -rf "/volume/.restore-staging-$ts" && rm -f "/volume/.restore-state-$ts-originals"
+  ```
+
+- **(c) Statusdatei `done`:** Der Tausch ist abgeschlossen, die oberste Ebene enthält die wiederhergestellten Daten. Nichts verschieben. Schritt 4: Die geparkten Originale, das Staging-Verzeichnis und die Statusdatei entfernen:
+
+  ```sh
+  [ -f "/volume/.restore-state-$ts-done" ] && rm -rf "/volume/.restore-previous-$ts" "/volume/.restore-staging-$ts" && rm -f "/volume/.restore-state-$ts-done"
+  ```
+
+Jeder Befehl prüft zuerst die Statusdatei und tut nichts, wenn sie nicht passt. Schlägt ein Befehl fehl, anhalten und das Volume prüfen. Nach einer Unterbrechung wieder bei Schritt 1 beginnen: die Statusdatei lesen und dem Verfahren für die Statusdatei folgen, die sie jetzt anzeigt (nach Schritt 4 von Verfahren (b) lautet sie `originals`).
 
 ### Monitoring
 
