@@ -420,7 +420,7 @@ Important response behavior:
 - Polling is safe and idempotent. The endpoint does not mutate the queue.
 - The response never returns `from`, `to`, `subject`, `html`, `text`, headers, raw attachment payloads, raw SMTP transcripts, or provider payloads.
 - `deliveryStatus` uses a client-facing model: `queued`, `processing`, `retrying`, `delivered`, `bounced`, `rejected`, `permanently_failed`, `cancelled`, `unknown`, `expired`.
-- `terminal` is `false` for `queued`, `processing`, and `retrying`; it is `true` for all final success, failure, cancelled, unknown, or expired states.
+- `terminal` is `false` for `queued`, `processing`, and `retrying`; it is `true` for all final success, failure, cancelled, unknown, or expired states. Exception: a `permanently_failed` result with `errorCode: "handoff_interrupted"` (job status `delivery_uncertain`) is reported as `terminal: true` but can still become `delivered` when a late send result arrives, so clients should keep polling such a job for a while instead of treating it as final.
 - Unknown, deleted, and retention-purged jobs are intentionally represented as `unknown` with `failureCategory: "expired_or_unknown"` because purged jobs no longer have tombstone data.
 - Job status remains queryable only while the job row is retained. The exact window depends on the token retention policy captured when the job was created: `retainSentJobsDays`, `retainFailedJobsDays`, and `retainErrorDetailsDays`. After purge, the API can no longer distinguish an expired job from a never-known `jobId`.
 - Failure diagnostics are redacted and may be absent after `retainErrorDetailsDays` has elapsed. Terminal failure still remains visible until the job itself is purged.
@@ -1070,7 +1070,7 @@ The `status` field on jobs (and the `GET /api/v1/jobs?status=…` filter) uses t
 - `retry_scheduled` — failed once and waiting for the next retry attempt. `nextRetryAt` shows the scheduled time.
 - `sent` — delivery attempt was accepted by the SMTP server.
 - `failed` — delivery failed permanently or no further retries are scheduled. `errorCategory`, `errorPermanent`, and `lastError` describe the cause.
-- `delivery_uncertain` — the transport accepted the message but no clear positive confirmation was received. Treat as a soft failure until a retry succeeds.
+- `delivery_uncertain` — the final delivery outcome is unknown. It is set after the automatic retry threshold is reached (5 retryable failures) or when a recovery path (startup reclaim or processing-timeout reaper) finds an interrupted SMTP handoff, in which case `errorCode` is `"handoff_interrupted"`, `errorCategory` is `unknown`, `errorPermanent` is `false`, and the message may already have been delivered. The delivery-status API reports it as `deliveryStatus: "permanently_failed"` with `failureCategory: "delivery_uncertain"`. A late send result can still move such a job to `sent` (`delivered`). A manual retry (`POST /api/v1/jobs/:jobId/retry`) is allowed and may send a duplicate. Treat as a soft failure until a retry succeeds. The interrupted-handoff detection covers process crashes, OOM kills, and graceful-shutdown drain timeouts; after an OS crash or power loss one duplicate can still occur.
 - `cancelled` — the job was deleted before delivery finished. Idempotency keys can be reused.
 
 ## Queue semantics

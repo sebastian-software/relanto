@@ -247,6 +247,8 @@ export const messages = {
     "Die SMTP-Konfiguration wurde nicht mehr gefunden. Bitte lade die Seite neu und versuche es erneut.",
   "The SMTP configuration has been updated successfully.":
     "Die SMTP-Konfiguration wurde erfolgreich aktualisiert.",
+  "The SMTP handoff was interrupted, so this message may already have been delivered. Check delivery before you retry.":
+    "Die Übergabe an den SMTP-Server wurde unterbrochen, daher wurde die Nachricht möglicherweise bereits zugestellt. Prüfe die Zustellung, bevor du „Erneut versuchen“ wählst.",
   "The SMTP server accepted the current connection settings.":
     "Der SMTP-Server hat die aktuellen Verbindungseinstellungen akzeptiert.",
   "The SMTP server could not be reached. Check host, port and network access.":

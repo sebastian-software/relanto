@@ -74,12 +74,14 @@ function reclaimStuckJobsOnStartup(): void {
   // Single-instance mailer (SQLite, one worker): any job still marked as
   // `processing` on boot was orphaned by a previous crash or hard shutdown
   // between claim and final status update. Reclaim it before we accept ticks.
+  // Jobs whose SMTP handoff had already started are not resent automatically;
+  // they become `delivery_uncertain` and wait for a manual retry.
   try {
-    const reclaimed = reclaimStuckProcessingJobs();
+    const { requeued, uncertain } = reclaimStuckProcessingJobs();
 
-    if (reclaimed > 0) {
+    if (requeued > 0 || uncertain > 0) {
       console.warn(
-        `[mailer-worker] reclaimed ${String(reclaimed)} stuck processing job(s) on startup`,
+        `[mailer-worker] reclaimed stuck processing job(s) on startup: ${String(requeued)} requeued, ${String(uncertain)} marked delivery_uncertain (handoff interrupted)`,
       );
     }
   } catch (error: unknown) {

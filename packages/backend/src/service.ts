@@ -1473,6 +1473,32 @@ async function resolveSafeSmtpTargets(host: string): Promise<SmtpResolvedTarget[
   }));
 }
 
+/**
+ * Internal sentinel thrown when a send attempt no longer owns its job: the guarded
+ * handoff marker write or the fallback re-check matched no row because a recovery path,
+ * a newer attempt or an operator already changed the job. It is never classified as a
+ * mailer error and never leads to `sendMail`.
+ */
+class HandoffAbortedError extends Error {
+  public constructor() {
+    super("SMTP handoff aborted: the job is no longer owned by this attempt");
+    this.name = "HandoffAbortedError";
+  }
+}
+
+/**
+ * Resolves the SMTP host to safe targets and runs `operation` against them in order,
+ * falling back to the next target only after a network-category failure.
+ *
+ * A {@link HandoffAbortedError} thrown by `operation` is rethrown immediately: it is
+ * not classified, no further target is tried and no debug attempt is recorded.
+ *
+ * @param config - SMTP host and TLS settings used for resolution and debug output.
+ * @param phase - Debug phase recorded for each target attempt.
+ * @param operation - The verify or send operation to run against one resolved target.
+ * @returns The operation's value with debug info, or the last error with debug info.
+ * @throws {HandoffAbortedError} If `operation` reports that the attempt no longer owns its job.
+ */
 async function withResolvedSmtpTargets<T>(
   config: Pick<SmtpConfigSecret, "host" | "minTlsVersion" | "port" | "requireTls" | "secure">,
   phase: MailerDebugAttempt["phase"],
@@ -1512,6 +1538,10 @@ async function withResolvedSmtpTargets<T>(
       });
       return { debug, ok: true, value };
     } catch (error) {
+      if (error instanceof HandoffAbortedError) {
+        throw error;
+      }
+
       const classified = classifyMailerError(error);
       debug.attempts.push({
         address: target.address,
@@ -3584,6 +3614,7 @@ export function retryJob(
       error_permanent = NULL,
       error_code = NULL,
       provider_response_code = NULL,
+      handoff_started_at = NULL,
       updated_at = ?
     WHERE id = ?`,
       "queued",
@@ -3637,23 +3668,88 @@ export function deleteJob(
   })();
 }
 
+const HANDOFF_INTERRUPTED_ERROR_CODE = "handoff_interrupted";
+const HANDOFF_INTERRUPTED_MESSAGE =
+  "Process was interrupted after the SMTP handoff started; the message may already have been delivered.";
+
 /**
- * Resets all jobs stuck in `processing` status back to `queued`.
+ * Moves `processing` jobs whose SMTP handoff marker is set to `delivery_uncertain`.
+ *
+ * Shared by {@link reclaimStuckProcessingJobs} and {@link reapTimedOutProcessingJobs}.
+ * Such a job may already have been accepted by the relay, so it is never resent
+ * automatically; operators resolve it through the manual retry. `retry_count` stays
+ * unchanged. Must run inside a transaction.
+ *
+ * @param now - ISO timestamp used as the new `updated_at` value.
+ * @param extraCondition - Additional SQL condition (e.g. the reaper cutoff).
+ * @param parameters - Bound parameters for `extraCondition`.
+ * @returns The IDs of the jobs marked `delivery_uncertain`.
+ */
+function markHandoffInterruptedJobsUncertain(
+  now: string,
+  extraCondition: string,
+  ...parameters: Array<null | number | string>
+): string[] {
+  const rows = databaseAll(
+    `UPDATE mail_jobs
+    SET
+      status = 'delivery_uncertain',
+      error_code = ?,
+      last_error = ?,
+      error_category = 'unknown',
+      error_permanent = 0,
+      provider_response_code = NULL,
+      next_retry_at = NULL,
+      processing_started_at = NULL,
+      handoff_started_at = NULL,
+      updated_at = ?
+    WHERE status = 'processing'
+      AND deleted_at IS NULL
+      AND handoff_started_at IS NOT NULL
+      ${extraCondition}
+    RETURNING id`,
+    HANDOFF_INTERRUPTED_ERROR_CODE,
+    HANDOFF_INTERRUPTED_MESSAGE,
+    now,
+    ...parameters,
+  );
+
+  return rows.map((record) => String(record.id));
+}
+
+/**
+ * Recovers all jobs stuck in `processing` status on worker startup.
  *
  * In the single-process SQLite setup, any job still marked `processing` at boot was
  * orphaned by a crash or hard kill between the claim write and the final status update.
  * This function is called once on worker startup, before the tick loop begins, so no
- * such jobs are silently abandoned.
+ * such jobs are silently abandoned. In one transaction:
+ *
+ * - jobs without a handoff marker never reached `sendMail` and return to `queued`;
+ * - jobs with a handoff marker may already have been delivered and become
+ *   `delivery_uncertain` with `error_code = "handoff_interrupted"` instead of being resent.
  *
  * @param now - ISO timestamp used as the new `updated_at` value for reclaimed rows.
- * @returns The number of jobs that were reclaimed.
+ * @returns The number of jobs requeued and the number marked `delivery_uncertain`.
  */
-export function reclaimStuckProcessingJobs(now = nowIso()): number {
+export function reclaimStuckProcessingJobs(now = nowIso()): {
+  requeued: number;
+  uncertain: number;
+} {
   return getDatabase().transaction(() => {
+    const uncertainIds = markHandoffInterruptedJobsUncertain(now, "");
+
+    for (const jobId of uncertainIds) {
+      writeJobEvent(jobId, "delivery_uncertain", {
+        handoffInterrupted: true,
+        reclaimedOnStartup: true,
+      });
+    }
+
     const reclaimed = databaseAll(
       `UPDATE mail_jobs
-    SET status = ?, processing_started_at = NULL, updated_at = ?
-    WHERE status = ? AND deleted_at IS NULL
+    SET status = ?, processing_started_at = NULL, handoff_started_at = NULL, updated_at = ?
+    WHERE status = ? AND deleted_at IS NULL AND handoff_started_at IS NULL
     RETURNING id`,
       "queued",
       now,
@@ -3664,35 +3760,54 @@ export function reclaimStuckProcessingJobs(now = nowIso()): number {
       writeJobEvent(String(record.id), "queued", { reclaimedOnStartup: true });
     }
 
-    return reclaimed.length;
+    return { requeued: reclaimed.length, uncertain: uncertainIds.length };
   })();
 }
 
 /**
- * Moves jobs that have been in `processing` status longer than `timeoutMs` back to
- * `retry_scheduled`, so the worker can attempt them again on the next tick.
+ * Recovers jobs that have been in `processing` status longer than `timeoutMs`.
  *
  * A job becomes stuck in `processing` when the worker crashes after claiming it but
  * before recording the outcome. Unlike {@link reclaimStuckProcessingJobs} (which runs
  * once at startup), this function is called on every worker tick to catch jobs that
- * time out after a crash-free start.
+ * time out after a crash-free start. In one transaction:
+ *
+ * - timed-out jobs without a handoff marker move to `retry_scheduled`, so the worker
+ *   can attempt them again on the next tick;
+ * - timed-out jobs with a handoff marker become `delivery_uncertain` with
+ *   `error_code = "handoff_interrupted"`, so a send that may still be in flight or
+ *   already delivered is not repeated automatically.
  *
  * @param now - ISO timestamp for both the cutoff calculation and new `updated_at` values.
  * @param timeoutMs - Maximum milliseconds a job may remain in `processing` before being reaped.
- * @returns The number of jobs moved to `retry_scheduled`.
+ * @returns The number of jobs moved to `retry_scheduled` and the number marked `delivery_uncertain`.
  */
 export function reapTimedOutProcessingJobs(
   now = nowIso(),
   timeoutMs = getProcessingTimeoutMs(),
-): number {
+): { rescheduled: number; uncertain: number } {
   const cutoff = new Date(new Date(now).getTime() - timeoutMs).toISOString();
 
   return getDatabase().transaction(() => {
+    const uncertainIds = markHandoffInterruptedJobsUncertain(
+      now,
+      "AND processing_started_at IS NOT NULL AND processing_started_at <= ?",
+      cutoff,
+    );
+
+    for (const jobId of uncertainIds) {
+      writeJobEvent(jobId, "delivery_uncertain", {
+        handoffInterrupted: true,
+        reapedAfterTimeoutMs: timeoutMs,
+      });
+    }
+
     const reaped = databaseAll(
       `UPDATE mail_jobs
     SET status = ?, next_retry_at = ?, updated_at = ?
     WHERE status = ?
       AND deleted_at IS NULL
+      AND handoff_started_at IS NULL
       AND processing_started_at IS NOT NULL
       AND processing_started_at <= ?
     RETURNING id`,
@@ -3707,7 +3822,7 @@ export function reapTimedOutProcessingJobs(
       writeJobEvent(String(record.id), "retry_scheduled", { reapedAfterTimeoutMs: timeoutMs });
     }
 
-    return reaped.length;
+    return { rescheduled: reaped.length, uncertain: uncertainIds.length };
   })();
 }
 
@@ -3715,7 +3830,7 @@ function claimJobById(jobId: string, now: string): MailJob | undefined {
   const claimed = getDatabase().transaction(() => {
     const claimedRow = databaseGet(
       `UPDATE mail_jobs
-    SET status = ?, processing_started_at = ?, updated_at = ?
+    SET status = ?, processing_started_at = ?, handoff_started_at = NULL, updated_at = ?
     WHERE id = ?
       AND deleted_at IS NULL
       AND ${isJobDueConditionSql()}
@@ -3747,7 +3862,7 @@ function claimNextDueJob(now: string): MailJob | undefined {
   const jobId = getDatabase().transaction(() => {
     const claimed = databaseGet(
       `UPDATE mail_jobs
-    SET status = ?, processing_started_at = ?, updated_at = ?
+    SET status = ?, processing_started_at = ?, handoff_started_at = NULL, updated_at = ?
     WHERE id = (
       SELECT queued_jobs.id
       FROM mail_jobs queued_jobs
@@ -3780,12 +3895,127 @@ function claimNextDueJob(now: string): MailJob | undefined {
   return getJob(jobId);
 }
 
+/**
+ * Commits the SMTP handoff marker for the current attempt immediately before the first
+ * `sendMail`. The write only matches while the job is still `processing`, carries no
+ * marker yet and is still owned by the claim that started this attempt.
+ *
+ * @param jobId - The claimed job.
+ * @param claimedAt - The `processing_started_at` written by this attempt's claim.
+ * @returns The marker value `:t` that was written.
+ * @throws {HandoffAbortedError} If no row matched, i.e. the attempt no longer owns the job.
+ */
+function beginSmtpHandoff(jobId: string, claimedAt: null | string): string {
+  const handoffStartedAt = nowIso();
+  const marked = databaseGet(
+    `UPDATE mail_jobs
+    SET handoff_started_at = ?
+    WHERE id = ?
+      AND status = 'processing'
+      AND handoff_started_at IS NULL
+      AND processing_started_at IS ?
+    RETURNING id`,
+    handoffStartedAt,
+    jobId,
+    claimedAt,
+  );
+
+  if (!marked) {
+    throw new HandoffAbortedError();
+  }
+
+  return handoffStartedAt;
+}
+
+/**
+ * Checks before a fallback `sendMail` that the job is still `processing` with this
+ * attempt's handoff marker, i.e. no recovery path classified it in the meantime.
+ *
+ * @param jobId - The job of this attempt.
+ * @param handoffStartedAt - The marker value `:t` written by this attempt.
+ * @returns `true` while this attempt still owns the job.
+ */
+function isSmtpHandoffStillOwned(jobId: string, handoffStartedAt: string): boolean {
+  return (
+    databaseGet(
+      `SELECT id FROM mail_jobs
+    WHERE id = ? AND status = 'processing' AND handoff_started_at = ?`,
+      jobId,
+      handoffStartedAt,
+    ) !== undefined
+  );
+}
+
+/**
+ * Records the outcome of a send whose final write no longer matched the job, because a
+ * recovery path, a newer attempt or an operator already changed it. Only a `job_events`
+ * entry is written under the job's current status; no status, error text or log line.
+ *
+ * @param jobId - The job whose late outcome is recorded.
+ * @param details - Event details (`lateOutcome` plus classification fields, never error text).
+ */
+function recordLateOutcome(jobId: string, details: Record<string, unknown>): void {
+  const current = databaseGet("SELECT status FROM mail_jobs WHERE id = ?", jobId);
+
+  if (!current) {
+    return;
+  }
+
+  writeJobEvent(jobId, String(current.status), details);
+}
+
+function lateErrorDetails(classified: MailerErrorResult): Record<string, unknown> {
+  return {
+    code: classified.code,
+    lateOutcome: "error",
+    permanent: classified.permanent,
+    providerResponseCode: classified.providerResponseCode,
+  };
+}
+
+/**
+ * Sends a claimed job and records the outcome.
+ *
+ * Immediately before the first `sendMail` the attempt commits the handoff marker
+ * (`handoff_started_at`), bound to this attempt's claim; before each fallback target it
+ * re-checks that the marker is still in place. If either check finds that the attempt no
+ * longer owns the job, the attempt aborts without calling `sendMail`, without a final
+ * write and without a log line, and returns the current job.
+ *
+ * The final writes are guarded against this attempt's marker (NULL-safe, so failures
+ * before the handoff are still recorded) and clear it. The success write also matches a
+ * job that a recovery path already moved to `delivery_uncertain`. A final write that
+ * matches no row only adds a `lateOutcome` job event.
+ *
+ * @param job - The job as returned by the claim of this attempt.
+ * @returns The current job, plus the classified error when this attempt recorded a failure.
+ */
 async function processClaimedJobDetailed(
   job: MailJob,
 ): Promise<{ error?: MailerErrorResult; job: MailJob }> {
   const jobId = job.id;
+  const claimedAt = job.processingStartedAt ?? null;
   const config = readConfigSecret(job.configId);
+  let handoffStartedAt: null | string = null;
+  let previousTargetError: unknown;
+
   const attempt = await withResolvedSmtpTargets(config, "send", async (target) => {
+    if (handoffStartedAt === null) {
+      handoffStartedAt = beginSmtpHandoff(jobId, claimedAt);
+    } else if (!isSmtpHandoffStillOwned(jobId, handoffStartedAt)) {
+      // A recovery path classified the job while the previous target was failing:
+      // keep that target's classified failure as an event, then stop without a fallback send.
+      if (previousTargetError !== undefined) {
+        const previousClassified = classifyMailerError(previousTargetError);
+        getDatabase().transaction(() => {
+          recordLateOutcome(jobId, lateErrorDetails(previousClassified));
+        })();
+      }
+      throw new HandoffAbortedError();
+    }
+
+    previousTargetError = undefined;
+
     const transport = createTransportForConfig(config, target);
     try {
       return await transport.sendMail({
@@ -3804,15 +4034,30 @@ async function processClaimedJobDetailed(
         text: job.text,
         to: job.to,
       });
+    } catch (error) {
+      previousTargetError = error;
+      throw error;
     } finally {
       transport.close();
     }
+  }).catch((error: unknown) => {
+    if (error instanceof HandoffAbortedError) {
+      return null;
+    }
+
+    throw error;
   });
+
+  if (attempt === null) {
+    // This attempt no longer owns the job: no send, no final write, no log line.
+    return { job: getJob(jobId) };
+  }
 
   if (attempt.ok) {
     const result = attempt.value;
-    getDatabase().transaction(() => {
-      databaseRun(
+    const providerMessageId = result.messageId || null;
+    const sentRecorded = getDatabase().transaction(() => {
+      const updated = databaseGet(
         `UPDATE mail_jobs
       SET
         status = ?,
@@ -3824,17 +4069,34 @@ async function processClaimedJobDetailed(
         error_permanent = NULL,
         error_code = NULL,
         provider_response_code = NULL,
+        handoff_started_at = NULL,
         updated_at = ?
-      WHERE id = ?`,
+      WHERE id = ?
+        AND (
+          (status = 'processing' AND handoff_started_at IS ?)
+          OR status = 'delivery_uncertain'
+        )
+      RETURNING id`,
         "sent",
-        result.messageId || null,
+        providerMessageId,
         nowIso(),
         nowIso(),
         jobId,
+        handoffStartedAt,
       );
-      writeJobEvent(jobId, "sent", { providerMessageId: result.messageId || null });
+
+      if (!updated) {
+        recordLateOutcome(jobId, { lateOutcome: "sent", providerMessageId });
+        return false;
+      }
+
+      writeJobEvent(jobId, "sent", { providerMessageId });
+      return true;
     })();
-    logJobResult({ jobId, retryCount: job.retryCount, status: "sent" });
+
+    if (sentRecorded) {
+      logJobResult({ jobId, retryCount: job.retryCount, status: "sent" });
+    }
 
     return { job: getJob(jobId) };
   }
@@ -3850,8 +4112,10 @@ async function processClaimedJobDetailed(
       ? "delivery_uncertain"
       : "retry_scheduled";
 
-  getDatabase().transaction(() => {
-    databaseRun(
+  const errorRecorded = getDatabase().transaction(() => {
+    // NULL-safe guard: without a marker (failure before the handoff) the write is
+    // additionally bound to this attempt's claim, so it cannot overwrite a newer attempt.
+    const updated = databaseGet(
       `UPDATE mail_jobs
     SET
       status = ?,
@@ -3862,8 +4126,13 @@ async function processClaimedJobDetailed(
       error_permanent = ?,
       error_code = ?,
       provider_response_code = ?,
+      handoff_started_at = NULL,
       updated_at = ?
-    WHERE id = ?`,
+    WHERE id = ?
+      AND status = 'processing'
+      AND handoff_started_at IS ?
+      AND (? IS NOT NULL OR processing_started_at IS ?)
+    RETURNING id`,
       nextStatus,
       retryCount,
       nextStatus === "retry_scheduled" ? nextRetryAt : null,
@@ -3874,14 +4143,28 @@ async function processClaimedJobDetailed(
       classified.providerResponseCode || null,
       nowIso(),
       jobId,
+      handoffStartedAt,
+      handoffStartedAt,
+      claimedAt,
     );
+
+    if (!updated) {
+      recordLateOutcome(jobId, lateErrorDetails(classified));
+      return false;
+    }
 
     writeJobEvent(jobId, nextStatus, {
       code: classified.code,
       permanent: classified.permanent,
       providerResponseCode: classified.providerResponseCode,
     });
+    return true;
   })();
+
+  if (!errorRecorded) {
+    return { job: getJob(jobId) };
+  }
+
   logJobResult({
     errorCategory: classified.category,
     errorCode: classified.code,

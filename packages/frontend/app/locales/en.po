@@ -237,6 +237,9 @@ msgstr "System-admin only operational console"
 msgid "System Admin Session"
 msgstr "System Admin Session"
 
+msgid "The SMTP handoff was interrupted, so this message may already have been delivered. Check delivery before you retry."
+msgstr "The SMTP handoff was interrupted, so this message may already have been delivered. Check delivery before you retry."
+
 msgid "Transport"
 msgstr "Transport"
 

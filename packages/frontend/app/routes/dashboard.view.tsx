@@ -830,6 +830,11 @@ export default function Dashboard(): React.JSX.Element {
                     const hasError =
                       (job.status === "failed" || job.status === "delivery_uncertain") &&
                       job.lastError;
+                    // The SMTP relay may already have accepted an interrupted handoff, so
+                    // the operator should check delivery before using "Retry".
+                    const isHandoffInterrupted =
+                      job.status === "delivery_uncertain" &&
+                      job.errorCode === "handoff_interrupted";
                     const isErrorExpanded = expandedErrorJobIds.has(job.id);
                     const linkedApplication = applicationsById.get(job.applicationId);
 
@@ -871,6 +876,11 @@ export default function Dashboard(): React.JSX.Element {
                               >
                                 {isErrorExpanded ? t`Hide error` : t`Show error`}
                               </button>
+                            ) : null}
+                            {isHandoffInterrupted ? (
+                              <p className={fieldHint}>
+                                {t`The SMTP handoff was interrupted, so this message may already have been delivered. Check delivery before you retry.`}
+                              </p>
                             ) : null}
                           </TableCell>
                           <TableCell>{formatTimestamp(job.createdAt, locale)}</TableCell>
