@@ -2116,6 +2116,58 @@ describe("dashboard accessibility affordances", () => {
     expect(container.querySelector("#job-error-job_1")).toBeTruthy();
   });
 
+  it("shows a possible-delivery hint for delivery-uncertain jobs with an interrupted handoff", async () => {
+    useLoaderData.mockReturnValue({
+      admins: [baseAdmin()],
+      jobs: [
+        {
+          ...failedJob,
+          errorCategory: "unknown",
+          errorCode: "handoff_interrupted",
+          lastError: "Process interrupted after SMTP handoff started",
+          status: "delivery_uncertain",
+        },
+      ],
+      user: {
+        email: "admin@example.com",
+        label: "System Admin",
+        oidcSubject: "oidc-1",
+      },
+    });
+
+    await renderDashboard();
+
+    expect(container.textContent).toContain("Delivery uncertain");
+    expect(container.textContent).toContain(
+      "The SMTP handoff was interrupted, so this message may already have been delivered. Check delivery before you retry.",
+    );
+    expect(getButtonByText("Retry")).toBeTruthy();
+  });
+
+  it("does not show the possible-delivery hint for other error codes", async () => {
+    useLoaderData.mockReturnValue({
+      admins: [baseAdmin()],
+      jobs: [
+        failedJob,
+        {
+          ...failedJob,
+          id: "job_2",
+          status: "delivery_uncertain",
+        },
+      ],
+      user: {
+        email: "admin@example.com",
+        label: "System Admin",
+        oidcSubject: "oidc-1",
+      },
+    });
+
+    await renderDashboard();
+
+    expect(container.textContent).toContain("Delivery uncertain");
+    expect(container.textContent).not.toContain("The SMTP handoff was interrupted");
+  });
+
   it("renders an error notice as an assertive alert region", async () => {
     useActionData.mockReturnValue({
       formError: "Please fix the highlighted fields.",
