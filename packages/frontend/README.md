@@ -391,6 +391,34 @@ Hinweise:
 - Gesichert werden die persistenten App-Daten im Volume, aktuell insbesondere `mailer.sqlite`.
 - Secrets, Quadlet-Dateien und andere Host-Konfigurationen sind nicht Teil dieses Backups.
 
+Das Backup schlägt fehl (Exit-Code ungleich 0, keine Zeile „Backup written to …“), wenn
+
+- das Volume nicht existiert (es wird nie angelegt; `RELANTO_VOLUME_NAME` prüfen),
+- die konfigurierte Datenbankdatei im Volume fehlt (Standard: `mailer.sqlite`, anpassbar über `RELANTO_DB_FILENAME`),
+- das Kopieren einer anderen Datei aus dem Volume scheitert oder
+- der konsistente SQLite-Snapshot scheitert, etwa weil die Datei keine SQLite-Datenbank ist.
+
+Ein leeres oder falsch benanntes Volume und ein Tippfehler im Dateinamen lassen einen geplanten Backup-Job damit nicht mehr als Erfolg erscheinen.
+Ein bereits vorhandenes Archiv am Zielpfad bleibt in jedem Fehlerfall unverändert: Das Backup schreibt zuerst in eine versteckte Temporärdatei im Zielverzeichnis und benennt sie erst nach erfolgreichem Lauf um.
+
+`RELANTO_DB_FILENAME` muss ein einfacher Dateiname direkt im Wurzelverzeichnis des Volumes sein (erlaubt sind `^[A-Za-z0-9][A-Za-z0-9._-]*$`).
+Eine Datenbank in einem Unterverzeichnis des Volumes wird nicht mehr unterstützt.
+Auch `ARCHIVE_PATH` wird vor dem Start geprüft: Er darf nicht auf `/` enden und kein Symlink oder bestehendes Verzeichnis sein.
+
+Das fertige Archiv hat den Modus `0600`, weil es personenbezogene Mailer-Daten enthält.
+Restore muss als derselbe Benutzer laufen, dessen Podman das Volume gehört – im rootless-Betrieb normalerweise der Besitzer des Archivs. Der Benutzer `root` hat einen eigenen Podman-Speicher und eignet sich nur für rootful-Deployments.
+Ist dieser Benutzer nicht der Besitzer des Archivs, muss das Archiv zuvor für ihn lesbar gemacht werden.
+Existiert das Volume (`RELANTO_VOLUME_NAME`, Standard `relanto-data`) im Podman des aufrufenden Benutzers nicht oder ist das Archiv nicht lesbar, bricht Restore mit Exit-Code 1 ab, bevor das Volume angefasst wird.
+Auf einem neuen Host muss das Volume deshalb vorher als dieser Benutzer angelegt werden, zum Beispiel mit `podman volume create relanto-data`.
+
+Nach einem harten Abbruch (SIGKILL) kann im Backup-Verzeichnis eine Datei der Form `.<name>.partial.XXXXXX` zurückbleiben.
+Sie kann personenbezogene Daten enthalten und sollte geprüft und gelöscht werden. Sie passt nie auf Rotationsmuster wie `*.tar.gz`, wird also nicht automatisch aufgeräumt.
+
+Bekannte Einschränkung auf Hosts mit SELinux im Enforcing-Modus: Der Bind-Mount `/backup` trägt kein SELinux-Label, deshalb kann das Schreiben verweigert werden; das Backup scheitert dann sauber.
+`:Z` oder `:z` wird bewusst nicht verwendet, weil es das Zielverzeichnis rekursiv umlabeln würde.
+
+Die Regressionstests für diese Skripte laufen manuell auf einem Host mit Podman, siehe [Teststrategie](../../docs/developer-guide/testing.md#backup-skript-test).
+
 Die GHCR-Package-Sichtbarkeit selbst wird in GitHub verwaltet. Während der PR-1-Übergangsphase bleibt das Package privat; der Release-Workflow pusht nach `ghcr.io/sebastian-software/relanto`, ändert die Sichtbarkeit aber nicht.
 
 Der pnpm-Workspace gibt Native-Builds bewusst nur für `better-sqlite3` frei, und der Docker-Build führt danach explizit `pnpm rebuild better-sqlite3` plus einen kurzen Import-Smoke-Test aus. Damit scheitert der GitHub-Actions-Pfad früh, falls die SQLite-Bindings nicht wirklich gebaut wurden.
