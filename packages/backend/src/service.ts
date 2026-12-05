@@ -863,9 +863,235 @@ function truncateString(value: string, maxLength: number): string {
   return value.length <= maxLength ? value : value.slice(0, maxLength);
 }
 
+/** Key appended as the last property of failure details that had to be shortened. */
+const DETAILS_TRUNCATED_KEY = "detailsTruncated";
+const TRUNCATED_DETAILS_FALLBACK_JSON = JSON.stringify({ [DETAILS_TRUNCATED_KEY]: true });
+
+type DetailsScalar = boolean | null | number | string;
+type DetailsEntry = readonly [key: string, value: DetailsScalar | DetailsScalar[]];
+
+function isDetailsScalar(value: unknown): value is DetailsScalar {
+  return (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  );
+}
+
+/**
+ * Cuts `value` to at most `maxLength` UTF-16 units without splitting a surrogate pair.
+ *
+ * @param value - String to shorten.
+ * @param maxLength - Maximum number of UTF-16 code units to keep.
+ * @returns The unchanged string, or its longest prefix within `maxLength` that does not end inside a surrogate pair.
+ */
+function truncateWithoutSplittingSurrogates(value: string, maxLength: number): string {
+  if (value.length <= maxLength) {
+    return value;
+  }
+
+  let end = maxLength;
+  const lastKept = value.charCodeAt(end - 1);
+  const firstDropped = value.charCodeAt(end);
+  if (
+    lastKept >= 0xd8_00 &&
+    lastKept <= 0xdb_ff &&
+    firstDropped >= 0xdc_00 &&
+    firstDropped <= 0xdf_ff
+  ) {
+    end -= 1;
+  }
+
+  return value.slice(0, end);
+}
+
+/**
+ * Binary search over a monotonic predicate (true up to a threshold, false above it).
+ *
+ * @param low - Smallest candidate value.
+ * @param high - Largest candidate value.
+ * @param fits - Monotonic predicate tested for each probed value.
+ * @returns The largest value in `[low, high]` for which `fits` holds, or `low` when no value fits.
+ */
+function findLargestFitting(low: number, high: number, fits: (value: number) => boolean): number {
+  let best = low;
+  let lower = low;
+  let upper = high;
+
+  while (lower <= upper) {
+    const middle = lower + Math.floor((upper - lower) / 2);
+    if (fits(middle)) {
+      best = middle;
+      lower = middle + 1;
+    } else {
+      upper = middle - 1;
+    }
+  }
+
+  return best;
+}
+
+const DETAILS_TRUNCATED_ENTRY: DetailsEntry = [DETAILS_TRUNCATED_KEY, true];
+
+function serializeTruncatedDetails(entries: readonly DetailsEntry[]): string {
+  return JSON.stringify(Object.fromEntries([...entries, DETAILS_TRUNCATED_ENTRY]));
+}
+
+function fitsDetailsLimit(json: string): boolean {
+  return json.length <= MAX_DETAILS_JSON_LENGTH;
+}
+
+function leadingScalars(items: readonly unknown[]): DetailsScalar[] {
+  const scalars: DetailsScalar[] = [];
+  for (const item of items) {
+    if (!isDetailsScalar(item)) {
+      break;
+    }
+    scalars.push(item);
+  }
+  return scalars;
+}
+
+/**
+ * Reduces normalized details to a flat record for truncation.
+ *
+ * @param details - Normalized (JSON round-tripped) failure details.
+ * @returns Entries holding scalar values and arrays cut before their first non-scalar entry; nested values and the reserved marker key are dropped.
+ */
+function flattenDetails(details: Record<string, unknown>): DetailsEntry[] {
+  const entries: DetailsEntry[] = [];
+
+  for (const [key, value] of Object.entries(details)) {
+    if (key === DETAILS_TRUNCATED_KEY) {
+      continue;
+    }
+
+    if (isDetailsScalar(value)) {
+      entries.push([key, value]);
+    } else if (Array.isArray(value)) {
+      entries.push([key, leadingScalars(value)]);
+    }
+  }
+
+  return entries;
+}
+
+function limitArrayEntries(entries: readonly DetailsEntry[], maxEntries: number): DetailsEntry[] {
+  return entries.map(([key, value]) => [
+    key,
+    Array.isArray(value) ? value.slice(0, maxEntries) : value,
+  ]);
+}
+
+function capStringValues(entries: readonly DetailsEntry[], maxLength: number): DetailsEntry[] {
+  const cap = (value: DetailsScalar): DetailsScalar =>
+    typeof value === "string" ? truncateWithoutSplittingSurrogates(value, maxLength) : value;
+
+  return entries.map(([key, value]) => [
+    key,
+    Array.isArray(value) ? value.map((item) => cap(item)) : cap(value),
+  ]);
+}
+
+function longestArrayLength(entries: readonly DetailsEntry[]): number {
+  let longest = 0;
+  for (const [, value] of entries) {
+    if (Array.isArray(value)) {
+      longest = Math.max(longest, value.length);
+    }
+  }
+  return longest;
+}
+
+function longestStringLength(entries: readonly DetailsEntry[]): number {
+  let longest = 0;
+  for (const [, value] of entries) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (typeof item === "string") {
+        longest = Math.max(longest, item.length);
+      }
+    }
+  }
+  return longest;
+}
+
+/**
+ * Serializes failure details to JSON of at most `MAX_DETAILS_JSON_LENGTH` characters.
+ *
+ * Details within the limit are stored as `JSON.stringify(details)`. Oversized details
+ * are treated as a flat record and shortened step by step until they fit: nested values
+ * are dropped, strings are pre-capped, then binary searches find a shared array entry
+ * count (at least one), a shared string length, and the number of leading keys to keep.
+ * The result is always a JSON object ending in `detailsTruncated: true`; if nothing
+ * else fits, only that marker is stored.
+ *
+ * @param details - Failure details as passed to `recordApiFailure`.
+ * @returns JSON text of at most `MAX_DETAILS_JSON_LENGTH` characters.
+ */
+function boundDetailsJson(details: Record<string, unknown>): string {
+  const serialized = JSON.stringify(details);
+  if (fitsDetailsLimit(serialized)) {
+    return serialized;
+  }
+
+  // The normalized form drops `undefined` values and resolves `toJSON`.
+  const normalized: unknown = JSON.parse(serialized);
+  if (!normalized || typeof normalized !== "object" || Array.isArray(normalized)) {
+    return TRUNCATED_DETAILS_FALLBACK_JSON;
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Guarded above to a non-array object parsed from JSON.
+  let entries = flattenDetails(normalized as Record<string, unknown>);
+  let json = serializeTruncatedDetails(entries);
+  if (fitsDetailsLimit(json)) {
+    return json;
+  }
+
+  entries = capStringValues(entries, MAX_DETAILS_JSON_LENGTH);
+  json = serializeTruncatedDetails(entries);
+  if (fitsDetailsLimit(json)) {
+    return json;
+  }
+
+  const maxArrayEntries = longestArrayLength(entries);
+  if (maxArrayEntries > 1) {
+    const current = entries;
+    const keptEntries = findLargestFitting(1, maxArrayEntries, (count) =>
+      fitsDetailsLimit(serializeTruncatedDetails(limitArrayEntries(current, count))),
+    );
+    entries = limitArrayEntries(entries, keptEntries);
+    json = serializeTruncatedDetails(entries);
+    if (fitsDetailsLimit(json)) {
+      return json;
+    }
+  }
+
+  const maxStringLength = longestStringLength(entries);
+  if (maxStringLength > 0) {
+    const current = entries;
+    const stringCap = findLargestFitting(0, maxStringLength, (length) =>
+      fitsDetailsLimit(serializeTruncatedDetails(capStringValues(current, length))),
+    );
+    entries = capStringValues(entries, stringCap);
+    json = serializeTruncatedDetails(entries);
+    if (fitsDetailsLimit(json)) {
+      return json;
+    }
+  }
+
+  const current = entries;
+  const keptKeys = findLargestFitting(1, entries.length, (count) =>
+    fitsDetailsLimit(serializeTruncatedDetails(current.slice(0, count))),
+  );
+  json = serializeTruncatedDetails(entries.slice(0, keptKeys));
+  return fitsDetailsLimit(json) ? json : TRUNCATED_DETAILS_FALLBACK_JSON;
+}
+
 function mapApiRequestFailure(record: DatabaseRecord): ApiRequestFailure {
   const detailsRaw = record.details_json ? String(record.details_json) : null;
   let details: Record<string, unknown> | undefined;
+  let detailsUnreadable: true | undefined;
 
   if (detailsRaw) {
     try {
@@ -873,9 +1099,12 @@ function mapApiRequestFailure(record: DatabaseRecord): ApiRequestFailure {
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Guarded above to a non-array object; stored details are a flat record.
         details = parsed as Record<string, unknown>;
+      } else {
+        detailsUnreadable = true;
       }
     } catch {
       details = undefined;
+      detailsUnreadable = true;
     }
   }
 
@@ -884,6 +1113,7 @@ function mapApiRequestFailure(record: DatabaseRecord): ApiRequestFailure {
     clientId: record.client_id ? String(record.client_id) : undefined,
     createdAt: String(record.created_at),
     details,
+    detailsUnreadable,
     httpStatus: Number(record.http_status),
     id: String(record.id),
     reasonCategory: apiFailureReasonSchema.parse(record.reason_category),
@@ -898,16 +1128,18 @@ function mapApiRequestFailure(record: DatabaseRecord): ApiRequestFailure {
 /**
  * Persists a structured record of an API request failure for audit and monitoring.
  *
- * Truncates `reasonMessage`, `requestPath`, and `details` to their maximum column
- * lengths before inserting to prevent silent data loss from oversized inputs.
+ * Applies application-defined length limits before inserting (the columns themselves
+ * are unbounded `TEXT`): `reasonMessage` and `requestPath` are cut to
+ * `MAX_REASON_MESSAGE_LENGTH` and `MAX_REQUEST_PATH_LENGTH` characters, and `details`
+ * is stored as JSON of at most `MAX_DETAILS_JSON_LENGTH` characters. Oversized details
+ * are shortened to a valid JSON object (see `boundDetailsJson`) that ends with the
+ * marker `detailsTruncated: true`, so readers can tell that context was omitted.
  *
  * @param input - Failure metadata including HTTP status, reason category, request context, and caller identity.
  * @param now - ISO timestamp for the `created_at` column. Defaults to the current time.
  */
 export function recordApiFailure(input: RecordApiFailureInput, now = nowIso()): void {
-  const detailsJson = input.details
-    ? truncateString(JSON.stringify(input.details), MAX_DETAILS_JSON_LENGTH)
-    : null;
+  const detailsJson = input.details ? boundDetailsJson(input.details) : null;
 
   databaseRun(
     `INSERT INTO api_request_failures (

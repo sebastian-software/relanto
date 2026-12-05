@@ -297,6 +297,8 @@ export const messages = {
   Anonymous: "Anonym",
   "Back to dashboard": "Zurück zum Dashboard",
   Client: "Client",
+  "Details truncated": "Details gekürzt",
+  "Details unreadable": "Details nicht lesbar",
   "Domain error": "Domänenfehler",
   "Expected scope": "Erwarteter Scope",
   From: "Von",

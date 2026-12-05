@@ -98,6 +98,10 @@ export type ApiFailureLogInput = {
  * Client-/Token-/Applikations-Kennungen und kontrollierte `details`-Felder
  * (z. B. `issuePaths`, `expectedScope`). Niemals: Request-Body, Header-Werte,
  * Query-String-Inhalte, Zod-Issue-Values, Secret- oder Token-Material.
+ * Zu große `details` kürzt `recordApiFailure` auf ein gültiges JSON-Objekt und
+ * ergänzt dann als letztes Feld die Markierung `detailsTruncated: true`; das ist
+ * das einzige zusätzlich persistierte Feld. Das Server-Log erhält weiterhin die
+ * ungekürzten `details`.
  */
 function buildLogPayload(input: ApiFailureLogInput): Record<string, unknown> {
   const payload: Record<string, unknown> = {
