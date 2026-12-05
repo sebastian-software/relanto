@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.19.10](https://github.com/sebastian-software/relanto/compare/frontend-v0.19.9...frontend-v0.19.10) (2026-12-05)
+
+
+### Bug Fixes
+
+* **backend:** stop recovery paths from resending interrupted SMTP handoffs ([#48](https://github.com/sebastian-software/relanto/issues/48)) ([581b68b](https://github.com/sebastian-software/relanto/commit/581b68b59894ad3260fa1ea1babfe7451bb3b439)), closes [#33](https://github.com/sebastian-software/relanto/issues/33)
+* **deploy:** fail backups when the configured database is missing ([#46](https://github.com/sebastian-software/relanto/issues/46)) ([dc2aabb](https://github.com/sebastian-software/relanto/commit/dc2aabbbe4357ab30038ea9e071a82033afd5f57))
+* **deploy:** preserve the existing volume during restore failures ([#47](https://github.com/sebastian-software/relanto/issues/47)) ([01d4b27](https://github.com/sebastian-software/relanto/commit/01d4b27b347bfe096a0b425d44a4ef791a4cfb38))
+* keep oversized API failure details as bounded valid JSON ([#44](https://github.com/sebastian-software/relanto/issues/44)) ([3ea2902](https://github.com/sebastian-software/relanto/commit/3ea2902b4be4ebf50d0af1b48fc9b8525e4d7069)), closes [#32](https://github.com/sebastian-software/relanto/issues/32)
+* resolve HIGH Trivy findings (Debian packages, react-router) ([#42](https://github.com/sebastian-software/relanto/issues/42)) ([cd1fe1a](https://github.com/sebastian-software/relanto/commit/cd1fe1aff1d748df7a98745f6d59f55fe738c861))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @relanto/backend bumped to 0.19.10
+
 ## [0.19.9](https://github.com/sebastian-software/relanto/compare/frontend-v0.19.8...frontend-v0.19.9) (2026-09-13)
 
 
