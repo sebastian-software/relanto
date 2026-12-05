@@ -174,6 +174,8 @@ Für Backup und Restore gibt es Host-Skripte:
 
 Das Backup erzeugt einen konsistenten Online-Snapshot der SQLite-Datenbank über `sqlite3 ".backup"`. Dadurch bleibt das Backup auch dann konsistent, wenn Relanto währenddessen weiter schreibt – die laufende Instanz muss für das Backup **nicht** gestoppt werden. Der Snapshot ist WAL-sicher: Er liefert eine eigenständige Datenbankdatei ohne begleitende `-wal`/`-shm`-Dateien. Das Helper-Image benötigt `sqlite3`; das voreingestellte Alpine-Image installiert es beim Backup automatisch nach (dafür ist beim Backup Netzwerkzugriff nötig).
 
+Das Backup schlägt fehl, statt Erfolg zu melden, wenn das Volume oder die konfigurierte Datenbankdatei fehlt oder der Snapshot scheitert; ein früheres Archiv am Zielpfad bleibt dabei unverändert. Das Archiv hat den Modus `0600`, ein Restore muss daher als Besitzer des Archivs oder als root laufen. Details stehen in der [Frontend-Dokumentation](packages/frontend/README.md#backup-und-restore-der-persistenten-daten).
+
 Beim Restore muss die laufende Relanto-Instanz weiterhin vorher gestoppt werden. Der bestehende Volume-Inhalt – inklusive eventueller alter `-wal`/`-shm`-Dateien – wird vor dem Entpacken gelöscht, sodass die wiederhergestellte Datenbank ein sauberer, konsistenter Stand ist.
 
 ### Monitoring
