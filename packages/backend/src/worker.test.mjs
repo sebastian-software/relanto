@@ -75,6 +75,12 @@ function createSendMailInput(overrides = {}) {
   };
 }
 
+function jobEvents(jobId) {
+  return getDatabase()
+    .prepare("SELECT status, details_json FROM job_events WHERE job_id = ? ORDER BY created_at ASC")
+    .all(jobId);
+}
+
 async function waitForJobStatus(jobId, expectedStatus) {
   const deadline = Date.now() + 1_500;
 
@@ -257,5 +263,50 @@ describe("worker loop", () => {
     expect(getJob(secondJob.id).status).toBe("sent");
 
     vi.useRealTimers();
+  });
+
+  it("does not claim any job when shouldStop is already true", async () => {
+    const { authToken } = createFixture();
+    const job = enqueueMail(
+      authToken,
+      createSendMailInput({ idempotencyKey: "stop-1", messageId: "msg-stop-1" }),
+      "queued",
+    );
+
+    const processed = await processDueJobs(10, { shouldStop: () => true });
+
+    expect(processed).toEqual([]);
+    expect(getJob(job.id).status).toBe("queued");
+    expect(jobEvents(job.id).filter((event) => event.status === "processing")).toHaveLength(0);
+  });
+
+  it("stops claiming further jobs once shouldStop turns true mid-run", async () => {
+    const { authToken } = createFixture();
+    const firstJob = enqueueMail(
+      authToken,
+      createSendMailInput({ idempotencyKey: "stop-first", messageId: "msg-stop-first" }),
+      "queued",
+    );
+    const secondJob = enqueueMail(
+      authToken,
+      createSendMailInput({ idempotencyKey: "stop-second", messageId: "msg-stop-second" }),
+      "queued",
+    );
+
+    let calls = 0;
+    const processed = await processDueJobs(10, {
+      shouldStop: () => {
+        calls += 1;
+        return calls > 1;
+      },
+    });
+
+    expect(processed).toHaveLength(1);
+    expect(processed[0].id).toBe(firstJob.id);
+    expect(getJob(firstJob.id).status).toBe("sent");
+    expect(getJob(secondJob.id).status).toBe("queued");
+    expect(jobEvents(secondJob.id).filter((event) => event.status === "processing")).toHaveLength(
+      0,
+    );
   });
 });

@@ -254,6 +254,61 @@ describe("worker reclaim and graceful shutdown", () => {
     expect(getJob(job.id).status).toBe("sent");
   });
 
+  it("does not claim further queued jobs once shutdown has begun", async () => {
+    let releaseSend = () => {};
+    const sendGate = new Promise((resolve) => {
+      releaseSend = resolve;
+    });
+    const sendCount = { current: 0 };
+
+    setSmtpTestDependencies({
+      createMailerTransport: vi.fn(() => ({
+        close: vi.fn(),
+        sendMail: vi.fn(async () => {
+          sendCount.current += 1;
+          await sendGate;
+          return { messageId: `provider-msg-${String(sendCount.current)}` };
+        }),
+      })),
+      lookupSmtpHost: vi.fn().mockResolvedValue([{ address: "8.8.8.8", family: 4 }]),
+    });
+
+    const { authToken } = createFixture();
+    const firstJob = enqueueMail(
+      authToken,
+      createSendMailInput({ idempotencyKey: "shutdown-1", messageId: "msg-shutdown-1" }),
+      "queued",
+    );
+    const secondJob = enqueueMail(
+      authToken,
+      createSendMailInput({ idempotencyKey: "shutdown-2", messageId: "msg-shutdown-2" }),
+      "queued",
+    );
+
+    startWorkerLoop();
+    await waitForJobStatus(firstJob.id, "processing");
+
+    const shutdownPromise = shutdownWorker({ exit: false, timeoutMs: 2_000 });
+
+    releaseSend();
+    await shutdownPromise;
+
+    expect(getJob(firstJob.id).status).toBe("sent");
+    expect(getJob(secondJob.id).status).toBe("queued");
+    expect(sendCount.current).toBe(1);
+    expect(jobEvents(secondJob.id).filter((event) => event.status === "processing")).toHaveLength(
+      0,
+    );
+
+    stopWorkerLoop();
+    startWorkerLoop();
+
+    await expect(waitForJobStatus(secondJob.id, "sent")).resolves.toMatchObject({
+      id: secondJob.id,
+      status: "sent",
+    });
+  });
+
   it("registers shutdown signal handlers idempotently", () => {
     const before = process.listenerCount("SIGTERM");
 
