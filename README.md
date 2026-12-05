@@ -12,7 +12,9 @@ Relanto bündelt den Versand aus all deinen Anwendungen hinter einer HTTP-API: g
 
 [![Powered by Sebastian Software](https://img.shields.io/badge/Powered_by-Sebastian_Software-005164?style=flat)](https://oss.sebastian-software.com) [![CI](https://github.com/sebastian-software/relanto/actions/workflows/ci.yml/badge.svg)](https://github.com/sebastian-software/relanto/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/sebastian-software/relanto?label=release)](https://github.com/sebastian-software/relanto/releases) [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](#lizenz) [![Node](https://img.shields.io/badge/node-%3E%3D24-brightgreen)](#)
 
-<!-- TODO: Screenshot der Admin-UI (Dashboard: Tokens, SMTP-Konfiguration, Fehler-Panel) einfügen -->
+![Relanto-Admin-Dashboard mit einem verantwortlichen Team, zwei Anwendungen samt SMTP-Konfiguration und Token-Anzahl sowie zwei versendeten E-Mail-Jobs](docs/assets/relanto-admin-dashboard.png)
+
+*Alle gezeigten Werte sind fiktiv.*
 
 ## Technische Case Study
 
