@@ -55,6 +55,7 @@ restore was unresolved is rejected.
 
 Important:
   Stop the Relanto container or Quadlet unit before running restore.
+  Podman allows one restore helper per volume on the same engine.
   The volume needs free space for roughly one extra copy of its contents.
   Restore needs no network access.
 
@@ -408,7 +409,10 @@ fi
 archive_dir_absolute="$(resolve_existing_dir "$(dirname "$archive_path")")"
 archive_name="$(basename "$archive_path")"
 
-if podman run --rm \
+# Podman reserves container names atomically, before the helper can touch a
+# volume. Keep the reservation until Podman removes the helper on exit.
+restore_container="relanto-restore-${VOLUME_NAME}"
+if podman run --rm --name "$restore_container" \
   --volume "${VOLUME_NAME}:/volume" \
   --volume "${archive_dir_absolute}:/backup:ro" \
   --env ARCHIVE_NAME="${archive_name}" \
@@ -421,6 +425,15 @@ if podman run --rm \
   exit 0
 else
   status=$?
+fi
+
+if podman container exists "$restore_container"; then
+  {
+    echo "Restore of volume ${VOLUME_NAME} failed (exit status ${status})."
+    echo "The restore helper ${restore_container} still exists. Check its state before recovery:"
+    echo "  podman container inspect \"${restore_container}\""
+  } >&2
+  exit "$status"
 fi
 
 {

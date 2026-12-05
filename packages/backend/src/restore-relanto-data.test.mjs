@@ -59,13 +59,19 @@ function writeExecutable(filePath, content) {
 
 const fakePodman = `#!/bin/sh
 printf '%s\\n' "$*" >> "$FAKE_PODMAN_LOG"
+if [ "$1 $2" = "container exists" ]; then
+  [ -d "$FAKE_STATE_DIR/$3" ]
+  exit $?
+fi
 [ "$1" = run ] || { echo "fake podman: unsupported command $1" >&2; exit 97; }
 shift
 volume_dir=""
 backup_dir=""
+name=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --rm) shift ;;
+    --name) name=$2; shift 2 ;;
     --volume)
       spec=$2
       source=\${spec%%:*}
@@ -86,7 +92,15 @@ done
 shift
 [ -d "$volume_dir" ] || { echo "fake podman: no such volume" >&2; exit 125; }
 export VOLUME_DIR="$volume_dir" BACKUP_DIR="$backup_dir" PATH="$FAKE_SHIM_DIR:$PATH"
-exec "$@"
+if [ -n "$name" ]; then
+  reservation="$FAKE_STATE_DIR/$name"
+  if ! mkdir "$reservation"; then
+    echo "fake podman: container name $name is in use" >&2
+    exit 125
+  fi
+  trap 'rmdir "$reservation"' EXIT
+fi
+"$@"
 `;
 
 function counterShim(kindExpression, realBinary, onFailure = "") {
@@ -341,6 +355,26 @@ describe("restore-relanto-data.sh", () => {
     expect(result.stdout).toContain("RELANTO_DB_FILENAME");
     expect(result.stdout).toContain(".restore-staging-<ts>");
     expect(result.stdout).not.toContain("deleted before extraction");
+  });
+
+  it("refuses a second restore while Podman holds the volume's helper name", () => {
+    const context = createContext({ archive: archiveContents, live: liveVolume });
+    const helperName = `relanto-restore-${volumeName}`;
+    const reservation = path.join(context.stateDir, helperName);
+    mkdirSync(reservation);
+
+    const blocked = runRestore(context);
+    expect(blocked.status).toBe(125);
+    expect(blocked.output).toContain(`podman container inspect "${helperName}"`);
+    expect(blocked.output).not.toContain(entryCommand);
+    expect(readTree(context.volumeDir)).toEqual(context.volumeBefore);
+    expect(restoreEntries(context.volumeDir)).toEqual([]);
+
+    rmSync(reservation, { recursive: true });
+    const restored = runRestore(context);
+    expect(restored.status).toBe(0);
+    expect(readTree(context.volumeDir)).toEqual(expectedArchiveTree());
+    expect(existsSync(reservation)).toBe(false);
   });
 
   describe("valid archives", () => {
