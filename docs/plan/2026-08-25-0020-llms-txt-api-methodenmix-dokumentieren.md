@@ -17,10 +17,10 @@ administrative Integrationen per API auch SMTP-Konfigurationen anlegen oder änd
 
 ## Betroffene Dateien
 
-| Datei                                                                                                    | Beschreibung                                                                       |
-| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [LLMs.txt](../../LLMs.txt)                                                                               | API-Integrationsdoku um mutierende Methoden und administrative Endpunkte erweitert |
-| [docs/plan/0015-llms-txt-fuer-api-integration.md](../../docs/plan/0015-llms-txt-fuer-api-integration.md) | Bestehende Plan-Doku auf den erweiterten Dokumentationsumfang angepasst            |
+| Datei                                                                                                                          | Beschreibung                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| [LLMs.txt](../../LLMs.txt)                                                                                                     | API-Integrationsdoku um mutierende Methoden und administrative Endpunkte erweitert |
+| [docs/plan/2026-08-25-0015-llms-txt-fuer-api-integration.md](../../docs/plan/2026-08-25-0015-llms-txt-fuer-api-integration.md) | Bestehende Plan-Doku auf den erweiterten Dokumentationsumfang angepasst            |
 
 ## Implementierungsdetails
 
