@@ -126,7 +126,7 @@ jobs:
           scan-ref: .trivy-bootstrap-empty
           scan-type: fs
           scanners: secret
-          version: v0.70.0
+          version: v0.77.0
 
       # The same script runs in the pull-request CI container job, so the
       # pre-merge gate and this release gate cannot drift. It records

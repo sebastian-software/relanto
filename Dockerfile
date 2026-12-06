@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.25
+# syntax=docker/dockerfile:1.29
 
 ARG NODE_IMAGE=node:26.14.0-trixie-slim
 

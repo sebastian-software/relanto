@@ -860,13 +860,13 @@ const configCardPulse = keyframes({
     outlineColor: "transparent",
     outlineOffset: "0px",
   },
-  "100%": {
-    outlineColor: "transparent",
-    outlineOffset: "0px",
-  },
   "20%": {
     outlineColor: themeVariables.color.accent,
     outlineOffset: "6px",
+  },
+  "100%": {
+    outlineColor: "transparent",
+    outlineOffset: "0px",
   },
 });
 

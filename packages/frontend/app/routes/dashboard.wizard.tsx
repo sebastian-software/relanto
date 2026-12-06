@@ -232,18 +232,20 @@ function SetupWizard({ actionData, loaderData }: WizardProperties): React.JSX.El
   const index = steps.indexOf(step);
   const previous = index > 0 ? steps.at(index - 1) : undefined;
   const next = index < steps.indexOf(setup.step) ? steps.at(index + 1) : undefined;
-  // eslint-disable-next-line unicorn/prevent-abbreviations -- React ref naming convention.
+
   const headingRef = useRef<HTMLHeadingElement>(null);
-  // eslint-disable-next-line unicorn/prevent-abbreviations -- React ref naming convention.
+
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     headingRef.current?.focus();
   }, [step]);
+  /* eslint-disable react-you-might-not-need-an-effect/no-event-handler -- Moving DOM focus to the rendered error message is a side effect on the committed DOM, not an event handler. */
   useEffect(() => {
     if (actionData?.error !== undefined) {
       errorRef.current?.focus();
     }
   }, [actionData]);
+  /* eslint-enable react-you-might-not-need-an-effect/no-event-handler */
 
   return (
     <section className="setup-wizard">

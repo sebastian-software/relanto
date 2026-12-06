@@ -39,9 +39,9 @@ export async function loader({ request }: Route.LoaderArgs) {
 export default function Jobs({
   actionData,
   loaderData,
-}: {
+}: Pick<Route.ComponentProps, "loaderData"> & {
   actionData?: DashboardActionData;
-} & Pick<Route.ComponentProps, "loaderData">): React.JSX.Element {
+}): React.JSX.Element {
   const { applicationId, applications, before, jobs, locale, nextBefore, status } = loaderData;
   const refresh = useRevalidator();
   const refreshing = refresh.state !== "idle";

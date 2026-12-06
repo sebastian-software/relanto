@@ -1,5 +1,5 @@
 /* cspell:ignore behaviour Revalidator revalidator sonarjs */
-/* eslint-disable @typescript-eslint/no-unnecessary-condition, @typescript-eslint/no-unsafe-type-assertion, @typescript-eslint/prefer-nullish-coalescing, @typescript-eslint/strict-boolean-expressions, complexity, max-lines, max-lines-per-function, no-nested-ternary, react/ref-name, react/set-state-in-effect, sonarjs/cognitive-complexity -- Legacy dashboard view state and forms are isolated from the route module for a behavior-preserving refactor. */
+/* eslint-disable @typescript-eslint/no-unnecessary-condition, @typescript-eslint/no-unsafe-type-assertion, @typescript-eslint/prefer-nullish-coalescing, @typescript-eslint/strict-boolean-expressions, complexity, max-lines, max-lines-per-function, no-nested-ternary, react/ref-name, sonarjs/cognitive-complexity -- Legacy dashboard view state and forms are isolated from the route module for a behavior-preserving refactor. */
 import type {
   ApplicationAdminToken,
   ApplicationToken,
@@ -98,15 +98,15 @@ import {
   TOKEN_SCOPES,
 } from "./dashboard.shared";
 
-type DashboardApplicationSummary = {
+type DashboardApplicationSummary = ReturnType<typeof listApplications>[number] & {
   config?: ReturnType<typeof getSmtpConfigByApplicationId>;
   tokens?: ApplicationToken[];
-} & ReturnType<typeof listApplications>[number];
+};
 
-type DashboardAdminSummary = {
+type DashboardAdminSummary = ReturnType<typeof listApplicationAdmins>[number] & {
   applications: DashboardApplicationSummary[];
   tokens: ApplicationAdminToken[];
-} & ReturnType<typeof listApplicationAdmins>[number];
+};
 
 type AdminDetailData = Extract<DashboardDetailLoaderData, { kind: "admin" }>["admin"];
 type ApplicationDetailData = Extract<
@@ -196,7 +196,7 @@ function getFormState(
 ): {
   fieldErrors: FieldErrors;
   formError?: string;
-  notice?: DashboardActionData["notice"];
+  notice?: NonNullable<DashboardActionData["notice"]>;
   values?: FormValues;
 } {
   if (actionData?.formKey !== formKey) {
@@ -646,8 +646,8 @@ export function ApplicationSections({
   smtpConfigDefaults,
 }: {
   actionData: DashboardActionData | undefined;
-  application: { externalReference: null | string } & ApplicationDetailData &
-    DashboardApplicationSummary;
+  application: ApplicationDetailData &
+    DashboardApplicationSummary & { externalReference: null | string };
   jobs: Parameters<typeof JobTable>[0]["jobs"];
   locale: Locale;
   smtpConfigDefaults: { sendRateLimitPerMinute: number };
@@ -1276,7 +1276,7 @@ function FormNotice({
   tone = "success",
 }: {
   formError?: string;
-  notice?: DashboardActionData["notice"];
+  notice?: NonNullable<DashboardActionData["notice"]>;
   tone?: NoticeTone;
 }): null | React.JSX.Element {
   const secretBoxReference = useRef<HTMLDivElement>(null);
@@ -1284,11 +1284,13 @@ function FormNotice({
 
   // Move focus into the one-time client-secret box so screen readers announce
   // the credentials the user must copy before they disappear on reload.
+  /* eslint-disable react-you-might-not-need-an-effect/no-event-handler -- Moving DOM focus after the secret box renders is a side effect on the committed DOM, not an event handler. */
   useEffect(() => {
     if (hasSecret) {
       secretBoxReference.current?.focus();
     }
   }, [hasSecret]);
+  /* eslint-enable react-you-might-not-need-an-effect/no-event-handler */
 
   if (!formError && !notice) {
     return null;
@@ -1496,7 +1498,7 @@ function ConfirmableActionForm({
     triggerReference.current?.focus();
   }
 
-  /* eslint-disable react-you-might-not-need-an-effect/no-event-handler, react-you-might-not-need-an-effect/no-chain-state-updates, react-you-might-not-need-an-effect/no-adjust-state-on-prop-change -- Closing the dialog is a reaction to the router navigation settling (an external async event), not to a user interaction, so it genuinely belongs in an effect. */
+  /* eslint-disable react-you-might-not-need-an-effect/no-event-handler, react-you-might-not-need-an-effect/no-chain-state-updates, react-you-might-not-need-an-effect/no-reset-all-state-on-prop-change -- Closing the dialog is a reaction to the router navigation settling (an external async event), not to a user interaction, so it genuinely belongs in an effect. */
   useEffect(() => {
     // Once the confirmed submission settles, dismiss the dialog automatically so
     // the pending state stays visible for the whole in-flight request.
@@ -1506,7 +1508,7 @@ function ConfirmableActionForm({
 
     wasSubmittingReference.current = isSubmitting;
   }, [isSubmitting, isOpen]);
-  /* eslint-enable react-you-might-not-need-an-effect/no-event-handler, react-you-might-not-need-an-effect/no-chain-state-updates, react-you-might-not-need-an-effect/no-adjust-state-on-prop-change */
+  /* eslint-enable react-you-might-not-need-an-effect/no-event-handler, react-you-might-not-need-an-effect/no-chain-state-updates, react-you-might-not-need-an-effect/no-reset-all-state-on-prop-change */
 
   return (
     <>

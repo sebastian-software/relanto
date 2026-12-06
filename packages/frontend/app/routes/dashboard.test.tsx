@@ -21,7 +21,7 @@ const { useNavigation, useRevalidator } = vi.hoisted(() => ({
 }));
 
 (
-  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean } & typeof globalThis
+  globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock("@relanto/backend", () => ({
@@ -63,12 +63,12 @@ vi.mock("react-router", async () => {
       children,
       to,
       ...props
-    }: { to: string } & React.ComponentPropsWithoutRef<"a">): React.JSX.Element =>
+    }: React.ComponentPropsWithoutRef<"a"> & { to: string }): React.JSX.Element =>
       React.createElement("a", { ...props, href: to }, children),
     // Default to an idle navigation so component code can read `state`/`formData`
     // without every test having to configure it; tests override as needed.
     useNavigation: (): { formData: FormData | undefined; state: string } =>
-      (useNavigation() as { formData: FormData | undefined; state: string } | undefined) ?? {
+      (useNavigation() as undefined | { formData: FormData | undefined; state: string }) ?? {
         formData: undefined,
         state: "idle",
       },
@@ -229,9 +229,9 @@ function ApplicationFixture(): React.JSX.Element {
 }
 
 function JobsFixture(): React.JSX.Element {
-  const data = useLoaderData() as {
+  const data = useLoaderData() as Parameters<typeof Jobs>[0]["loaderData"] & {
     admins: Array<{ applications: Parameters<typeof Jobs>[0]["loaderData"]["applications"] }>;
-  } & Parameters<typeof Jobs>[0]["loaderData"];
+  };
   return (
     <Jobs
       actionData={useActionData() as Parameters<typeof Jobs>[0]["actionData"]}

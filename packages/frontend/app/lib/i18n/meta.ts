@@ -70,7 +70,7 @@ const PAGE_LABELS: Record<Locale, Record<RouteMetaPage, PageLabels>> = {
  * @returns Die aktive Locale oder DEFAULT_LOCALE als Fallback.
  */
 export function getLocaleFromMatches(
-  matches: ReadonlyArray<{ id: string; loaderData?: unknown } | undefined>,
+  matches: ReadonlyArray<undefined | { id: string; loaderData?: unknown }>,
 ): Locale {
   const rootMatch = matches.find((m) => m?.id === "root");
   const loaderData = rootMatch?.loaderData;
@@ -95,7 +95,7 @@ export function getLocaleFromMatches(
  * @returns Array mit meta-Deskriptoren für die Seite.
  */
 export function buildPageMeta(
-  matches: ReadonlyArray<{ id: string; loaderData?: unknown } | undefined>,
+  matches: ReadonlyArray<undefined | { id: string; loaderData?: unknown }>,
   page: RouteMetaPage,
 ): MetaDescriptor[] {
   const locale = getLocaleFromMatches(matches);

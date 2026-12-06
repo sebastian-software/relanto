@@ -381,15 +381,15 @@ export type SmtpConfig = {
   username: string;
 };
 
-export type SmtpConfigSecret = {
+export type SmtpConfigSecret = SmtpConfig & {
   password: string;
-} & SmtpConfig;
+};
 
-export type SmtpConfigView = {
+export type SmtpConfigView = SmtpConfig & {
   applicationAdminId: string;
   applicationLabel: string;
   hasPassword: boolean;
-} & SmtpConfig;
+};
 
 export type MailerToken = {
   clientId: string;
@@ -403,24 +403,24 @@ export type MailerToken = {
   updatedAt: string;
 };
 
-export type ApplicationAdminToken = {
+export type ApplicationAdminToken = Omit<MailerToken, "kind"> & {
   applicationAdminId: string;
   kind: "applicationAdmin";
-} & Omit<MailerToken, "kind">;
+};
 
-export type ApplicationToken = {
+export type ApplicationToken = Omit<MailerToken, "kind"> & {
   applicationId: string;
   configId?: string;
   kind: "application";
-} & Omit<MailerToken, "kind">;
+};
 
-export type CreatedApplicationAdminToken = {
+export type CreatedApplicationAdminToken = ApplicationAdminToken & {
   clientSecret: string;
-} & ApplicationAdminToken;
+};
 
-export type CreatedApplicationToken = {
+export type CreatedApplicationToken = ApplicationToken & {
   clientSecret: string;
-} & ApplicationToken;
+};
 
 export type CreatedMailerToken = CreatedApplicationAdminToken | CreatedApplicationToken;
 
@@ -500,9 +500,9 @@ export type MailJob = {
   updatedAt: string;
 };
 
-export type MailJobStatusView = {
+export type MailJobStatusView = Omit<MailJob, "attachments" | "headers" | "html" | "text"> & {
   attachments: MailAttachmentStatusMetadata[];
-} & Omit<MailJob, "attachments" | "headers" | "html" | "text">;
+};
 
 export type DeliveryStatusResult = {
   deliveryStatus: DeliveryStatus;

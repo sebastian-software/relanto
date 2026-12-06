@@ -16,9 +16,9 @@ export type DashboardDetailLoaderData =
   | {
       admin: {
         applications: Array<
-          {
+          ReturnType<typeof listApplications>[number] & {
             config: ReturnType<typeof getSmtpConfigByApplicationId>;
-          } & ReturnType<typeof listApplications>[number]
+          }
         >;
         tokens: ReturnType<typeof listApplicationAdminTokens>;
       };

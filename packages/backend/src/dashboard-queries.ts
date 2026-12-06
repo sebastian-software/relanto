@@ -1,7 +1,7 @@
 import { getDatabase } from "./db.js";
 import { mailerErrorCategorySchema, type MailJob, mailJobStatusSchema } from "./types.js";
 
-export type DashboardJob = { purpose: "admin_test" | "delivery" } & Pick<
+export type DashboardJob = Pick<
   MailJob,
   | "applicationId"
   | "createdAt"
@@ -14,7 +14,7 @@ export type DashboardJob = { purpose: "admin_test" | "delivery" } & Pick<
   | "status"
   | "subject"
   | "updatedAt"
->;
+> & { purpose: "admin_test" | "delivery" };
 
 const jobPageSize = 50;
 const sendWindowMilliseconds = 604_800_000;

@@ -1,5 +1,5 @@
 /* cspell:ignore sonarjs */
-/* eslint-disable @typescript-eslint/strict-boolean-expressions, complexity, no-nested-ternary, sonarjs/cognitive-complexity -- Extracted legacy form primitives preserve existing nullable prop behavior. */
+/* eslint-disable @typescript-eslint/strict-boolean-expressions, complexity, no-nested-ternary -- Extracted legacy form primitives preserve existing nullable prop behavior. */
 import type React from "react";
 
 import {

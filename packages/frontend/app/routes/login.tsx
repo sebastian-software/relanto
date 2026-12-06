@@ -28,7 +28,7 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 
 export async function loader({
   request,
-}: Route.LoaderArgs): Promise<{ issuerConfigured: boolean; loginError?: string } | Response> {
+}: Route.LoaderArgs): Promise<Response | { issuerConfigured: boolean; loginError?: string }> {
   const session = await getSession(request.headers.get("cookie"));
   const flashedLoginError = session.get("loginError");
   const loginError = typeof flashedLoginError === "string" ? flashedLoginError : undefined;

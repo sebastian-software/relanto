@@ -16,7 +16,7 @@ jobs:
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -181,7 +181,7 @@ jobs:
           scan-ref: .trivy-bootstrap-empty
           scan-type: fs
           scanners: secret
-          version: v0.70.0
+          version: v0.77.0
 
       # Same digest-pinned Skopeo image as release-please.yml, so both gates
       # run Skopeo 1.22.2 instead of the runner image's older package.
@@ -216,7 +216,7 @@ jobs:
           severity: HIGH,CRITICAL
           # Suppress specific, separately-tracked findings (see .trivyignore).
           trivyignores: .trivyignore
-          version: v0.70.0
+          version: v0.77.0
 
       - name: Smoke-test the standard container image
         run: ./scripts/smoke-test-container.sh "${LOADED_IMAGE}"

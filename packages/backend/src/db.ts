@@ -1,6 +1,6 @@
 /* cspell:ignore oxlint */
 /* oxlint-disable no-magic-numbers -- Migration versions are historical SQLite schema constants. */
-/* eslint-disable @typescript-eslint/no-unsafe-type-assertion, max-lines, max-lines-per-function, unicorn/prevent-abbreviations -- Legacy SQLite schema and migrations stay together; better-sqlite3 returns untyped rows at the database boundary. */
+/* eslint-disable @typescript-eslint/no-unsafe-type-assertion, max-lines, max-lines-per-function -- Legacy SQLite schema and migrations stay together; better-sqlite3 returns untyped rows at the database boundary. */
 import BetterSqlite3 from "better-sqlite3";
 
 import { migrateDashboardDelivery } from "./dashboard-delivery-schema.js";
@@ -16,8 +16,8 @@ function execute(databaseInstance: DatabaseSync, sql: string): void {
 
 function getUserVersion(databaseInstance: DatabaseSync): number {
   const result = databaseInstance.prepare("PRAGMA user_version").get() as
-    | { user_version?: number }
-    | undefined;
+    | undefined
+    | { user_version?: number };
 
   return result?.user_version ?? 0;
 }
@@ -29,7 +29,7 @@ function setUserVersion(databaseInstance: DatabaseSync, version: number): void {
 function tableExists(databaseInstance: DatabaseSync, tableName: string): boolean {
   const row = databaseInstance
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
-    .get(tableName) as { name?: string } | undefined;
+    .get(tableName) as undefined | { name?: string };
 
   return row?.name === tableName;
 }
