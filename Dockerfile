@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.25
 
-FROM node:24.22.3-bookworm-slim AS context-probe
+FROM node:26.14.0-bookworm-slim AS context-probe
 
 # Die Probe kopiert bewusst den gesamten von BuildKit übertragenen Kontext. So
 # wird geprüft, dass die geheime Canary bereits vor dem ersten COPY fehlt.
@@ -10,13 +10,12 @@ RUN set -eu; \
   test ! -e packages/frontend/.env.context-canary; \
   test -f packages/frontend/.env.development.example
 
-FROM node:24.22.3-bookworm-slim AS build
+FROM node:26.14.0-bookworm-slim AS build
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 ARG RELANTO_GIT_SHORT_SHA=dev
 
-RUN corepack enable
 RUN apt-get update \
   && apt-get install -y --no-install-recommends g++ make python3 \
   && rm -rf /var/lib/apt/lists/*
@@ -24,6 +23,9 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# Node.js 26 no longer bundles Corepack. Use the workspace's pinned pnpm.
+RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
+
 COPY packages ./packages
 
 RUN pnpm install --frozen-lockfile
@@ -66,7 +68,7 @@ RUN set -eu; \
   test ! -e /app/runtime/.relanto-runtime-canary; \
   test ! -e /app/runtime/packages/frontend/.relanto-runtime-canary
 
-FROM node:24.22.3-bookworm-slim AS runtime
+FROM node:26.14.0-bookworm-slim AS runtime
 
 ENV NODE_ENV=production
 ENV PORT=3000
@@ -77,7 +79,7 @@ WORKDIR /app
 
 # The base image still ships Debian packages with HIGH findings whose fixes are
 # only available from bookworm-security. Upgrade exactly these packages; drop
-# an entry once the node:24 bookworm-slim base ships at least the fixed version:
+# an entry once the Node.js bookworm-slim base ships at least the fixed version:
 # - libpcre2-8-0 >= 10.42-1+deb12u1 (CVE-2026-86145, CVE-2026-89161)
 # - libpam0g, libpam-modules, libpam-modules-bin, libpam-runtime
 #   >= 1.5.2-6+deb12u3 (CVE-2025-6020)

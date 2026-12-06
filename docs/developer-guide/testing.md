@@ -71,10 +71,9 @@ Schlägt einer dieser Tests fehl, blockiert das auch den lokalen Gate `pnpm agen
 
 Führe vor einem Commit `pnpm agent:check` aus. Der Befehl prüft Linting, Formatierung, Typen, Build und Tests. CI führt dieselben Schritte mit `pnpm agent:check:ci` aus.
 
-CI installiert die Abhängigkeiten mit `pnpm install --frozen-lockfile` und führt zusätzliche Prüfungen aus.
+CI verwendet die Node.js-Version aus [`.nvmrc`](../../.nvmrc), installiert die Abhängigkeiten mit `pnpm install --frozen-lockfile` und führt zusätzliche Prüfungen aus.
 
 - Der Job `check` prüft die Commit-SHAs aller externen GitHub Actions unter `.github/workflows`, den Container-Release-Vertrag (`pnpm test:container-release-contract`), die Asset-Grenze im Quellcode und Build, die Coverage-Schwellen und die Produktionsabhängigkeiten (`pnpm audit --prod --audit-level high`).
-- Der Kompatibilitätsjob führt `pnpm agent:check:ci` und `pnpm test:coverage` auch mit Node.js 24 aus.
 - Der Containerjob prüft Build-Kontext und Laufzeitinhalt und testet das Release-Archiv einschließlich Digest-Erhalt, Trivy-Scans und Smoke-Tests.
 - Der README-Workflow prüft mit `mise run readme:check`, ob das generierte README den Quellen entspricht.
 

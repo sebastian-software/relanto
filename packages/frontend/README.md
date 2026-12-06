@@ -166,7 +166,7 @@ Die Verarbeitung wartender `queued`- und `retry_scheduled`-Jobs hängt damit nic
 - derselbe Workflow baut das Release-Image genau einmal als OCI-Archiv und pusht es danach nach GHCR, wenn für `packages/frontend` ein Release erzeugt wurde
 - Archiv-Checksum, Smoke-Test, Trivy-Secret-Scan und Skopeo-Publish beziehen sich auf dasselbe OCI-Archiv; der Scan belegt „keine erkannten Secrets unter den aktiven Trivy-Regeln“, nicht die absolute Abwesenheit jeglicher Secrets
 - `skopeo copy --digestfile` und frische Registry-Abfragen müssen denselben OCI-Manifest-Digest für Release-Tag, `sha-<short-sha>` und `latest` bestätigen
-- der Containerpfad nutzt `node:24-bookworm-slim` als aktuelle Runtime-Basis für Build und Betrieb
+- der Containerpfad nutzt `node:26.14.0-bookworm-slim` als aktuelle Runtime-Basis für Build und Betrieb
 - das künftige vorgebaute GHCR-Image unterstützt ausschließlich `linux/amd64`
 
 ### Credential-freier lokaler Container-Start
