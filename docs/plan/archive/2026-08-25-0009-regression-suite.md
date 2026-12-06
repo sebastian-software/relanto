@@ -24,12 +24,12 @@ Zusatzanforderung:
 
 ## Betroffene Dateien
 
-| Datei                                                                                                  | Beschreibung                                                                                          |
-| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| [packages/backend/src/regression-suite.test.mjs](../../packages/backend/src/regression-suite.test.mjs) | neue Mindestsuite fuer Token-Authentifizierung, Token-Management und Job-Status-Uebergaenge           |
-| [packages/backend/src/service.test.mjs](../../packages/backend/src/service.test.mjs)                   | bestehende SMTP-Ownership-Regression bleibt Teil der Gesamtsuite                                      |
-| [packages/frontend/package.json](../../packages/frontend/package.json)                                 | Frontend-Testlauf ohne `--passWithNoTests`, damit fehlende echte Tests nicht mehr still gruen bleiben |
-| `review-report-2026-03-30-1.md`                                                                        | Finding `R-004` als umgesetzt markiert                                                                |
+| Datei                                                                                                     | Beschreibung                                                                                          |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| [packages/backend/src/regression-suite.test.mjs](../../../packages/backend/src/regression-suite.test.mjs) | neue Mindestsuite fuer Token-Authentifizierung, Token-Management und Job-Status-Uebergaenge           |
+| [packages/backend/src/service.test.mjs](../../../packages/backend/src/service.test.mjs)                   | bestehende SMTP-Ownership-Regression bleibt Teil der Gesamtsuite                                      |
+| [packages/frontend/package.json](../../../packages/frontend/package.json)                                 | Frontend-Testlauf ohne `--passWithNoTests`, damit fehlende echte Tests nicht mehr still gruen bleiben |
+| `review-report-2026-03-30-1.md`                                                                           | Finding `R-004` als umgesetzt markiert                                                                |
 
 ## Implementierungsdetails
 
