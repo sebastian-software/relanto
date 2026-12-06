@@ -45,11 +45,11 @@
     "@types/node": "^26.6.11",
     "@types/nodemailer": "^8.0.2",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "@vitest/coverage-v8": "^4.1.11",
+    "@vitest/coverage-v8": "^5",
     "eslint": "^10.16.0",
     "eslint-config-setup": "^0.6.0",
     "oxlint": "^1.96.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vitest": "^4.1.11"
+    "vitest": "^5"
   }
 }
