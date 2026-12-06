@@ -17,10 +17,10 @@ administrative Integrationen per API auch SMTP-Konfigurationen anlegen oder änd
 
 ## Betroffene Dateien
 
-| Datei                                                                                                                          | Beschreibung                                                                       |
-| ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| [LLMs.txt](../../LLMs.txt)                                                                                                     | API-Integrationsdoku um mutierende Methoden und administrative Endpunkte erweitert |
-| [docs/plan/2026-08-25-0015-llms-txt-fuer-api-integration.md](../../docs/plan/2026-08-25-0015-llms-txt-fuer-api-integration.md) | Bestehende Plan-Doku auf den erweiterten Dokumentationsumfang angepasst            |
+| Datei                                                                                                          | Beschreibung                                                                       |
+| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| [LLMs.txt](../../../LLMs.txt)                                                                                  | API-Integrationsdoku um mutierende Methoden und administrative Endpunkte erweitert |
+| [docs/plan/2026-08-25-0015-llms-txt-fuer-api-integration.md](2026-08-25-0015-llms-txt-fuer-api-integration.md) | Bestehende Plan-Doku auf den erweiterten Dokumentationsumfang angepasst            |
 
 ## Implementierungsdetails
 
@@ -40,6 +40,6 @@ administrative Integrationen per API auch SMTP-Konfigurationen anlegen oder änd
 
 ## Review-Findings und deren Behebung
 
-| Schweregrad | Bereich       | Datei                      | Problem                                                                                                                                    | Behebung                                                         | Status  |
-| ----------- | ------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- | ------- |
-| Hinweis     | Dokumentation | [LLMs.txt](../../LLMs.txt) | Vor der Aenderung wirkte der Verwaltungsbereich wie ein reiner Read-Vertrag, obwohl bereits mutierende API-Operationen implementiert sind. | Endpunkte und Methoden nach tatsaechlichem Codevertrag ergaenzt. | Behoben |
+| Schweregrad | Bereich       | Datei                         | Problem                                                                                                                                    | Behebung                                                         | Status  |
+| ----------- | ------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- | ------- |
+| Hinweis     | Dokumentation | [LLMs.txt](../../../LLMs.txt) | Vor der Aenderung wirkte der Verwaltungsbereich wie ein reiner Read-Vertrag, obwohl bereits mutierende API-Operationen implementiert sind. | Endpunkte und Methoden nach tatsaechlichem Codevertrag ergaenzt. | Behoben |

@@ -22,15 +22,15 @@ Aufbau eines release-please-basierten Deploy-Pfads fuer Relanto mit:
 
 ## Betroffene Dateien
 
-| Datei                                                                                      | Beschreibung                                                              |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| [Dockerfile](../../Dockerfile)                                                             | neuer pnpm-Workspace-tauglicher Root-Container-Build                      |
-| [.dockerignore](../../.dockerignore)                                                       | reduzierte Build-Kontexte fuer den Container-Build                        |
-| `packages/frontend/Dockerfile`                                                             | veralteter Scaffold-Dockerfile entfernt                                   |
-| [.github/workflows/release-please.yml](../../.github/workflows/release-please.yml)         | Release-Please-Workflow fuer `main` inklusive Container-Publish nach GHCR |
-| [deploy/quadlet/relanto.container.example](../../deploy/quadlet/relanto.container.example) | Beispiel fuer Podman/Quadlet                                              |
-| [packages/frontend/README.md](../../packages/frontend/README.md)                           | Dokumentation fuer Build-, GHCR- und Quadlet-Pfad                         |
-| `review-report-2026-03-30.md`                                                              | Docker-/Deployment-Finding als umgesetzt markiert                         |
+| Datei                                                                                         | Beschreibung                                                              |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| [Dockerfile](../../../Dockerfile)                                                             | neuer pnpm-Workspace-tauglicher Root-Container-Build                      |
+| [.dockerignore](../../../.dockerignore)                                                       | reduzierte Build-Kontexte fuer den Container-Build                        |
+| `packages/frontend/Dockerfile`                                                                | veralteter Scaffold-Dockerfile entfernt                                   |
+| [.github/workflows/release-please.yml](../../../.github/workflows/release-please.yml)         | Release-Please-Workflow fuer `main` inklusive Container-Publish nach GHCR |
+| [deploy/quadlet/relanto.container.example](../../../deploy/quadlet/relanto.container.example) | Beispiel fuer Podman/Quadlet                                              |
+| [packages/frontend/README.md](../../../packages/frontend/README.md)                           | Dokumentation fuer Build-, GHCR- und Quadlet-Pfad                         |
+| `review-report-2026-03-30.md`                                                                 | Docker-/Deployment-Finding als umgesetzt markiert                         |
 
 ## Implementierungsdetails
 
@@ -70,6 +70,6 @@ Zusammenfassung:
 
 - Hinweis: Der neue Container-Build konnte lokal noch nicht bis zum Image-Artefakt validiert werden, weil der Docker-Daemon in der aktuellen Umgebung nicht lief.
   - Bereich: Deployment-Validierung
-  - Datei: [Dockerfile](../../Dockerfile)
+  - Datei: [Dockerfile](../../../Dockerfile)
   - Status: offen
   - Empfehlung: Sobald der lokale Docker- oder Podman-Daemon verfuegbar ist, den Build einmal mit `docker build -t relanto:test .` oder `podman build -t relanto:test .` gegen den echten Build-Kontext pruefen.

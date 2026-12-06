@@ -15,12 +15,12 @@ Es soll vom Host aus moeglich sein, die persistenten Daten des Relanto-Container
 
 ## Betroffene Dateien
 
-| Datei                                                                                      | Beschreibung                                                              |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| [deploy/backup-relanto-data.sh](../../deploy/backup-relanto-data.sh)                       | Host-Skript fuer das Backup des named volumes `relanto-data`              |
-| [deploy/restore-relanto-data.sh](../../deploy/restore-relanto-data.sh)                     | Host-Skript fuer destruktives Restore des named volumes                   |
-| [deploy/quadlet/relanto.container.example](../../deploy/quadlet/relanto.container.example) | Quadlet-Beispiel mit Hinweis auf die Host-Backup-/Restore-Skripte         |
-| [packages/frontend/README.md](../../packages/frontend/README.md)                           | Dokumentation fuer Host-Backup, Restore und den gestoppten Restore-Ablauf |
+| Datei                                                                                         | Beschreibung                                                              |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| [deploy/backup-relanto-data.sh](../../../deploy/backup-relanto-data.sh)                       | Host-Skript fuer das Backup des named volumes `relanto-data`              |
+| [deploy/restore-relanto-data.sh](../../../deploy/restore-relanto-data.sh)                     | Host-Skript fuer destruktives Restore des named volumes                   |
+| [deploy/quadlet/relanto.container.example](../../../deploy/quadlet/relanto.container.example) | Quadlet-Beispiel mit Hinweis auf die Host-Backup-/Restore-Skripte         |
+| [packages/frontend/README.md](../../../packages/frontend/README.md)                           | Dokumentation fuer Host-Backup, Restore und den gestoppten Restore-Ablauf |
 
 ## Implementierungsdetails
 

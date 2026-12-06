@@ -22,14 +22,14 @@ Haertung der Send-Mail-API gegen zu grosse Payloads:
 
 ## Betroffene Dateien
 
-| Datei                                                                                                  | Beschreibung                                                   |
-| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
-| [packages/backend/src/types.ts](../../packages/backend/src/types.ts)                                   | zentrale Limits fuer Send-Mail-Payloads und Validierungsregeln |
-| [packages/frontend/app/routes/api.send.ts](../../packages/frontend/app/routes/api.send.ts)             | fachliche Fehlerabbildung fuer Validierungsfehler der Send-API |
-| [packages/backend/src/send-mail-limits.test.mjs](../../packages/backend/src/send-mail-limits.test.mjs) | Backend-Grenzfalltests fuer erlaubte und abgelehnte Payloads   |
-| [packages/frontend/app/routes/api.send.test.ts](../../packages/frontend/app/routes/api.send.test.ts)   | API-Tests fuer fachliche Fehlerantworten                       |
-| [packages/frontend/README.md](../../packages/frontend/README.md)                                       | dokumentierte Payload-Limits fuer Integrationen                |
-| `review-report-2026-03-30-1.md`                                                                        | Finding `R-003` als umgesetzt markiert                         |
+| Datei                                                                                                     | Beschreibung                                                   |
+| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| [packages/backend/src/types.ts](../../../packages/backend/src/types.ts)                                   | zentrale Limits fuer Send-Mail-Payloads und Validierungsregeln |
+| [packages/frontend/app/routes/api.send.ts](../../../packages/frontend/app/routes/api.send.ts)             | fachliche Fehlerabbildung fuer Validierungsfehler der Send-API |
+| [packages/backend/src/send-mail-limits.test.mjs](../../../packages/backend/src/send-mail-limits.test.mjs) | Backend-Grenzfalltests fuer erlaubte und abgelehnte Payloads   |
+| [packages/frontend/app/routes/api.send.test.ts](../../../packages/frontend/app/routes/api.send.test.ts)   | API-Tests fuer fachliche Fehlerantworten                       |
+| [packages/frontend/README.md](../../../packages/frontend/README.md)                                       | dokumentierte Payload-Limits fuer Integrationen                |
+| `review-report-2026-03-30-1.md`                                                                           | Finding `R-003` als umgesetzt markiert                         |
 
 ## Implementierungsdetails
 

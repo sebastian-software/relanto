@@ -21,13 +21,13 @@
 
 ## Betroffene Dateien
 
-| Datei                                                                                                | Beschreibung                                                                                |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [packages/frontend/app/routes/dashboard.tsx](../../packages/frontend/app/routes/dashboard.tsx)       | Dashboard-Struktur, Formularvalidierung, fachliche Fehlerabbildung, lokale Erfolgsmeldungen |
-| [packages/frontend/app/routes/dashboard.css.ts](../../packages/frontend/app/routes/dashboard.css.ts) | neue Formular-, Notice-, Checkbox- und Token-Styles sowie disabled/error states             |
-| [packages/frontend/app/root.tsx](../../packages/frontend/app/root.tsx)                               | technische Fehlerdarstellung in der ErrorBoundary entfernt                                  |
-| [packages/frontend/app/locales/de.ts](../../packages/frontend/app/locales/de.ts)                     | vereinfachte und neue deutsche UX-/Fehlertexte                                              |
-| [packages/frontend/app/locales/en.ts](../../packages/frontend/app/locales/en.ts)                     | ergänzte englische UX-/Fehlertexte                                                          |
+| Datei                                                                                                   | Beschreibung                                                                                |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| [packages/frontend/app/routes/dashboard.tsx](../../../packages/frontend/app/routes/dashboard.tsx)       | Dashboard-Struktur, Formularvalidierung, fachliche Fehlerabbildung, lokale Erfolgsmeldungen |
+| [packages/frontend/app/routes/dashboard.css.ts](../../../packages/frontend/app/routes/dashboard.css.ts) | neue Formular-, Notice-, Checkbox- und Token-Styles sowie disabled/error states             |
+| [packages/frontend/app/root.tsx](../../../packages/frontend/app/root.tsx)                               | technische Fehlerdarstellung in der ErrorBoundary entfernt                                  |
+| [packages/frontend/app/locales/de.ts](../../../packages/frontend/app/locales/de.ts)                     | vereinfachte und neue deutsche UX-/Fehlertexte                                              |
+| [packages/frontend/app/locales/en.ts](../../../packages/frontend/app/locales/en.ts)                     | ergänzte englische UX-/Fehlertexte                                                          |
 
 ## Implementierungsdetails
 

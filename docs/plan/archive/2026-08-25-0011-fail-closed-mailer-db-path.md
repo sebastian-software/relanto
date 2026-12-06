@@ -20,13 +20,13 @@ Haertung des Produktivstarts von Relanto gegen fluechtige SQLite-Defaults mit:
 
 ## Betroffene Dateien
 
-| Datei                                                                                      | Beschreibung                                                                        |
-| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| [packages/backend/src/env.ts](../../packages/backend/src/env.ts)                           | fail-closed Validierung fuer `MAILER_DB_PATH` ausserhalb lokaler Entwicklung        |
-| [packages/backend/src/env.test.mjs](../../packages/backend/src/env.test.mjs)               | Regressionstests fuer lokalen Fallback, fehlenden Produktivpfad und expliziten Pfad |
-| [deploy/quadlet/relanto.container.example](../../deploy/quadlet/relanto.container.example) | Quadlet-Beispiel mit persistentem SQLite-Pfad unter `/var/lib/relanto`              |
-| [packages/frontend/README.md](../../packages/frontend/README.md)                           | Deployment-Doku fuer Single-Instance- und Persistent-Volume-Annahme                 |
-| `review-report-2026-03-30.md`                                                              | Finding zum fluechtigen SQLite-Default als umgesetzt markiert                       |
+| Datei                                                                                         | Beschreibung                                                                        |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| [packages/backend/src/env.ts](../../../packages/backend/src/env.ts)                           | fail-closed Validierung fuer `MAILER_DB_PATH` ausserhalb lokaler Entwicklung        |
+| [packages/backend/src/env.test.mjs](../../../packages/backend/src/env.test.mjs)               | Regressionstests fuer lokalen Fallback, fehlenden Produktivpfad und expliziten Pfad |
+| [deploy/quadlet/relanto.container.example](../../../deploy/quadlet/relanto.container.example) | Quadlet-Beispiel mit persistentem SQLite-Pfad unter `/var/lib/relanto`              |
+| [packages/frontend/README.md](../../../packages/frontend/README.md)                           | Deployment-Doku fuer Single-Instance- und Persistent-Volume-Annahme                 |
+| `review-report-2026-03-30.md`                                                                 | Finding zum fluechtigen SQLite-Default als umgesetzt markiert                       |
 
 ## Implementierungsdetails
 
