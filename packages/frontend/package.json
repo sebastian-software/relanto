@@ -22,8 +22,6 @@
   },
   "dependencies": {
     "@palamedes/core": "^2.2.0",
-    "@palamedes/core-node": "^2.2.0",
-    "@palamedes/react": "^2.2.0",
     "@palamedes/react-router": "^2.2.0",
     "@palamedes/runtime": "^2.2.0",
     "@react-router/node": "8.5.3",
@@ -38,8 +36,7 @@
   },
   "devDependencies": {
     "@palamedes/cli": "^2.2.0",
-    "@palamedes/config": "^2.2.0",
-    "@palamedes/transform": "^2.2.0",
+    "@palamedes/core-node": "^2.2.0",
     "@palamedes/vite-plugin": "^2.2.0",
     "@react-router/dev": "8.5.3",
     "@types/node": "^26.6.11",
