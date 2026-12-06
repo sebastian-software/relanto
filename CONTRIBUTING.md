@@ -10,7 +10,7 @@ Fokussierte Dokumentationsänderungen und kleine, klar abgegrenzte Fehlerkorrekt
 
 Verwende die im Repository festgelegten Werkzeugversionen:
 
-- Node.js `24.18.0` aus [`.nvmrc`](.nvmrc)
+- Node.js `26.14.0` aus [`.nvmrc`](.nvmrc)
 - pnpm `12.26.0` aus [`package.json`](package.json)
 
 ## Lokale Entwicklungsumgebung
