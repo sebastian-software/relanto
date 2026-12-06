@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  ci:
     name: CI / Check
     runs-on: ubuntu-latest
     steps:
@@ -23,39 +23,6 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-
-      - name: "Guard: agent step not yet completed for this PR"
-        run: test ! -f .standards/pending.json
-
-      - name: "Guard: no blocking agent findings for this PR"
-        run: |
-          node -e "
-          const { existsSync, readFileSync } = require('node:fs');
-          const file = '.standards/blocked.json';
-          if (!existsSync(file)) { process.exit(0); }
-          const raw = readFileSync(file, 'utf8');
-          console.log(raw);
-          const fail = (detail) => { console.error('Refusing to pass ' + file + ': ' + detail); process.exit(1); };
-          let state;
-          try { state = JSON.parse(raw); } catch (error) { fail('it is not valid JSON - ' + error.message); }
-          if (typeof state !== 'object' || state === null || Array.isArray(state)) { fail('it is not a JSON object.'); }
-          const orNull = (value, type) => value === null || typeof value === type;
-          const broken = [
-            ['schemaVersion must be 1', state.schemaVersion !== 1],
-            ['blocking must be a boolean', typeof state.blocking !== 'boolean'],
-            ['reason must be a string', typeof state.reason !== 'string'],
-            ['detectedAt must be a string', typeof state.detectedAt !== 'string'],
-            ['expectedStandardsVersion must be a number', typeof state.expectedStandardsVersion !== 'number'],
-            ['observedStandardsVersion must be a number or null', !orNull(state.observedStandardsVersion, 'number')],
-            ['expectedCliVersion must be a string or null', !orNull(state.expectedCliVersion, 'string')],
-            ['observedCliVersion must be a string or null', !orNull(state.observedCliVersion, 'string')],
-            ['failedChecks must be an array of strings', !Array.isArray(state.failedChecks) || !state.failedChecks.every((entry) => typeof entry === 'string')],
-            ['retry must be a string', typeof state.retry !== 'string'],
-          ].filter((entry) => entry[1]).map((entry) => entry[0]);
-          if (broken.length > 0) { fail('it does not match the documented schema - ' + broken.join('; ')); }
-          if (state.blocking) { fail('the agent could not validate its result.'); }
-          console.log('The agent marker is non-blocking; its findings are reviewer context.');
-          "
 
       # Single source of truth for the check steps: agent:check:ci runs the same
       # lint/format:check/typecheck/build/test chain as the local agent:check, so
@@ -135,6 +102,62 @@ jobs:
       - name: Coverage (enforces thresholds)
         run: pnpm run --if-present test:coverage
 
+      # SCA gate for production dependencies (e.g. nodemailer, better-sqlite3,
+      # openid-client). --prod scopes the scan to shipped code so dev-tooling
+      # advisories never block a PR. --audit-level=high fails only on high and
+      # critical CVEs; low/moderate advisories stay non-blocking so routine
+      # Renovate churn keeps CI actionable rather than perpetually red.
+      - name: Dependency audit (production)
+        run: pnpm audit --prod --audit-level high
+
+  standards:
+    name: Standards / Consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26.13.1
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: "Guard: agent step not yet completed for this PR"
+        run: test ! -f .standards/pending.json
+
+      - name: "Guard: no blocking agent findings for this PR"
+        run: |
+          node -e "
+          const { existsSync, readFileSync } = require('node:fs');
+          const file = '.standards/blocked.json';
+          if (!existsSync(file)) { process.exit(0); }
+          const raw = readFileSync(file, 'utf8');
+          console.log(raw);
+          const fail = (detail) => { console.error('Refusing to pass ' + file + ': ' + detail); process.exit(1); };
+          let state;
+          try { state = JSON.parse(raw); } catch (error) { fail('it is not valid JSON - ' + error.message); }
+          if (typeof state !== 'object' || state === null || Array.isArray(state)) { fail('it is not a JSON object.'); }
+          const orNull = (value, type) => value === null || typeof value === type;
+          const broken = [
+            ['schemaVersion must be 1', state.schemaVersion !== 1],
+            ['blocking must be a boolean', typeof state.blocking !== 'boolean'],
+            ['reason must be a string', typeof state.reason !== 'string'],
+            ['detectedAt must be a string', typeof state.detectedAt !== 'string'],
+            ['expectedStandardsVersion must be a number', typeof state.expectedStandardsVersion !== 'number'],
+            ['observedStandardsVersion must be a number or null', !orNull(state.observedStandardsVersion, 'number')],
+            ['expectedCliVersion must be a string or null', !orNull(state.expectedCliVersion, 'string')],
+            ['observedCliVersion must be a string or null', !orNull(state.observedCliVersion, 'string')],
+            ['failedChecks must be an array of strings', !Array.isArray(state.failedChecks) || !state.failedChecks.every((entry) => typeof entry === 'string')],
+            ['retry must be a string', typeof state.retry !== 'string'],
+          ].filter((entry) => entry[1]).map((entry) => entry[0]);
+          if (broken.length > 0) { fail('it does not match the documented schema - ' + broken.join('; ')); }
+          if (state.blocking) { fail('the agent could not validate its result.'); }
+          console.log('The agent marker is non-blocking; its findings are reviewer context.');
+          "
+
       - name: "Guard: the pinned standards CLI matches the repository stamp"
         run: |
           node -p "
@@ -176,13 +199,23 @@ jobs:
       # pin; the drift it then reports is applied in that same pull request.
       - run: pnpm exec standards check
 
-      # SCA gate for production dependencies (e.g. nodemailer, better-sqlite3,
-      # openid-client). --prod scopes the scan to shipped code so dev-tooling
-      # advisories never block a PR. --audit-level=high fails only on high and
-      # critical CVEs; low/moderate advisories stay non-blocking so routine
-      # Renovate churn keeps CI actionable rather than perpetually red.
-      - name: Dependency audit (production)
-        run: pnpm audit --prod --audit-level high
+  # Temporary bridge: branch protection on main still requires the legacy
+  # `check` status. It passes only when both new gates pass. Remove it once
+  # `CI / Check` and `Standards / Consistency` are the required checks.
+  check:
+    needs: [ci, standards]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require CI / Check and Standards / Consistency
+        env:
+          CI_RESULT: ${{ needs.ci.result }}
+          STANDARDS_RESULT: ${{ needs.standards.result }}
+        run: |
+          echo "CI / Check: ${CI_RESULT}"
+          echo "Standards / Consistency: ${STANDARDS_RESULT}"
+          test "${CI_RESULT}" = success
+          test "${STANDARDS_RESULT}" = success
 
   node-24:
     name: Node.js 24 compatibility
@@ -297,7 +330,7 @@ jobs:
       # Scan the loaded release archive image (OS packages + bundled
       # node_modules) for known CVEs before it is ever a release candidate.
       # exit-code=1 fails the job; severity is capped at HIGH/CRITICAL to match
-      # the pnpm audit gate in `check` and avoid noise from low/medium findings.
+      # the pnpm audit gate in `CI / Check` and avoid noise from low/medium findings.
       - name: Scan image for vulnerabilities (Trivy)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
