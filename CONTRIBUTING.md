@@ -47,6 +47,7 @@ Beachte dabei die Repository-Konventionen:
 - Dokumentation und Fließtext werden auf Deutsch geschrieben.
 - Code-Bezeichner und Commit-Messages werden auf Englisch geschrieben.
 - Neue Routendateien unter `packages/frontend/app/routes/` müssen zusätzlich in `packages/frontend/app/routes.ts` registriert werden.
+- Verwende für Pull Requests, die per Squash gemergt werden, einen englischen Conventional-Commit-Titel wie `docs: document squash pull request titles`. Der Titel wird zum Betreff des Squash-Commits.
 - Release-relevante Commit-Messages verwenden die Conventional-Commit-Typen `feat:`, `fix:` oder `deps:`. Diese Typen lösen über release-please eine Veröffentlichung aus; `chore:` tut das nicht. Abhängigkeits- oder Lockfile-Änderungen, die veröffentlicht werden sollen, verwenden `fix(deps):`.
 
 ## Änderungen prüfen

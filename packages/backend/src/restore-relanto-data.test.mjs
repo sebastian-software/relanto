@@ -9,6 +9,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   truncateSync,
@@ -390,7 +391,8 @@ describe("restore-relanto-data.sh", () => {
       expect(readTree(context.volumeDir)).toEqual(expectedArchiveTree());
       expect(readTree(context.archiveDir)).toEqual(context.archiveDirBefore);
       const podmanCall = readFileSync(path.join(context.stateDir, "podman.log"), "utf8");
-      expect(podmanCall).toContain(`--volume ${context.archiveDir}:/backup:ro`);
+      const archiveDir = realpathSync(context.archiveDir);
+      expect(podmanCall).toContain(`--volume ${archiveDir}:/backup:ro`);
     });
 
     it("restores into an empty volume", () => {
