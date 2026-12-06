@@ -179,6 +179,12 @@ jobs:
               --entrypoint skopeo \
               "${SKOPEO_IMAGE}" "$@"
           }
+          print_inspect_error() {
+            local error_file="$1"
+            echo "::group::skopeo inspect stderr"
+            cat -- "${error_file}"
+            echo "::endgroup::"
+          }
           inspect_registry_digest() {
             local reference="$1"
             skopeo inspect \
@@ -198,6 +204,7 @@ jobs:
                 return
               fi
             elif ! grep -E -i -q '(manifest unknown|name unknown)' "${tag_error}"; then
+              print_inspect_error "${tag_error}"
               echo "::error::Could not read the current ${tag} digest."
               rm -f -- "${tag_error}"
               exit 1
@@ -224,6 +231,7 @@ jobs:
             printf '%s\n' "${canonical_digest}" > relanto-release.digest
           else
             if ! grep -E -i -q '(manifest unknown|name unknown)' "${inspect_error}"; then
+              print_inspect_error "${inspect_error}"
               echo "::error::Could not prove that the canonical release tag is absent."
               exit 1
             fi
