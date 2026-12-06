@@ -16,8 +16,6 @@ vi.mock("@relanto/backend", async (importOriginal) => ({
 
 vi.mock("./dashboard.data.server", () => ({ loadDashboardContext: vi.fn() }));
 
-vi.mock("../lib/i18n/tag", () => ({ t: (strings: TemplateStringsArray) => strings[0] }));
-
 const path = "https://relanto.example/applications/setup?draftId=setup_1";
 const setup: backend.DashboardSetup = {
   application: null,

@@ -22,11 +22,6 @@ vi.mock("react-router", async () => {
   };
 });
 
-vi.mock("../lib/i18n/tag", () => ({
-  t: (strings: TemplateStringsArray, ...values: Array<number | string>) =>
-    strings.reduce((message, part, index) => message + part + String(values.at(index) ?? ""), ""),
-}));
-
 vi.mock("./dashboard.api-failures.css", () => ({
   buttonRow: "buttonRow",
   control: "control",

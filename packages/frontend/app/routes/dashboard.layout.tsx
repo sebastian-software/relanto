@@ -1,8 +1,8 @@
+import { t } from "@palamedes/core/macro";
 import { Link, NavLink, Outlet, useLoaderData, useRouteLoaderData } from "react-router";
 
 import type { loader as rootLoader } from "../root";
 
-import { t } from "../lib/i18n/tag";
 import { requireSystemAdminUser } from "../lib/server/auth.server";
 import { AccountControls, RelantoBrand } from "./dashboard.account";
 import {

@@ -11,7 +11,7 @@
   "scripts": {
     "build": "react-router build",
     "dev": "react-router dev",
-    "i18n:extract": "node ./node_modules/@palamedes/cli/dist/cli.mjs extract --config ./palamedes.config.ts",
+    "i18n:extract": "pmds extract --no-cache",
     "start": "NODE_OPTIONS=--import=./serverStartup.mjs react-router-serve ./build/server/index.js",
     "typecheck": "react-router typegen && tsc",
     "lint": "pnpm lint:oxlint && pnpm lint:eslint",
@@ -21,10 +21,11 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@palamedes/core": "^1.0.0",
-    "@palamedes/core-node": "^1.0.0",
-    "@palamedes/react": "^1.0.0",
-    "@palamedes/runtime": "^1.0.0",
+    "@palamedes/core": "^2.2.0",
+    "@palamedes/core-node": "^2.2.0",
+    "@palamedes/react": "^2.2.0",
+    "@palamedes/react-router": "^2.2.0",
+    "@palamedes/runtime": "^2.2.0",
     "@react-router/node": "8.5.3",
     "@react-router/serve": "8.5.3",
     "@relanto/backend": "workspace:*",
@@ -36,10 +37,10 @@
     "react-router": "8.5.3"
   },
   "devDependencies": {
-    "@palamedes/cli": "^1.0.0",
-    "@palamedes/config": "^1.0.0",
-    "@palamedes/transform": "^1.0.0",
-    "@palamedes/vite-plugin": "^1.0.0",
+    "@palamedes/cli": "^2.2.0",
+    "@palamedes/config": "^2.2.0",
+    "@palamedes/transform": "^2.2.0",
+    "@palamedes/vite-plugin": "^2.2.0",
     "@react-router/dev": "8.5.3",
     "@types/node": "^26.6.11",
     "@types/react": "^19.2.17",

@@ -6,7 +6,7 @@ React-Router-Frontend für die Relanto-Mailer-Admin-Oberfläche.
 
 - React Router im SSR-Modus
 - vanilla-extract für Styling
-- Palamedes-Makros und Runtime für Übersetzungen
+- Palamedes 2 (Makros, kompilierte Kataloge, React-Router-Adapter) für Übersetzungen
 - DE/EN per Cookie-basierter Sprachumschaltung
 - Pocket ID für den System-Admin-Login
 
@@ -485,6 +485,12 @@ Der pnpm-Workspace gibt Native-Builds bewusst nur für `better-sqlite3` frei, un
 
 - Quell-Sprache ist `en`
 - Übersetzungen liegen unter `app/locales/en.po` und `app/locales/de.po`
-- Laufzeit und Makros kommen aus Palamedes
-- Die benötigten Palamedes-Pakete sind im Workspace lokal eingebunden, damit die
-  React-Router-Integration dem aktuellen Upstream-Stand folgt, ohne direkte `@lingui/*`-Imports im App-Code.
+- Die `.po`-Dateien sind die Quelle der Wahrheit; Palamedes kompiliert sie beim Build zu Katalogen
+- Texte entstehen über die Makros `t` und `plural` aus `@palamedes/core/macro`
+- `@palamedes/react-router` übernimmt Spracherkennung (Cookie, dann `Accept-Language`), SSR und das
+  Laden des passenden Katalogs im Browser; die Konfiguration steht in `palamedes.yaml`
+- Neue oder geänderte Texte mit `pnpm i18n:extract` (`pmds extract`) in die Kataloge übernehmen und
+  die deutsche Übersetzung ergänzen. Der Linux-Build von `pmds` braucht glibc 2.39 oder neuer,
+  Debian bookworm reicht dafür nicht; Build und Server laufen dort weiterhin
+- `app/locales/locales.test.ts` schlägt fehl, wenn ein verwendeter Text im Katalog fehlt oder eine
+  Übersetzung leer ist

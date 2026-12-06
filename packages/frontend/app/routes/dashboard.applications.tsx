@@ -1,3 +1,4 @@
+import { t } from "@palamedes/core/macro";
 import {
   getApplicationSetupStatus,
   getDashboardLastSent,
@@ -11,7 +12,6 @@ import { Form, Link } from "react-router";
 import type { Route } from "./+types/dashboard.applications";
 
 import { buildPageMeta } from "../lib/i18n/meta";
-import { t } from "../lib/i18n/tag";
 import { buttonVariants, selectControl } from "./dashboard.css";
 import { loadDashboardContext } from "./dashboard.data.server";
 import {

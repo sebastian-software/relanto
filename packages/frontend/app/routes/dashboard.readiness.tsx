@@ -1,6 +1,7 @@
 import type { ApplicationSetupStatus } from "@relanto/backend";
 
-import { t } from "../lib/i18n/tag";
+import { t } from "@palamedes/core/macro";
+
 import { dot, dots, readiness } from "./dashboard.layout.css";
 
 export function getReadinessLabel(status: ApplicationSetupStatus): string {

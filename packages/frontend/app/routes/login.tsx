@@ -1,10 +1,10 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/prefer-nullish-coalescing, @typescript-eslint/strict-boolean-expressions -- Login route bridges untyped action data and preserves empty-string form semantics. */
+import { t } from "@palamedes/core/macro";
 import { Form, useLoaderData } from "react-router";
 
 import type { Route } from "./+types/login";
 
 import { buildPageMeta } from "../lib/i18n/meta";
-import { t } from "../lib/i18n/tag";
 import { buildLoginUrl } from "../lib/server/oidc.server";
 import { commitSession, getSession } from "../lib/server/session.server";
 import { AccountControls, RelantoBrand } from "./dashboard.account";

@@ -1,4 +1,6 @@
 import "./assets/relanto-tokens.css";
+import { t } from "@palamedes/core/macro";
+import { useCatalogAvailable, useDocumentLocale } from "@palamedes/react-router/document";
 import {
   isRouteErrorResponse,
   Links,
@@ -10,10 +12,10 @@ import {
 } from "react-router";
 
 import type { Route } from "./+types/root";
+import type { Locale } from "./lib/i18n";
 
-import { activateServerI18n, type Locale } from "./lib/i18n";
 import { resolveLocaleFromRequest } from "./lib/i18n/detectLocale.server";
-import { t } from "./lib/i18n/tag";
+import { i18n } from "./lib/i18n/i18n.server";
 import { getOptionalSystemAdminUser } from "./lib/server/auth.server";
 import { ensureRuntimeStarted } from "./lib/server/bootstrap.server";
 import { getBuildLabel, getCopyrightLabel } from "./lib/server/build-metadata.server";
@@ -34,6 +36,8 @@ const fallbackLoaderData: Awaited<ReturnType<typeof loader>> = {
   user: null,
 };
 
+export const middleware: Route.MiddlewareFunction[] = [i18n.middleware];
+
 export async function loader({ request }: Route.LoaderArgs): Promise<{
   buildLabel: string;
   copyrightLabel: string;
@@ -43,7 +47,6 @@ export async function loader({ request }: Route.LoaderArgs): Promise<{
 }> {
   ensureRuntimeStarted();
   const locale = resolveLocaleFromRequest(request);
-  await activateServerI18n(locale);
 
   return {
     buildLabel: getBuildLabel(),
@@ -56,7 +59,10 @@ export async function loader({ request }: Route.LoaderArgs): Promise<{
 
 export function Layout({ children }: { children: React.ReactNode }): React.JSX.Element {
   const loaderData = useRouteLoaderData<typeof loader>("root");
-  const { locale, operatorAssets } = loaderData ?? fallbackLoaderData;
+  const { locale: loaderLocale, operatorAssets } = loaderData ?? fallbackLoaderData;
+  // The adapter resolves the document locale for every request, including
+  // documents without a root loader run (404/405); it must match `<html lang>`.
+  const locale = useDocumentLocale() ?? loaderLocale;
 
   return (
     <html className={globalThemeClass} lang={locale}>
@@ -72,11 +78,6 @@ export function Layout({ children }: { children: React.ReactNode }): React.JSX.E
       </head>
       <body>
         {children}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `window.__PALAMEDES_LOCALE__=${JSON.stringify(locale)};`,
-          }}
-        />
         <ScrollRestoration />
         <Scripts />
       </body>
@@ -88,7 +89,16 @@ export default function App(): React.JSX.Element {
   return <Outlet />;
 }
 
-export function ErrorBoundary({ error }: Route.ErrorBoundaryProps): React.JSX.Element {
+/**
+ * Shown when the request catalog itself failed to load: this document renders
+ * without an i18n scope, so it must not use messages.
+ */
+const catalogFreeError = {
+  details: "The page could not be loaded right now. Please try again.",
+  message: "Something went wrong",
+};
+
+function describeError(error: unknown): { details: string; message: string } {
   let message = t`Something went wrong`;
   let details = t`The page could not be loaded right now. Please go back or try again in a moment.`;
 
@@ -101,6 +111,13 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps): React.JSX.El
   } else if (error instanceof Error) {
     details = t`The requested page could not be loaded right now. Please try again.`;
   }
+
+  return { details, message };
+}
+
+export function ErrorBoundary({ error }: Route.ErrorBoundaryProps): React.JSX.Element {
+  const catalogAvailable = useCatalogAvailable();
+  const { details, message } = catalogAvailable ? describeError(error) : catalogFreeError;
 
   return (
     <main className={errorLayout}>

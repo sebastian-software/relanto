@@ -2,12 +2,12 @@ import "./dashboard.wizard.css";
 
 import type { DashboardSetupStep } from "@relanto/backend";
 
+import { t } from "@palamedes/core/macro";
 import { useEffect, useRef } from "react";
 import { Form, Link, type ShouldRevalidateFunction } from "react-router";
 
 import type { Route } from "./+types/dashboard.wizard";
 
-import { t } from "../lib/i18n/tag";
 import { buttonVariants } from "./dashboard.css";
 import { LabeledInput } from "./dashboard.form-primitives";
 import {

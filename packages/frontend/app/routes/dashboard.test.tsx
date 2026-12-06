@@ -84,21 +84,8 @@ vi.mock("../lib/server/bootstrap.server", () => ({
   ensureRuntimeStarted: vi.fn(),
 }));
 
-vi.mock("../lib/i18n", () => ({
-  activateServerI18n: vi.fn(),
-}));
-
 vi.mock("../lib/i18n/detectLocale.server", () => ({
   resolveLocaleFromRequest: vi.fn(),
-}));
-
-vi.mock("../lib/i18n/tag", () => ({
-  t: (strings: TemplateStringsArray, ...values: Array<number | string>) =>
-    strings.reduce(
-      (message, part, index) =>
-        message + part + (values[index] === undefined ? "" : String(values[index])),
-      "",
-    ),
 }));
 
 vi.mock("./dashboard.css", () => ({

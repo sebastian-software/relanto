@@ -12,6 +12,8 @@ import {
   getShortGitHash,
 } from "./lib/server/build-metadata.server";
 
+const useCatalogAvailable = vi.fn(() => true);
+const useDocumentLocale = vi.fn((): string | undefined => undefined);
 const useLocation = vi.fn();
 const useRouteLoaderData = vi.fn();
 
@@ -50,13 +52,16 @@ vi.mock("./lib/i18n/detectLocale.server", () => ({
 }));
 
 vi.mock("./lib/i18n", () => ({
-  activateServerI18n: vi.fn(),
   getLocaleLabel: (locale: string) => locale.toUpperCase(),
 }));
 
-vi.mock("./lib/i18n/tag", () => ({
-  t: (strings: TemplateStringsArray, ...values: Array<number | string>) =>
-    strings.reduce((message, part, index) => message + part + String(values.at(index) ?? ""), ""),
+vi.mock("./lib/i18n/i18n.server", () => ({
+  i18n: { middleware: vi.fn() },
+}));
+
+vi.mock("@palamedes/react-router/document", () => ({
+  useCatalogAvailable,
+  useDocumentLocale,
 }));
 
 vi.mock("./root.css", () => ({
@@ -129,6 +134,10 @@ describe("root layout", () => {
 
   afterEach(() => {
     document.body.innerHTML = "";
+    useCatalogAvailable.mockReset();
+    useCatalogAvailable.mockReturnValue(true);
+    useDocumentLocale.mockReset();
+    useDocumentLocale.mockReturnValue(undefined);
     useLocation.mockReset();
     useRouteLoaderData.mockReset();
   });
@@ -233,7 +242,7 @@ describe("root layout", () => {
     });
   });
 
-  it("uses the chosen locale for the document and client bootstrap", async () => {
+  it("uses the loader locale for the document when the adapter has none", async () => {
     useRouteLoaderData.mockReturnValue({
       locale: "de",
       operatorAssets: { faviconHref: "/favicon.svg" },
@@ -251,11 +260,79 @@ describe("root layout", () => {
 
     try {
       expect(document.documentElement.lang).toBe("de");
-      expect(container.textContent).toContain('window.__PALAMEDES_LOCALE__="de"');
+      expect(container.querySelector("script")).toBeNull();
     } finally {
       flushSync(() => {
         root.unmount();
       });
     }
+  });
+
+  it("prefers the document locale resolved by the Palamedes adapter", async () => {
+    useDocumentLocale.mockReturnValue("de");
+    const { Layout } = await import("./root");
+    const root = createRoot(container);
+
+    flushSync(() => {
+      root.render(
+        <Layout>
+          <main>content</main>
+        </Layout>,
+      );
+    });
+
+    try {
+      expect(document.documentElement.lang).toBe("de");
+    } finally {
+      flushSync(() => {
+        root.unmount();
+      });
+    }
+  });
+});
+
+describe("root error boundary", () => {
+  let container: HTMLDivElement;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    useCatalogAvailable.mockReset();
+    useCatalogAvailable.mockReturnValue(true);
+  });
+
+  async function renderErrorBoundary(): Promise<string> {
+    const { ErrorBoundary } = await import("./root");
+    const root = createRoot(container);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The boundary only reads `error`; the remaining route props are irrelevant here.
+    const props = { error: new Error("boom") } as unknown as Parameters<typeof ErrorBoundary>[0];
+
+    flushSync(() => {
+      root.render(<ErrorBoundary {...props} />);
+    });
+
+    const text = container.textContent;
+    flushSync(() => {
+      root.unmount();
+    });
+    return text;
+  }
+
+  it("renders translated messages when the catalog is available", async () => {
+    expect(await renderErrorBoundary()).toBe(
+      "Something went wrongThe requested page could not be loaded right now. Please try again.",
+    );
+  });
+
+  it("renders catalog-free text when the request catalog failed to load", async () => {
+    useCatalogAvailable.mockReturnValue(false);
+
+    expect(await renderErrorBoundary()).toBe(
+      "Something went wrongThe page could not be loaded right now. Please try again.",
+    );
   });
 });

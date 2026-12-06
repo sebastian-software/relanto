@@ -1,0 +1,2051 @@
+[
+  {
+    "message": "A new delivery attempt has been scheduled immediately.",
+    "values": {},
+    "en": "A new delivery attempt has been scheduled immediately.",
+    "de": "Ein neuer Versandversuch wurde sofort eingeplant."
+  },
+  {
+    "message": "A secure connection could not be established. Check the TLS settings and certificates.",
+    "values": {},
+    "en": "A secure connection could not be established. Check the TLS settings and certificates.",
+    "de": "Es konnte keine sichere Verbindung hergestellt werden. Bitte prüfe die TLS-Einstellungen und Zertifikate."
+  },
+  {
+    "message": "API failures",
+    "values": {},
+    "en": "API failures",
+    "de": "API-Fehler"
+  },
+  {
+    "message": "Actions",
+    "values": {},
+    "en": "Actions",
+    "de": "Aktionen"
+  },
+  {
+    "message": "Active",
+    "values": {},
+    "en": "Active",
+    "de": "Aktiv"
+  },
+  {
+    "message": "Active tokens",
+    "values": {},
+    "en": "Active tokens",
+    "de": "Aktive Token"
+  },
+  {
+    "message": "Add owner",
+    "values": {},
+    "en": "Add owner",
+    "de": "Verantwortliche hinzufügen"
+  },
+  {
+    "message": "Admin token created",
+    "values": {},
+    "en": "Admin token created",
+    "de": "Administrationstoken angelegt"
+  },
+  {
+    "message": "Admin tokens",
+    "values": {},
+    "en": "Admin tokens",
+    "de": "Administrationstoken"
+  },
+  {
+    "message": "Administration",
+    "values": {},
+    "en": "Administration",
+    "de": "Verwaltung"
+  },
+  {
+    "message": "Advanced settings",
+    "values": {},
+    "en": "Advanced settings",
+    "de": "Erweiterte Einstellungen"
+  },
+  {
+    "message": "All applications",
+    "values": {},
+    "en": "All applications",
+    "de": "Alle Anwendungen"
+  },
+  {
+    "message": "All owners",
+    "values": {},
+    "en": "All owners",
+    "de": "Alle Verantwortlichen"
+  },
+  {
+    "message": "All reasons",
+    "values": {},
+    "en": "All reasons",
+    "de": "Alle Ursachen"
+  },
+  {
+    "message": "All statuses",
+    "values": {},
+    "en": "All statuses",
+    "de": "Alle Status"
+  },
+  {
+    "message": "Anonymous",
+    "values": {},
+    "en": "Anonymous",
+    "de": "Anonym"
+  },
+  {
+    "message": "Application",
+    "values": {},
+    "en": "Application",
+    "de": "Anwendung"
+  },
+  {
+    "message": "Application ID",
+    "values": {},
+    "en": "Application ID",
+    "de": "Anwendungs-ID"
+  },
+  {
+    "message": "Application admin",
+    "values": {},
+    "en": "Application admin",
+    "de": "Anwendungsverantwortliche"
+  },
+  {
+    "message": "Application admin created",
+    "values": {},
+    "en": "Application admin created",
+    "de": "Anwendungsverantwortliche angelegt"
+  },
+  {
+    "message": "Application admin renamed",
+    "values": {},
+    "en": "Application admin renamed",
+    "de": "Anwendungsverantwortliche umbenannt"
+  },
+  {
+    "message": "Application created",
+    "values": {},
+    "en": "Application created",
+    "de": "Anwendung angelegt"
+  },
+  {
+    "message": "Application renamed",
+    "values": {},
+    "en": "Application renamed",
+    "de": "Anwendung umbenannt"
+  },
+  {
+    "message": "Application token created",
+    "values": {},
+    "en": "Application token created",
+    "de": "Anwendungstoken angelegt"
+  },
+  {
+    "message": "Application tokens may only be used for sending mail and reading status.",
+    "values": {},
+    "en": "Application tokens may only be used for sending mail and reading status.",
+    "de": "Anwendungstoken dürfen nur für den Versand und die Statusabfrage verwendet werden."
+  },
+  {
+    "message": "Application-admin tokens are only meant for administration.",
+    "values": {},
+    "en": "Application-admin tokens are only meant for administration.",
+    "de": "Administrationstoken für Anwendungsverantwortliche sind nur für Verwaltungsaufgaben gedacht."
+  },
+  {
+    "message": "Applications",
+    "values": {},
+    "en": "Applications",
+    "de": "Anwendungen"
+  },
+  {
+    "message": "Apply filters",
+    "values": {},
+    "en": "Apply filters",
+    "de": "Filter anwenden"
+  },
+  {
+    "message": "Assigned applications",
+    "values": {},
+    "en": "Assigned applications",
+    "de": "Zugewiesene Anwendungen"
+  },
+  {
+    "message": "Attempts",
+    "values": {},
+    "en": "Attempts",
+    "de": "Versuche"
+  },
+  {
+    "message": "Authentication failed",
+    "values": {},
+    "en": "Authentication failed",
+    "de": "Authentifizierung fehlgeschlagen"
+  },
+  {
+    "message": "Back",
+    "values": {},
+    "en": "Back",
+    "de": "Zurück"
+  },
+  {
+    "message": "Cancel",
+    "values": {},
+    "en": "Cancel",
+    "de": "Abbrechen"
+  },
+  {
+    "message": "Cancel edit",
+    "values": {},
+    "en": "Cancel edit",
+    "de": "Bearbeitung abbrechen"
+  },
+  {
+    "message": "Cancelled",
+    "values": {},
+    "en": "Cancelled",
+    "de": "Abgebrochen"
+  },
+  {
+    "message": "Category",
+    "values": {},
+    "en": "Category",
+    "de": "Kategorie"
+  },
+  {
+    "message": "Check host, port and TLS settings. The connection data is not accepted in this form.",
+    "values": {},
+    "en": "Check host, port and TLS settings. The connection data is not accepted in this form.",
+    "de": "Prüfe Host, Port und TLS-Einstellungen. Die Verbindungsdaten werden so nicht akzeptiert."
+  },
+  {
+    "message": "Check the required fields and allowed values before continuing.",
+    "values": {},
+    "en": "Check the required fields and allowed values before continuing.",
+    "de": "Prüfe die Pflichtfelder und die zulässigen Werte."
+  },
+  {
+    "message": "Check user name and password. The SMTP server rejected the credentials.",
+    "values": {},
+    "en": "Check user name and password. The SMTP server rejected the credentials.",
+    "de": "Prüfe Benutzername und Passwort. Der SMTP-Server hat die Zugangsdaten abgelehnt."
+  },
+  {
+    "message": "Client",
+    "values": {},
+    "en": "Client",
+    "de": "Client"
+  },
+  {
+    "message": "Client ID",
+    "values": {},
+    "en": "Client ID",
+    "de": "Client-ID"
+  },
+  {
+    "message": "Client secret",
+    "values": {},
+    "en": "Client secret",
+    "de": "Client-Secret"
+  },
+  {
+    "message": "Client secret copied to the clipboard.",
+    "values": {},
+    "en": "Client secret copied to the clipboard.",
+    "de": "Client-Secret in die Zwischenablage kopiert."
+  },
+  {
+    "message": "Client secret rotated",
+    "values": {},
+    "en": "Client secret rotated",
+    "de": "Client-Secret erneuert"
+  },
+  {
+    "message": "Close",
+    "values": {},
+    "en": "Close",
+    "de": "Schließen"
+  },
+  {
+    "message": "Code",
+    "values": {},
+    "en": "Code",
+    "de": "Code"
+  },
+  {
+    "message": "Complete the remaining setup steps first.",
+    "values": {},
+    "en": "Complete the remaining setup steps first.",
+    "de": "Schließe zuerst die vorherigen Schritte ab."
+  },
+  {
+    "message": "Confirm action",
+    "values": {},
+    "en": "Confirm action",
+    "de": "Aktion bestätigen"
+  },
+  {
+    "message": "Connection timeout ms",
+    "values": {},
+    "en": "Connection timeout ms",
+    "de": "Verbindungs-Timeout in ms"
+  },
+  {
+    "message": "Continue",
+    "values": {},
+    "en": "Continue",
+    "de": "Weiter"
+  },
+  {
+    "message": "Continue to test mail",
+    "values": {},
+    "en": "Continue to test mail",
+    "de": "Weiter zur Testmail"
+  },
+  {
+    "message": "Continue with Pocket ID",
+    "values": {},
+    "en": "Continue with Pocket ID",
+    "de": "Mit Pocket ID fortfahren"
+  },
+  {
+    "message": "Copied",
+    "values": {},
+    "en": "Copied",
+    "de": "Kopiert"
+  },
+  {
+    "message": "Copy client credentials now",
+    "values": {},
+    "en": "Copy client credentials now",
+    "de": "Client-Zugangsdaten jetzt kopieren"
+  },
+  {
+    "message": "Copy client secret",
+    "values": {},
+    "en": "Copy client secret",
+    "de": "Client-Secret kopieren"
+  },
+  {
+    "message": "Copy secret",
+    "values": {},
+    "en": "Copy secret",
+    "de": "Secret kopieren"
+  },
+  {
+    "message": "Copy the client credentials now. The client secret will not be shown in full again.",
+    "values": {},
+    "en": "Copy the client credentials now. The client secret will not be shown in full again.",
+    "de": "Kopiere die Client-Zugangsdaten jetzt. Das Client-Secret wird später nicht noch einmal vollständig angezeigt."
+  },
+  {
+    "message": "Copy the new client secret now. It replaces the previous secret immediately.",
+    "values": {},
+    "en": "Copy the new client secret now. It replaces the previous secret immediately.",
+    "de": "Kopiere das neue Client-Secret jetzt. Es ersetzt das bisherige Geheimnis sofort."
+  },
+  {
+    "message": "Copy the secret now. You can only see it once.",
+    "values": {},
+    "en": "Copy the secret now. You can only see it once.",
+    "de": "Kopiere das Secret jetzt. Es wird nur einmal angezeigt."
+  },
+  {
+    "message": "Could not copy automatically. Please select and copy the value manually.",
+    "values": {},
+    "en": "Could not copy automatically. Please select and copy the value manually.",
+    "de": "Automatisches Kopieren nicht möglich. Bitte markiere den Wert und kopiere ihn manuell."
+  },
+  {
+    "message": "Could not save this step. Check the entries and try again.",
+    "values": {},
+    "en": "Could not save this step. Check the entries and try again.",
+    "de": "Der Schritt konnte nicht gespeichert werden. Prüfe die Eingaben und versuche es erneut."
+  },
+  {
+    "message": "Create admin token",
+    "values": {},
+    "en": "Create admin token",
+    "de": "Administrationstoken anlegen"
+  },
+  {
+    "message": "Create an owner",
+    "values": {},
+    "en": "Create an owner",
+    "de": "Verantwortliche anlegen"
+  },
+  {
+    "message": "Create and continue",
+    "values": {},
+    "en": "Create and continue",
+    "de": "Anlegen und weiter"
+  },
+  {
+    "message": "Create and save the SMTP configuration before issuing an application token.",
+    "values": {},
+    "en": "Create and save the SMTP configuration before issuing an application token.",
+    "de": "Lege zuerst die SMTP-Konfiguration an und speichere sie, bevor du ein Anwendungstoken ausstellst."
+  },
+  {
+    "message": "Create application access",
+    "values": {},
+    "en": "Create application access",
+    "de": "Anwendungszugang anlegen"
+  },
+  {
+    "message": "Create application admin",
+    "values": {},
+    "en": "Create application admin",
+    "de": "Anwendungsverantwortliche anlegen"
+  },
+  {
+    "message": "Create application token",
+    "values": {},
+    "en": "Create application token",
+    "de": "Anwendungstoken anlegen"
+  },
+  {
+    "message": "Create config",
+    "values": {},
+    "en": "Create config",
+    "de": "Konfiguration anlegen"
+  },
+  {
+    "message": "Create the SMTP configuration first, then issue an application token.",
+    "values": {},
+    "en": "Create the SMTP configuration first, then issue an application token.",
+    "de": "Lege zuerst die SMTP-Konfiguration an und stelle danach ein Anwendungstoken aus."
+  },
+  {
+    "message": "Create token",
+    "values": {},
+    "en": "Create token",
+    "de": "Token anlegen"
+  },
+  {
+    "message": "Created",
+    "values": {},
+    "en": "Created",
+    "de": "Erstellt"
+  },
+  {
+    "message": "Creating admin token…",
+    "values": {},
+    "en": "Creating admin token…",
+    "de": "Administrationstoken wird angelegt…"
+  },
+  {
+    "message": "Creating application admin…",
+    "values": {},
+    "en": "Creating application admin…",
+    "de": "Anwendungsverantwortliche wird angelegt…"
+  },
+  {
+    "message": "Creating application token…",
+    "values": {},
+    "en": "Creating application token…",
+    "de": "Anwendungstoken wird angelegt…"
+  },
+  {
+    "message": "Creating config…",
+    "values": {},
+    "en": "Creating config…",
+    "de": "Konfiguration wird angelegt…"
+  },
+  {
+    "message": "Default from address",
+    "values": {},
+    "en": "Default from address",
+    "de": "Standard-Absenderadresse"
+  },
+  {
+    "message": "Delete",
+    "values": {},
+    "en": "Delete",
+    "de": "Löschen"
+  },
+  {
+    "message": "Delivery is uncertain. Check your inbox before sending again.",
+    "values": {},
+    "en": "Delivery is uncertain. Check your inbox before sending again.",
+    "de": "Der Versand ist ungewiss. Prüfe vor einem neuen Versuch den Posteingang."
+  },
+  {
+    "message": "Delivery uncertain",
+    "values": {},
+    "en": "Delivery uncertain",
+    "de": "Zustellung unklar"
+  },
+  {
+    "message": "Details truncated",
+    "values": {},
+    "en": "Details truncated",
+    "de": "Details gekürzt"
+  },
+  {
+    "message": "Details unreadable",
+    "values": {},
+    "en": "Details unreadable",
+    "de": "Details nicht lesbar"
+  },
+  {
+    "message": "Discard setup draft",
+    "values": {},
+    "en": "Discard setup draft",
+    "de": "Entwurf verwerfen"
+  },
+  {
+    "message": "Do you really want to delete this job? This action cannot be undone.",
+    "values": {},
+    "en": "Do you really want to delete this job? This action cannot be undone.",
+    "de": "Möchtest du diesen Job wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden."
+  },
+  {
+    "message": "Do you really want to delete this token? This action cannot be undone.",
+    "values": {},
+    "en": "Do you really want to delete this token? This action cannot be undone.",
+    "de": "Möchtest du dieses Token wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden."
+  },
+  {
+    "message": "Do you really want to revoke this token? It will no longer work for API access.",
+    "values": {},
+    "en": "Do you really want to revoke this token? It will no longer work for API access.",
+    "de": "Möchtest du dieses Token wirklich widerrufen? Es funktioniert danach nicht mehr für den API-Zugriff."
+  },
+  {
+    "message": "Do you really want to rotate this token? The current client secret will stop working immediately.",
+    "values": {},
+    "en": "Do you really want to rotate this token? The current client secret will stop working immediately.",
+    "de": "Möchtest du dieses Token wirklich erneuern? Das bisherige Client-Secret funktioniert danach sofort nicht mehr."
+  },
+  {
+    "message": "Does sending work?",
+    "values": {},
+    "en": "Does sending work?",
+    "de": "Funktioniert der Versand?"
+  },
+  {
+    "message": "Domain error",
+    "values": {},
+    "en": "Domain error",
+    "de": "Domänenfehler"
+  },
+  {
+    "message": "Edit scopes",
+    "values": {},
+    "en": "Edit scopes",
+    "de": "Berechtigungen bearbeiten"
+  },
+  {
+    "message": "Enter the SMTP password to verify these settings.",
+    "values": {},
+    "en": "Enter the SMTP password to verify these settings.",
+    "de": "Gib das SMTP-Passwort ein, um diese Einstellungen zu prüfen."
+  },
+  {
+    "message": "Error",
+    "values": {},
+    "en": "Error",
+    "de": "Fehler"
+  },
+  {
+    "message": "Expected scope",
+    "values": {},
+    "en": "Expected scope",
+    "de": "Erwarteter Scope"
+  },
+  {
+    "message": "External reference",
+    "values": {},
+    "en": "External reference",
+    "de": "Externe Referenz"
+  },
+  {
+    "message": "External reference (optional)",
+    "values": {},
+    "en": "External reference (optional)",
+    "de": "Externe Referenz (optional)"
+  },
+  {
+    "message": "Failed",
+    "values": {},
+    "en": "Failed",
+    "de": "Fehlgeschlagen"
+  },
+  {
+    "message": "Finish setup",
+    "values": {},
+    "en": "Finish setup",
+    "de": "Einrichtung abschließen"
+  },
+  {
+    "message": "From",
+    "values": {},
+    "en": "From",
+    "de": "Von"
+  },
+  {
+    "message": "Greeting timeout ms",
+    "values": {},
+    "en": "Greeting timeout ms",
+    "de": "Begrüßungs-Timeout in ms"
+  },
+  {
+    "message": "HTTP status",
+    "values": {},
+    "en": "HTTP status",
+    "de": "HTTP-Status"
+  },
+  {
+    "message": "Hide details",
+    "values": {},
+    "en": "Hide details",
+    "de": "Details ausblenden"
+  },
+  {
+    "message": "Hide error",
+    "values": {},
+    "en": "Hide error",
+    "de": "Fehler ausblenden"
+  },
+  {
+    "message": "Host",
+    "values": {},
+    "en": "Host",
+    "de": "Host"
+  },
+  {
+    "message": "How does the application send mail?",
+    "values": {},
+    "en": "How does the application send mail?",
+    "de": "Womit versendet die Anwendung?"
+  },
+  {
+    "message": "I saved the secret",
+    "values": {},
+    "en": "I saved the secret",
+    "de": "Ich habe das Secret gespeichert"
+  },
+  {
+    "message": "If you no longer have the secret, you can rotate it. Rotation invalidates the previous credentials.",
+    "values": {},
+    "en": "If you no longer have the secret, you can rotate it. Rotation invalidates the previous credentials.",
+    "de": "Bei Verlust kannst du das Token rotieren. Die bisherigen Zugangsdaten werden dabei ungültig."
+  },
+  {
+    "message": "Implicit TLS",
+    "values": {},
+    "en": "Implicit TLS",
+    "de": "Implizites TLS"
+  },
+  {
+    "message": "In setup",
+    "values": {},
+    "en": "In setup",
+    "de": "In Einrichtung"
+  },
+  {
+    "message": "Issue admin token",
+    "values": {},
+    "en": "Issue admin token",
+    "de": "Administrationstoken ausstellen"
+  },
+  {
+    "message": "Issue paths",
+    "values": {},
+    "en": "Issue paths",
+    "de": "Fehlerpfade"
+  },
+  {
+    "message": "Job pages",
+    "values": {},
+    "en": "Job pages",
+    "de": "Jobseiten"
+  },
+  {
+    "message": "Job paused",
+    "values": {},
+    "en": "Job paused",
+    "de": "Job pausiert"
+  },
+  {
+    "message": "Job queued again",
+    "values": {},
+    "en": "Job queued again",
+    "de": "Job erneut eingeplant"
+  },
+  {
+    "message": "Job removed from queue",
+    "values": {},
+    "en": "Job removed from queue",
+    "de": "Job aus der Warteschlange entfernt"
+  },
+  {
+    "message": "Job resumed",
+    "values": {},
+    "en": "Job resumed",
+    "de": "Job fortgesetzt"
+  },
+  {
+    "message": "Jobs",
+    "values": {},
+    "en": "Jobs",
+    "de": "Jobs"
+  },
+  {
+    "message": "Label",
+    "values": {},
+    "en": "Label",
+    "de": "Bezeichnung"
+  },
+  {
+    "message": "Last sent",
+    "values": {},
+    "en": "Last sent",
+    "de": "Letzter Versand"
+  },
+  {
+    "message": "Last used",
+    "values": {},
+    "en": "Last used",
+    "de": "Zuletzt genutzt"
+  },
+  {
+    "message": "Leave this empty to keep the current password.",
+    "values": {},
+    "en": "Leave this empty to keep the current password.",
+    "de": "Lass das Feld leer, wenn das bisherige Passwort erhalten bleiben soll."
+  },
+  {
+    "message": "Lock config",
+    "values": {},
+    "en": "Lock config",
+    "de": "Konfiguration sperren"
+  },
+  {
+    "message": "Locked since {lockedSince}",
+    "values": {
+      "lockedSince": "<value0>"
+    },
+    "en": "Locked since <value0>",
+    "de": "Gesperrt seit <value0>"
+  },
+  {
+    "message": "Logout",
+    "values": {},
+    "en": "Logout",
+    "de": "Abmelden"
+  },
+  {
+    "message": "Manage",
+    "values": {},
+    "en": "Manage",
+    "de": "Verwalten"
+  },
+  {
+    "message": "Manage applications",
+    "values": {},
+    "en": "Manage applications",
+    "de": "Anwendungen verwalten"
+  },
+  {
+    "message": "Manage tokens",
+    "values": {},
+    "en": "Manage tokens",
+    "de": "Token verwalten"
+  },
+  {
+    "message": "Message",
+    "values": {},
+    "en": "Message",
+    "de": "Meldung"
+  },
+  {
+    "message": "Method",
+    "values": {},
+    "en": "Method",
+    "de": "Methode"
+  },
+  {
+    "message": "Method not allowed",
+    "values": {},
+    "en": "Method not allowed",
+    "de": "Methode nicht erlaubt"
+  },
+  {
+    "message": "Min TLS version",
+    "values": {},
+    "en": "Min TLS version",
+    "de": "Minimale TLS-Version"
+  },
+  {
+    "message": "Minimum TLS version",
+    "values": {},
+    "en": "Minimum TLS version",
+    "de": "Minimale TLS-Version"
+  },
+  {
+    "message": "Missing Pocket ID configuration. Set POCKET_ID_ISSUER, POCKET_ID_CLIENT_ID and outside local development POCKET_ID_REDIRECT_URI.",
+    "values": {},
+    "en": "Missing Pocket ID configuration. Set POCKET_ID_ISSUER, POCKET_ID_CLIENT_ID and outside local development POCKET_ID_REDIRECT_URI.",
+    "de": "Pocket-ID-Konfiguration fehlt. Setze POCKET_ID_ISSUER, POCKET_ID_CLIENT_ID und außerhalb lokaler Entwicklung POCKET_ID_REDIRECT_URI."
+  },
+  {
+    "message": "Missing bearer token",
+    "values": {},
+    "en": "Missing bearer token",
+    "de": "Fehlender Bearer-Token"
+  },
+  {
+    "message": "Name",
+    "values": {},
+    "en": "Name",
+    "de": "Name"
+  },
+  {
+    "message": "Needs attention",
+    "values": {},
+    "en": "Needs attention",
+    "de": "Handlungsbedarf"
+  },
+  {
+    "message": "Never",
+    "values": {},
+    "en": "Never",
+    "de": "Nie"
+  },
+  {
+    "message": "Never used",
+    "values": {},
+    "en": "Never used",
+    "de": "Keine Nutzung erfasst"
+  },
+  {
+    "message": "New application",
+    "values": {},
+    "en": "New application",
+    "de": "Neue Anwendung"
+  },
+  {
+    "message": "Newest jobs",
+    "values": {},
+    "en": "Newest jobs",
+    "de": "Neueste Jobs"
+  },
+  {
+    "message": "No API failures match the selected filters.",
+    "values": {},
+    "en": "No API failures match the selected filters.",
+    "de": "Keine API-Fehler entsprechen den gewählten Filtern."
+  },
+  {
+    "message": "No applications match these filters.",
+    "values": {},
+    "en": "No applications match these filters.",
+    "de": "Keine Anwendungen entsprechen den Filtern."
+  },
+  {
+    "message": "No details saved yet.",
+    "values": {},
+    "en": "No details saved yet.",
+    "de": "Noch keine Angaben gespeichert."
+  },
+  {
+    "message": "No jobs match these filters.",
+    "values": {},
+    "en": "No jobs match these filters.",
+    "de": "Keine Jobs entsprechen den Filtern."
+  },
+  {
+    "message": "No tokens yet.",
+    "values": {},
+    "en": "No tokens yet.",
+    "de": "Noch keine Token vorhanden."
+  },
+  {
+    "message": "Nothing needs attention.",
+    "values": {},
+    "en": "Nothing needs attention.",
+    "de": "Kein Handlungsbedarf."
+  },
+  {
+    "message": "Older jobs",
+    "values": {},
+    "en": "Older jobs",
+    "de": "Ältere Jobs"
+  },
+  {
+    "message": "Only failed jobs or jobs with uncertain delivery can be retried.",
+    "values": {},
+    "en": "Only failed jobs or jobs with uncertain delivery can be retried.",
+    "de": "Nur fehlgeschlagene Jobs oder Jobs mit unklarer Zustellung können erneut versucht werden."
+  },
+  {
+    "message": "Only paused jobs can be resumed.",
+    "values": {},
+    "en": "Only paused jobs can be resumed.",
+    "de": "Nur pausierte Jobs können fortgesetzt werden."
+  },
+  {
+    "message": "Only users in the Pocket ID group superadmin can access the administration interface.",
+    "values": {},
+    "en": "Only users in the Pocket ID group superadmin can access the administration interface.",
+    "de": "Nur Nutzer in der Pocket-ID-Gruppe superadmin können auf die Verwaltungsoberfläche zugreifen."
+  },
+  {
+    "message": "Open",
+    "values": {},
+    "en": "Open",
+    "de": "Öffnen"
+  },
+  {
+    "message": "Open in Jobs",
+    "values": {},
+    "en": "Open in Jobs",
+    "de": "In Jobs öffnen"
+  },
+  {
+    "message": "Operations",
+    "values": {},
+    "en": "Operations",
+    "de": "Betrieb"
+  },
+  {
+    "message": "Other",
+    "values": {},
+    "en": "Other",
+    "de": "Sonstiges"
+  },
+  {
+    "message": "Overview",
+    "values": {},
+    "en": "Overview",
+    "de": "Übersicht"
+  },
+  {
+    "message": "Owner",
+    "values": {},
+    "en": "Owner",
+    "de": "Verantwortliche Rolle"
+  },
+  {
+    "message": "Owners",
+    "values": {},
+    "en": "Owners",
+    "de": "Verantwortliche"
+  },
+  {
+    "message": "Partial coverage for the last 7 days",
+    "values": {},
+    "en": "Partial coverage for the last 7 days",
+    "de": "Noch keine vollständigen Daten für sieben Tage"
+  },
+  {
+    "message": "Password",
+    "values": {},
+    "en": "Password",
+    "de": "Passwort"
+  },
+  {
+    "message": "Path",
+    "values": {},
+    "en": "Path",
+    "de": "Pfad"
+  },
+  {
+    "message": "Pause",
+    "values": {},
+    "en": "Pause",
+    "de": "Pausieren"
+  },
+  {
+    "message": "Paused",
+    "values": {},
+    "en": "Paused",
+    "de": "Pausiert"
+  },
+  {
+    "message": "Permissions",
+    "values": {},
+    "en": "Permissions",
+    "de": "Berechtigungen"
+  },
+  {
+    "message": "Please enter a valid email address for {label}.",
+    "values": {
+      "label": "<value0>"
+    },
+    "en": "Please enter a valid email address for <value0>.",
+    "de": "Bitte gib eine gültige E-Mail-Adresse für <value0> ein."
+  },
+  {
+    "message": "Please enter a value of at least {min} for {label}.",
+    "values": {
+      "min": "<value0>",
+      "label": "<value1>"
+    },
+    "en": "Please enter a value of at least <value0> for <value1>.",
+    "de": "Bitte gib für <value1> einen Wert von mindestens <value0> ein."
+  },
+  {
+    "message": "Please enter a value of at most {max} for {label}.",
+    "values": {
+      "max": "<value0>",
+      "label": "<value1>"
+    },
+    "en": "Please enter a value of at most <value0> for <value1>.",
+    "de": "Bitte gib für <value1> einen Wert von höchstens <value0> ein."
+  },
+  {
+    "message": "Please enter a whole number for {label}.",
+    "values": {
+      "label": "<value0>"
+    },
+    "en": "Please enter a whole number for <value0>.",
+    "de": "Bitte gib für <value0> eine ganze Zahl ein."
+  },
+  {
+    "message": "Please enter {label}.",
+    "values": {
+      "label": "<value0>"
+    },
+    "en": "Please enter <value0>.",
+    "de": "Bitte gib <value0> ein."
+  },
+  {
+    "message": "Please review the form",
+    "values": {},
+    "en": "Please review the form",
+    "de": "Bitte prüfe das Formular"
+  },
+  {
+    "message": "Please select at least one permission.",
+    "values": {},
+    "en": "Please select at least one permission.",
+    "de": "Bitte wähle mindestens eine Berechtigung aus."
+  },
+  {
+    "message": "Pocket ID did not provide an email address for your account.",
+    "values": {},
+    "en": "Pocket ID did not provide an email address for your account.",
+    "de": "Pocket ID hat keine E-Mail-Adresse für dein Konto geliefert."
+  },
+  {
+    "message": "Pocket ID sign-in failed. Please try again.",
+    "values": {},
+    "en": "Pocket ID sign-in failed. Please try again.",
+    "de": "Die Anmeldung mit Pocket ID ist fehlgeschlagen. Bitte versuche es erneut."
+  },
+  {
+    "message": "Port",
+    "values": {},
+    "en": "Port",
+    "de": "Port"
+  },
+  {
+    "message": "Private network targets are not allowed for SMTP validation.",
+    "values": {},
+    "en": "Private network targets are not allowed for SMTP validation.",
+    "de": "Private Netzwerkziele sind für die SMTP-Prüfung nicht erlaubt."
+  },
+  {
+    "message": "Processing",
+    "values": {},
+    "en": "Processing",
+    "de": "Wird verarbeitet"
+  },
+  {
+    "message": "Profile",
+    "values": {},
+    "en": "Profile",
+    "de": "Stammdaten"
+  },
+  {
+    "message": "Provider response",
+    "values": {},
+    "en": "Provider response",
+    "de": "Antwort des Anbieters"
+  },
+  {
+    "message": "Queue depth",
+    "values": {},
+    "en": "Queue depth",
+    "de": "Warteschlange"
+  },
+  {
+    "message": "Queued",
+    "values": {},
+    "en": "Queued",
+    "de": "In Warteschlange"
+  },
+  {
+    "message": "Rate limit exceeded",
+    "values": {},
+    "en": "Rate limit exceeded",
+    "de": "Ratenbegrenzung überschritten"
+  },
+  {
+    "message": "Re-enter the password if the SMTP endpoint, TLS settings or username changed.",
+    "values": {},
+    "en": "Re-enter the password if the SMTP endpoint, TLS settings or username changed.",
+    "de": "Gib das Passwort erneut ein, wenn sich SMTP-Adresse, TLS-Einstellungen oder Benutzername geändert haben."
+  },
+  {
+    "message": "Read SMTP config",
+    "values": {},
+    "en": "Read SMTP config",
+    "de": "SMTP-Konfiguration lesen"
+  },
+  {
+    "message": "Read config",
+    "values": {},
+    "en": "Read config",
+    "de": "Konfiguration lesen"
+  },
+  {
+    "message": "Read status",
+    "values": {},
+    "en": "Read status",
+    "de": "Status lesen"
+  },
+  {
+    "message": "Ready",
+    "values": {},
+    "en": "Ready",
+    "de": "Bereit"
+  },
+  {
+    "message": "Reason",
+    "values": {},
+    "en": "Reason",
+    "de": "Ursache"
+  },
+  {
+    "message": "Reason category",
+    "values": {},
+    "en": "Reason category",
+    "de": "Ursachen-Kategorie"
+  },
+  {
+    "message": "Recent jobs",
+    "values": {},
+    "en": "Recent jobs",
+    "de": "Letzte Jobs"
+  },
+  {
+    "message": "Recipient",
+    "values": {},
+    "en": "Recipient",
+    "de": "Empfänger"
+  },
+  {
+    "message": "Refresh",
+    "values": {},
+    "en": "Refresh",
+    "de": "Aktualisieren"
+  },
+  {
+    "message": "Refresh status",
+    "values": {},
+    "en": "Refresh status",
+    "de": "Status aktualisieren"
+  },
+  {
+    "message": "Refreshing…",
+    "values": {},
+    "en": "Refreshing…",
+    "de": "Wird aktualisiert…"
+  },
+  {
+    "message": "Rename",
+    "values": {},
+    "en": "Rename",
+    "de": "Umbenennen"
+  },
+  {
+    "message": "Renamed to {label}.",
+    "values": {
+      "label": "<value0>"
+    },
+    "en": "Renamed to <value0>.",
+    "de": "Umbenannt in <value0>."
+  },
+  {
+    "message": "Renaming…",
+    "values": {},
+    "en": "Renaming…",
+    "de": "Wird umbenannt…"
+  },
+  {
+    "message": "Require TLS",
+    "values": {},
+    "en": "Require TLS",
+    "de": "TLS erzwingen"
+  },
+  {
+    "message": "Reset",
+    "values": {},
+    "en": "Reset",
+    "de": "Zurücksetzen"
+  },
+  {
+    "message": "Resolved targets",
+    "values": {},
+    "en": "Resolved targets",
+    "de": "Aufgelöste Ziele"
+  },
+  {
+    "message": "Resume",
+    "values": {},
+    "en": "Resume",
+    "de": "Fortsetzen"
+  },
+  {
+    "message": "Resume setup",
+    "values": {},
+    "en": "Resume setup",
+    "de": "Einrichtung fortsetzen"
+  },
+  {
+    "message": "Retain attachments (days)",
+    "values": {},
+    "en": "Retain attachments (days)",
+    "de": "Anhänge aufbewahren (Tage)"
+  },
+  {
+    "message": "Retain error details (days)",
+    "values": {},
+    "en": "Retain error details (days)",
+    "de": "Fehlerdetails aufbewahren (Tage)"
+  },
+  {
+    "message": "Retain failed jobs (days)",
+    "values": {},
+    "en": "Retain failed jobs (days)",
+    "de": "Fehlgeschlagene Jobs aufbewahren (Tage)"
+  },
+  {
+    "message": "Retain sent jobs (days)",
+    "values": {},
+    "en": "Retain sent jobs (days)",
+    "de": "Versendete Jobs aufbewahren (Tage)"
+  },
+  {
+    "message": "Retention",
+    "values": {},
+    "en": "Retention",
+    "de": "Aufbewahrung"
+  },
+  {
+    "message": "Retry",
+    "values": {},
+    "en": "Retry",
+    "de": "Erneut versuchen"
+  },
+  {
+    "message": "Retry scheduled",
+    "values": {},
+    "en": "Retry scheduled",
+    "de": "Erneut eingeplant"
+  },
+  {
+    "message": "Revoke",
+    "values": {},
+    "en": "Revoke",
+    "de": "Widerrufen"
+  },
+  {
+    "message": "Revoked",
+    "values": {},
+    "en": "Revoked",
+    "de": "Widerrufen"
+  },
+  {
+    "message": "Rotate secret",
+    "values": {},
+    "en": "Rotate secret",
+    "de": "Secret erneuern"
+  },
+  {
+    "message": "Rotate token",
+    "values": {},
+    "en": "Rotate token",
+    "de": "Token rotieren"
+  },
+  {
+    "message": "SMTP",
+    "values": {},
+    "en": "SMTP",
+    "de": "SMTP"
+  },
+  {
+    "message": "SMTP config locked",
+    "values": {},
+    "en": "SMTP config locked",
+    "de": "SMTP-Konfiguration gesperrt"
+  },
+  {
+    "message": "SMTP config unlocked",
+    "values": {},
+    "en": "SMTP config unlocked",
+    "de": "SMTP-Konfiguration entsperrt"
+  },
+  {
+    "message": "SMTP configuration",
+    "values": {},
+    "en": "SMTP configuration",
+    "de": "SMTP-Konfiguration"
+  },
+  {
+    "message": "SMTP configuration created",
+    "values": {},
+    "en": "SMTP configuration created",
+    "de": "SMTP-Konfiguration angelegt"
+  },
+  {
+    "message": "SMTP configuration is valid",
+    "values": {},
+    "en": "SMTP configuration is valid",
+    "de": "SMTP-Konfiguration ist gültig"
+  },
+  {
+    "message": "SMTP configuration needs attention",
+    "values": {},
+    "en": "SMTP configuration needs attention",
+    "de": "SMTP-Konfiguration muss geprüft werden"
+  },
+  {
+    "message": "SMTP configuration updated",
+    "values": {},
+    "en": "SMTP configuration updated",
+    "de": "SMTP-Konfiguration aktualisiert"
+  },
+  {
+    "message": "SMTP login failed",
+    "values": {},
+    "en": "SMTP login failed",
+    "de": "SMTP-Anmeldung fehlgeschlagen"
+  },
+  {
+    "message": "SMTP missing",
+    "values": {},
+    "en": "SMTP missing",
+    "de": "SMTP fehlt"
+  },
+  {
+    "message": "SMTP server is busy",
+    "values": {},
+    "en": "SMTP server is busy",
+    "de": "SMTP-Server ist ausgelastet"
+  },
+  {
+    "message": "SMTP server not reachable",
+    "values": {},
+    "en": "SMTP server not reachable",
+    "de": "SMTP-Server nicht erreichbar"
+  },
+  {
+    "message": "SMTP settings are locked. Unlock them in the application details to continue.",
+    "values": {},
+    "en": "SMTP settings are locked. Unlock them in the application details to continue.",
+    "de": "Die SMTP-Einstellungen sind gesperrt. Entsperre sie in den Anwendungsdetails."
+  },
+  {
+    "message": "SMTP target",
+    "values": {},
+    "en": "SMTP target",
+    "de": "SMTP-Ziel"
+  },
+  {
+    "message": "SMTP validation failed",
+    "values": {},
+    "en": "SMTP validation failed",
+    "de": "SMTP-Prüfung fehlgeschlagen"
+  },
+  {
+    "message": "SMTP verification failed. Check the settings and enter the password again if needed.",
+    "values": {},
+    "en": "SMTP verification failed. Check the settings and enter the password again if needed.",
+    "de": "Die SMTP-Prüfung ist fehlgeschlagen. Prüfe die Einstellungen und gib das Passwort bei Bedarf erneut ein."
+  },
+  {
+    "message": "SMTP verification pending",
+    "values": {},
+    "en": "SMTP verification pending",
+    "de": "SMTP-Prüfung offen"
+  },
+  {
+    "message": "Save scopes",
+    "values": {},
+    "en": "Save scopes",
+    "de": "Berechtigungen speichern"
+  },
+  {
+    "message": "Saved owners, applications and credentials are kept.",
+    "values": {},
+    "en": "Saved owners, applications and credentials are kept.",
+    "de": "Gespeicherte Verantwortliche, Anwendungen und Zugangsdaten bleiben erhalten."
+  },
+  {
+    "message": "Saving scopes…",
+    "values": {},
+    "en": "Saving scopes…",
+    "de": "Berechtigungen werden gespeichert…"
+  },
+  {
+    "message": "Scope missing",
+    "values": {},
+    "en": "Scope missing",
+    "de": "Scope fehlt"
+  },
+  {
+    "message": "Scopes",
+    "values": {},
+    "en": "Scopes",
+    "de": "Berechtigungen"
+  },
+  {
+    "message": "Scopes updated to: {scopeList}",
+    "values": {
+      "scopeList": "<value0>"
+    },
+    "en": "Scopes updated to: <value0>",
+    "de": "Berechtigungen aktualisiert auf: <value0>"
+  },
+  {
+    "message": "Secret copied",
+    "values": {},
+    "en": "Secret copied",
+    "de": "Secret kopiert"
+  },
+  {
+    "message": "Secure connection",
+    "values": {},
+    "en": "Secure connection",
+    "de": "Sichere Verbindung"
+  },
+  {
+    "message": "Secure connection failed",
+    "values": {},
+    "en": "Secure connection failed",
+    "de": "Sichere Verbindung fehlgeschlagen"
+  },
+  {
+    "message": "Select and copy the secret manually.",
+    "values": {},
+    "en": "Select and copy the secret manually.",
+    "de": "Markiere und kopiere das Secret von Hand."
+  },
+  {
+    "message": "Send",
+    "values": {},
+    "en": "Send",
+    "de": "Senden"
+  },
+  {
+    "message": "Send again",
+    "values": {},
+    "en": "Send again",
+    "de": "Erneut senden"
+  },
+  {
+    "message": "Send rate limit per minute",
+    "values": {},
+    "en": "Send rate limit per minute",
+    "de": "Send-Rate-Limit pro Minute"
+  },
+  {
+    "message": "Send test email",
+    "values": {},
+    "en": "Send test email",
+    "de": "Testmail senden"
+  },
+  {
+    "message": "Send test mail",
+    "values": {},
+    "en": "Send test mail",
+    "de": "Testmail senden"
+  },
+  {
+    "message": "Send token missing",
+    "values": {},
+    "en": "Send token missing",
+    "de": "Token mit Sendeberechtigung fehlt"
+  },
+  {
+    "message": "Sending test mail…",
+    "values": {},
+    "en": "Sending test mail…",
+    "de": "Testmail wird gesendet…"
+  },
+  {
+    "message": "Sent",
+    "values": {},
+    "en": "Sent",
+    "de": "Versendet"
+  },
+  {
+    "message": "Sent jobs cannot be deleted.",
+    "values": {},
+    "en": "Sent jobs cannot be deleted.",
+    "de": "Versendete Jobs können nicht gelöscht werden."
+  },
+  {
+    "message": "Sent · 7 days",
+    "values": {},
+    "en": "Sent · 7 days",
+    "de": "Versendet · 7 Tage"
+  },
+  {
+    "message": "Sent. The SMTP server accepted the test mail.",
+    "values": {},
+    "en": "Sent. The SMTP server accepted the test mail.",
+    "de": "Versendet. Der SMTP-Server hat die Testmail angenommen."
+  },
+  {
+    "message": "Set up an application",
+    "values": {},
+    "en": "Set up an application",
+    "de": "Anwendung einrichten"
+  },
+  {
+    "message": "Setup",
+    "values": {},
+    "en": "Setup",
+    "de": "Einrichten"
+  },
+  {
+    "message": "Setup drafts",
+    "values": {},
+    "en": "Setup drafts",
+    "de": "Entwürfe"
+  },
+  {
+    "message": "Setup steps",
+    "values": {},
+    "en": "Setup steps",
+    "de": "Einrichtungsschritte"
+  },
+  {
+    "message": "Show error",
+    "values": {},
+    "en": "Show error",
+    "de": "Fehler anzeigen"
+  },
+  {
+    "message": "Sign in",
+    "values": {},
+    "en": "Sign in",
+    "de": "Anmelden"
+  },
+  {
+    "message": "Signing you in…",
+    "values": {},
+    "en": "Signing you in…",
+    "de": "Du wirst angemeldet…"
+  },
+  {
+    "message": "Skip test mail",
+    "values": {},
+    "en": "Skip test mail",
+    "de": "Testmail überspringen"
+  },
+  {
+    "message": "So far",
+    "values": {},
+    "en": "So far",
+    "de": "Bisher"
+  },
+  {
+    "message": "Socket timeout ms",
+    "values": {},
+    "en": "Socket timeout ms",
+    "de": "Socket-Timeout in ms"
+  },
+  {
+    "message": "Something went wrong",
+    "values": {},
+    "en": "Something went wrong",
+    "de": "Etwas ist schiefgelaufen"
+  },
+  {
+    "message": "Something went wrong. Please try again.",
+    "values": {},
+    "en": "Something went wrong. Please try again.",
+    "de": "Etwas ist schiefgelaufen. Bitte versuche es erneut."
+  },
+  {
+    "message": "Status",
+    "values": {},
+    "en": "Status",
+    "de": "Status"
+  },
+  {
+    "message": "Subject",
+    "values": {},
+    "en": "Subject",
+    "de": "Betreff"
+  },
+  {
+    "message": "Test email pending",
+    "values": {},
+    "en": "Test email pending",
+    "de": "Testmail offen"
+  },
+  {
+    "message": "Test mail",
+    "values": {},
+    "en": "Test mail",
+    "de": "Testmail"
+  },
+  {
+    "message": "The SMTP configuration could not be found anymore. Please refresh the page and try again.",
+    "values": {},
+    "en": "The SMTP configuration could not be found anymore. Please refresh the page and try again.",
+    "de": "Die SMTP-Konfiguration wurde nicht mehr gefunden. Bitte lade die Seite neu und versuche es erneut."
+  },
+  {
+    "message": "The SMTP configuration has been updated successfully.",
+    "values": {},
+    "en": "The SMTP configuration has been updated successfully.",
+    "de": "Die SMTP-Konfiguration wurde erfolgreich aktualisiert."
+  },
+  {
+    "message": "The SMTP configuration is now locked. Config updates and token creation are blocked.",
+    "values": {},
+    "en": "The SMTP configuration is now locked. Config updates and token creation are blocked.",
+    "de": "Die SMTP-Konfiguration ist jetzt gesperrt. Konfigurationsänderungen und das Anlegen von Token sind blockiert."
+  },
+  {
+    "message": "The SMTP configuration is now unlocked.",
+    "values": {},
+    "en": "The SMTP configuration is now unlocked.",
+    "de": "Die SMTP-Konfiguration ist jetzt entsperrt."
+  },
+  {
+    "message": "The SMTP handoff was interrupted, so this message may already have been delivered. Check delivery before you retry.",
+    "values": {},
+    "en": "The SMTP handoff was interrupted, so this message may already have been delivered. Check delivery before you retry.",
+    "de": "Die Übergabe an den SMTP-Server wurde unterbrochen, daher wurde die Nachricht möglicherweise bereits zugestellt. Prüfe die Zustellung, bevor du „Erneut versuchen“ wählst."
+  },
+  {
+    "message": "The SMTP server accepted the current connection settings.",
+    "values": {},
+    "en": "The SMTP server accepted the current connection settings.",
+    "de": "Der SMTP-Server hat die aktuellen Verbindungseinstellungen akzeptiert."
+  },
+  {
+    "message": "The SMTP server could not be reached. Check host, port and network access.",
+    "values": {},
+    "en": "The SMTP server could not be reached. Check host, port and network access.",
+    "de": "Der SMTP-Server konnte nicht erreicht werden. Bitte prüfe Host, Port und den Netzwerkzugriff."
+  },
+  {
+    "message": "The SMTP server is currently limiting requests. Please wait a moment and try again.",
+    "values": {},
+    "en": "The SMTP server is currently limiting requests. Please wait a moment and try again.",
+    "de": "Der SMTP-Server begrenzt Anfragen im Moment. Bitte warte kurz und versuche es erneut."
+  },
+  {
+    "message": "The action could not be completed. Please refresh the page and try again.",
+    "values": {},
+    "en": "The action could not be completed. Please refresh the page and try again.",
+    "de": "Die Aktion konnte nicht abgeschlossen werden. Bitte lade die Seite neu und versuche es erneut."
+  },
+  {
+    "message": "The application can now be validated and receive application tokens.",
+    "values": {},
+    "en": "The application can now be validated and receive application tokens.",
+    "de": "Die Anwendung kann jetzt geprüft werden und Anwendungstoken erhalten."
+  },
+  {
+    "message": "The connection test failed. Please review the SMTP settings and try again.",
+    "values": {},
+    "en": "The connection test failed. Please review the SMTP settings and try again.",
+    "de": "Die Verbindungsprüfung ist fehlgeschlagen. Bitte prüfe die SMTP-Einstellungen und versuche es erneut."
+  },
+  {
+    "message": "The delivery attempt has been stopped for now.",
+    "values": {},
+    "en": "The delivery attempt has been stopped for now.",
+    "de": "Der Versandversuch wurde vorerst angehalten."
+  },
+  {
+    "message": "The form could not be saved. Please review the entries and try again.",
+    "values": {},
+    "en": "The form could not be saved. Please review the entries and try again.",
+    "de": "Das Formular konnte nicht gespeichert werden. Bitte prüfe die Eingaben und versuche es erneut."
+  },
+  {
+    "message": "The job has been queued again for delivery.",
+    "values": {},
+    "en": "The job has been queued again for delivery.",
+    "de": "Der Job wurde erneut für den Versand eingeplant."
+  },
+  {
+    "message": "The job will no longer be processed.",
+    "values": {},
+    "en": "The job will no longer be processed.",
+    "de": "Der Job wird nicht weiter verarbeitet."
+  },
+  {
+    "message": "The page could not be loaded right now. Please go back or try again in a moment.",
+    "values": {},
+    "en": "The page could not be loaded right now. Please go back or try again in a moment.",
+    "de": "Die Seite konnte gerade nicht geladen werden. Bitte gehe zurück oder versuche es gleich noch einmal."
+  },
+  {
+    "message": "The requested page could not be found.",
+    "values": {},
+    "en": "The requested page could not be found.",
+    "de": "Die angeforderte Seite wurde nicht gefunden."
+  },
+  {
+    "message": "The requested page could not be loaded right now. Please try again.",
+    "values": {},
+    "en": "The requested page could not be loaded right now. Please try again.",
+    "de": "Die angeforderte Seite konnte gerade nicht geladen werden. Bitte versuche es erneut."
+  },
+  {
+    "message": "The selected application admin no longer exists. Please refresh the page and try again.",
+    "values": {},
+    "en": "The selected application admin no longer exists. Please refresh the page and try again.",
+    "de": "Die ausgewählte verantwortliche Rolle existiert nicht mehr. Bitte lade die Seite neu und versuche es erneut."
+  },
+  {
+    "message": "The selected application no longer exists. Please refresh the page and try again.",
+    "values": {},
+    "en": "The selected application no longer exists. Please refresh the page and try again.",
+    "de": "Die ausgewählte Anwendung existiert nicht mehr. Bitte lade die Seite neu und versuche es erneut."
+  },
+  {
+    "message": "The test job is no longer available.",
+    "values": {},
+    "en": "The test job is no longer available.",
+    "de": "Der Testjob ist nicht mehr verfügbar."
+  },
+  {
+    "message": "The test mail failed. Check the job for details.",
+    "values": {},
+    "en": "The test mail failed. Check the job for details.",
+    "de": "Die Testmail ist fehlgeschlagen. Details stehen beim Job."
+  },
+  {
+    "message": "The token can no longer be used for API access.",
+    "values": {},
+    "en": "The token can no longer be used for API access.",
+    "de": "Das Token kann nicht mehr für den API-Zugriff verwendet werden."
+  },
+  {
+    "message": "This action is not supported.",
+    "values": {},
+    "en": "This action is not supported.",
+    "de": "Diese Aktion wird nicht unterstützt."
+  },
+  {
+    "message": "This job cannot be paused in its current state.",
+    "values": {},
+    "en": "This job cannot be paused in its current state.",
+    "de": "Dieser Job kann in seinem aktuellen Zustand nicht pausiert werden."
+  },
+  {
+    "message": "This job no longer exists. Please refresh the page.",
+    "values": {},
+    "en": "This job no longer exists. Please refresh the page.",
+    "de": "Dieser Job existiert nicht mehr. Bitte lade die Seite neu."
+  },
+  {
+    "message": "This request must come from the dashboard.",
+    "values": {},
+    "en": "This request must come from the dashboard.",
+    "de": "Die Anfrage muss aus der Verwaltungsoberfläche kommen."
+  },
+  {
+    "message": "This setup changed in another request. Review the current step and try again.",
+    "values": {},
+    "en": "This setup changed in another request. Review the current step and try again.",
+    "de": "Die Einrichtung wurde parallel geändert. Prüfe den aktuellen Schritt und versuche es erneut."
+  },
+  {
+    "message": "This token no longer exists. Please refresh the page and try again.",
+    "values": {},
+    "en": "This token no longer exists. Please refresh the page and try again.",
+    "de": "Dieses Token existiert nicht mehr. Bitte lade die Seite neu und versuche es erneut."
+  },
+  {
+    "message": "Time",
+    "values": {},
+    "en": "Time",
+    "de": "Zeit"
+  },
+  {
+    "message": "To",
+    "values": {},
+    "en": "To",
+    "de": "Bis"
+  },
+  {
+    "message": "Token",
+    "values": {},
+    "en": "Token",
+    "de": "Token"
+  },
+  {
+    "message": "Token created",
+    "values": {},
+    "en": "Token created",
+    "de": "Token angelegt"
+  },
+  {
+    "message": "Token creation is blocked while the SMTP configuration is locked.",
+    "values": {},
+    "en": "Token creation is blocked while the SMTP configuration is locked.",
+    "de": "Das Anlegen von Token ist blockiert, solange die SMTP-Konfiguration gesperrt ist."
+  },
+  {
+    "message": "Token deleted",
+    "values": {},
+    "en": "Token deleted",
+    "de": "Token gelöscht"
+  },
+  {
+    "message": "Token revoked",
+    "values": {},
+    "en": "Token revoked",
+    "de": "Token widerrufen"
+  },
+  {
+    "message": "Token scopes updated",
+    "values": {},
+    "en": "Token scopes updated",
+    "de": "Token-Berechtigungen aktualisiert"
+  },
+  {
+    "message": "Tokens",
+    "values": {},
+    "en": "Tokens",
+    "de": "Token"
+  },
+  {
+    "message": "Total issues",
+    "values": {},
+    "en": "Total issues",
+    "de": "Gesamtzahl Fehler"
+  },
+  {
+    "message": "Transport",
+    "values": {},
+    "en": "Transport",
+    "de": "Transport"
+  },
+  {
+    "message": "Unlock config",
+    "values": {},
+    "en": "Unlock config",
+    "de": "Konfiguration entsperren"
+  },
+  {
+    "message": "Update config",
+    "values": {},
+    "en": "Update config",
+    "de": "Konfiguration aktualisieren"
+  },
+  {
+    "message": "Updating config…",
+    "values": {},
+    "en": "Updating config…",
+    "de": "Konfiguration wird aktualisiert…"
+  },
+  {
+    "message": "Use 0 to disable the limit.",
+    "values": {},
+    "en": "Use 0 to disable the limit.",
+    "de": "Mit 0 schaltest du das Limit ab."
+  },
+  {
+    "message": "Use 0 to disable the send rate limit for this application.",
+    "values": {},
+    "en": "Use 0 to disable the send rate limit for this application.",
+    "de": "Mit 0 deaktivierst du das Send-Rate-Limit für diese Anwendung."
+  },
+  {
+    "message": "Use admin tokens for configuration work across the assigned applications.",
+    "values": {},
+    "en": "Use admin tokens for configuration work across the assigned applications.",
+    "de": "Verwende Administrationstoken für Verwaltungsaufgaben über die zugewiesenen Anwendungen hinweg."
+  },
+  {
+    "message": "Used when the send API request does not provide a from address.",
+    "values": {},
+    "en": "Used when the send API request does not provide a from address.",
+    "de": "Wird verwendet, wenn der Send-API-Request keine Absenderadresse angibt."
+  },
+  {
+    "message": "Username",
+    "values": {},
+    "en": "Username",
+    "de": "Benutzername"
+  },
+  {
+    "message": "Validate",
+    "values": {},
+    "en": "Validate",
+    "de": "Validieren"
+  },
+  {
+    "message": "Validate SMTP",
+    "values": {},
+    "en": "Validate SMTP",
+    "de": "SMTP prüfen"
+  },
+  {
+    "message": "Validate config",
+    "values": {},
+    "en": "Validate config",
+    "de": "Konfiguration validieren"
+  },
+  {
+    "message": "Validating config…",
+    "values": {},
+    "en": "Validating config…",
+    "de": "Konfiguration wird geprüft…"
+  },
+  {
+    "message": "Validation failed",
+    "values": {},
+    "en": "Validation failed",
+    "de": "Validierung fehlgeschlagen"
+  },
+  {
+    "message": "Verify and continue",
+    "values": {},
+    "en": "Verify and continue",
+    "de": "Prüfen und weiter"
+  },
+  {
+    "message": "View API failures",
+    "values": {},
+    "en": "View API failures",
+    "de": "API-Fehler ansehen"
+  },
+  {
+    "message": "View job",
+    "values": {},
+    "en": "View job",
+    "de": "Job ansehen"
+  },
+  {
+    "message": "Waiting",
+    "values": {},
+    "en": "Waiting",
+    "de": "Wartend"
+  },
+  {
+    "message": "What is the application called?",
+    "values": {},
+    "en": "What is the application called?",
+    "de": "Wie heißt die Anwendung?"
+  },
+  {
+    "message": "Who owns the application?",
+    "values": {},
+    "en": "Who owns the application?",
+    "de": "Wer verantwortet die Anwendung?"
+  },
+  {
+    "message": "Working…",
+    "values": {},
+    "en": "Working…",
+    "de": "Wird ausgeführt…"
+  },
+  {
+    "message": "Your session has no usable email address. You can skip the test.",
+    "values": {},
+    "en": "Your session has no usable email address. You can skip the test.",
+    "de": "Deine Sitzung enthält keine gültige E-Mail-Adresse. Du kannst den Test überspringen."
+  },
+  {
+    "message": "{activeTokenCount} active admin tokens",
+    "values": {
+      "activeTokenCount": "<value0>"
+    },
+    "en": "<value0> active admin tokens",
+    "de": "Aktive Admin-Token: <value0>"
+  },
+  {
+    "message": "{failed} failed jobs on record",
+    "values": {
+      "failed": "<value0>"
+    },
+    "en": "<value0> failed jobs on record",
+    "de": "Erfasste fehlgeschlagene Jobs: <value0>"
+  },
+  {
+    "message": "{label} can now receive admin tokens and own applications.",
+    "values": {
+      "label": "<value0>"
+    },
+    "en": "<value0> can now receive admin tokens and own applications.",
+    "de": "<value0> kann jetzt Administrationstoken erhalten und eigene Anwendungen verwalten."
+  },
+  {
+    "message": "{label} has been removed permanently.",
+    "values": {
+      "label": "<value0>"
+    },
+    "en": "<value0> has been removed permanently.",
+    "de": "<value0> wurde dauerhaft entfernt."
+  },
+  {
+    "message": "{label} is ready for an SMTP configuration and application tokens.",
+    "values": {
+      "label": "<value0>"
+    },
+    "en": "<value0> is ready for an SMTP configuration and application tokens.",
+    "de": "<value0> ist bereit für eine SMTP-Konfiguration und Anwendungs-Token."
+  },
+  {
+    "message": "{length, plural, one {# application} other {# applications}}",
+    "values": {
+      "length": 0
+    },
+    "en": "0 applications",
+    "de": "0 Anwendungen"
+  },
+  {
+    "message": "{length, plural, one {# application} other {# applications}}",
+    "values": {
+      "length": 1
+    },
+    "en": "1 application",
+    "de": "1 Anwendung"
+  },
+  {
+    "message": "{length, plural, one {# application} other {# applications}}",
+    "values": {
+      "length": 2
+    },
+    "en": "2 applications",
+    "de": "2 Anwendungen"
+  },
+  {
+    "message": "{length, plural, one {# application} other {# applications}}",
+    "values": {
+      "length": 7
+    },
+    "en": "7 applications",
+    "de": "7 Anwendungen"
+  },
+  {
+    "message": "{readyCount} ready, {inSetupCount} in setup",
+    "values": {
+      "readyCount": "<value0>",
+      "inSetupCount": "<value1>"
+    },
+    "en": "<value0> ready, <value1> in setup",
+    "de": "<value0> bereit, <value1> in Einrichtung"
+  }
+]

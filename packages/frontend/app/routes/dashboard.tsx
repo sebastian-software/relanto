@@ -1,3 +1,4 @@
+import { t } from "@palamedes/core/macro";
 import {
   getApplicationSetupStatus,
   getDashboardStats,
@@ -10,7 +11,6 @@ import { Link } from "react-router";
 import type { Route } from "./+types/dashboard";
 
 import { buildPageMeta } from "../lib/i18n/meta";
-import { t } from "../lib/i18n/tag";
 import { buttonVariants } from "./dashboard.css";
 import { loadDashboardContext } from "./dashboard.data.server";
 import {
@@ -59,6 +59,7 @@ export { action } from "./dashboard.action";
 
 export default function Overview({ loaderData }: Route.ComponentProps): React.JSX.Element {
   const { failedJobs, hasApiFailures, incomplete, locale, readyCount, stats, total } = loaderData;
+  const inSetupCount = total - readyCount;
   const number = new Intl.NumberFormat(locale);
 
   return (
@@ -108,7 +109,7 @@ export default function Overview({ loaderData }: Route.ComponentProps): React.JS
             <Link to="/applications">{t`Applications`}</Link>
           </dt>
           <dd className={metricValue}>{number.format(total)}</dd>
-          <dd className={metricNote}>{t`${readyCount} ready, ${total - readyCount} in setup`}</dd>
+          <dd className={metricNote}>{t`${readyCount} ready, ${inSetupCount} in setup`}</dd>
         </div>
         <div className={card}>
           <dt className={muted}>

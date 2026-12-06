@@ -1,4 +1,5 @@
 /* eslint-disable compat/compat -- Request URLs are parsed on the Node server. */
+import { t } from "@palamedes/core/macro";
 import {
   createApplicationTokenInputSchema,
   type CreatedApplicationToken,
@@ -20,7 +21,6 @@ import {
 import { randomUUID } from "node:crypto";
 import { data, redirect } from "react-router";
 
-import { t } from "../lib/i18n/tag";
 import { loadDashboardContext } from "./dashboard.data.server";
 import { applicationHref } from "./dashboard.links";
 import { applicationScopes, setupUrl, steps } from "./dashboard.wizard.shared";

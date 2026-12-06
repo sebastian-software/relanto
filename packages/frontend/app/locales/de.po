@@ -1,601 +1,1559 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: \n"
-"Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-04-01 10:32+0200\n"
-"PO-Revision-Date: 2026-04-01 10:32+0200\n"
-"Last-Translator: \n"
-"Language: de\n"
-"Language-Team: \n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
 "X-Generator: palamedes\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: packages/frontend/app/routes/dashboard.view.tsx#AdminCard
+msgid "{activeTokenCount} active admin tokens"
+msgstr "Aktive Admin-Token: {activeTokenCount}"
+
+#: packages/frontend/app/routes/dashboard.tsx
+msgid "{failed} failed jobs on record"
+msgstr "Erfasste fehlgeschlagene Jobs: {failed}"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "{label} can now receive admin tokens and own applications."
+msgstr ""
+"{label} kann jetzt Administrationstoken erhalten und eigene Anwendungen "
+"verwalten."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "{label} has been removed permanently."
+msgstr "{label} wurde dauerhaft entfernt."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "{label} is ready for an SMTP configuration and application tokens."
+msgstr "{label} ist bereit für eine SMTP-Konfiguration und Anwendungs-Token."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#AdminCard
+msgid "{length, plural, one {# application} other {# applications}}"
+msgstr "{length, plural, one {# Anwendung} other {# Anwendungen}}"
+
+#: packages/frontend/app/routes/dashboard.tsx
+msgid "{readyCount} ready, {inSetupCount} in setup"
+msgstr "{readyCount} bereit, {inSetupCount} in Einrichtung"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "A new delivery attempt has been scheduled immediately."
+msgstr "Ein neuer Versandversuch wurde sofort eingeplant."
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerFailureNotice
+msgid ""
+"A secure connection could not be established. Check the TLS settings and "
+"certificates."
+msgstr ""
+"Es konnte keine sichere Verbindung hergestellt werden. Bitte prüfe die "
+"TLS-Einstellungen und Zertifikate."
+
+#: packages/frontend/app/routes/dashboard.applications.tsx
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
 msgid "Actions"
 msgstr "Aktionen"
 
-msgid "Application"
-msgstr "Applikation"
-
-msgid "Application Admin"
-msgstr "Anwendungsverantwortliche"
-
-msgid "Configured Mailers"
-msgstr "Konfigurierte Mailer"
-
-msgid "Connection timeout ms"
-msgstr "Verbindungs-Timeout in ms"
-
-msgid "Continue with Pocket ID"
-msgstr "Mit Pocket ID fortfahren"
-
-msgid "Create principal"
-msgstr "Principal anlegen"
-
-msgid "Create SMTP config"
-msgstr "SMTP-Konfiguration anlegen"
-
-msgid "Create token"
-msgstr "Token anlegen"
-
-msgid "Create config"
-msgstr "Konfiguration anlegen"
-
-msgid "Created"
-msgstr "Erstellt"
-
-msgid "Define credentials, TLS posture and timeout behavior for outbound "
-"delivery."
-msgstr "Lege Zugangsdaten, TLS-Vorgaben und Timeout-Verhalten fuer den "
-"ausgehenden Versand fest."
-
-msgid "Delete"
-msgstr "Loeschen"
-
-msgid "External mailer control plane"
-msgstr "Steuerzentrale fuer den externen Mailer"
-
-msgid "External reference"
-msgstr "Externe Referenz"
-
-msgid "Greeting timeout ms"
-msgstr "Greeting-Timeout in ms"
-
-msgid "Host"
-msgstr "Host"
-
-msgid "Identity"
-msgstr "Identitaet"
-
-msgid "Infrastructure"
-msgstr "Infrastruktur"
-
-msgid "Issue token"
-msgstr "Token ausstellen"
-
-msgid "Issued tokens"
-msgstr "Ausgestellte Tokens"
-
-msgid "Issued Tokens"
-msgstr "Ausgestellte Tokens"
-
-msgid "Label"
-msgstr "Bezeichnung"
-
-msgid "Localized control plane"
-msgstr "Lokalisierte Steuerzentrale"
-
-msgid "Logout"
-msgstr "Abmelden"
-
-msgid "Mailer system admin"
-msgstr "Mailer-Systemadministration"
-
-msgid "Manage own tokens"
-msgstr "Eigene Tokens verwalten"
-
-msgid "Manage tokens"
-msgstr "Tokens verwalten"
-
-msgid "Min TLS version"
-msgstr "Minimale TLS-Version"
-
-msgid "Missing Pocket ID configuration. Set POCKET_ID_ISSUER, "
-"POCKET_ID_CLIENT_ID and outside local development "
-"POCKET_ID_REDIRECT_URI."
-msgstr "Pocket-ID-Konfiguration fehlt. Setze POCKET_ID_ISSUER, "
-"POCKET_ID_CLIENT_ID und ausserhalb lokaler Entwicklung "
-"POCKET_ID_REDIRECT_URI."
-
-msgid "Name"
-msgstr "Name"
-
-msgid "OIDC sign-in, scoped tokens and persistent delivery queue"
-msgstr "OIDC-Login, gescopte Tokens und persistente Versand-Queue"
-
-msgid "Only users in the Pocket ID group superadmin can access the "
-"administration interface."
-msgstr "Nur Nutzer in der Pocket-ID-Gruppe superadmin koennen auf die "
-"Administrationsoberflaeche zugreifen."
-
-msgid "Open Jobs"
-msgstr "Offene Jobs"
-
-msgid "Operations"
-msgstr "Betrieb"
-
-msgid "Password"
-msgstr "Passwort"
-
-msgid "Pause"
-msgstr "Pausieren"
-
-msgid "Port"
-msgstr "Port"
-
-msgid "Principal"
-msgstr "Principal"
-
-msgid "Read status"
-msgstr "Status lesen"
-
-msgid "Recent jobs"
-msgstr "Letzte Jobs"
-
-msgid "Recent queue activity with pause, retry and delete controls."
-msgstr "Aktuelle Queue-Aktivitaet mit Aktionen zum Pausieren, Wiederholen und "
-"Loeschen."
-
-msgid "Recipient"
-msgstr "Empfaenger"
-
-msgid "Register application admins and application identities before assigning "
-"scoped tokens."
-msgstr "Lege Anwendungsverantwortliche und Anwendungszugaenge an, bevor du "
-"gescopte Tokens zuweist."
-
-msgid "Relanto Mailer"
-msgstr "Relanto Mailer"
-
-msgid "Require TLS"
-msgstr "TLS erzwingen"
-
-msgid "Resume"
-msgstr "Fortsetzen"
-
-msgid "Retain attachments (days)"
-msgstr "Anhaenge aufbewahren (Tage)"
-
-msgid "Retain error details (days)"
-msgstr "Fehlerdetails aufbewahren (Tage)"
-
-msgid "Retain failed jobs (days)"
-msgstr "Fehlgeschlagene Jobs aufbewahren (Tage)"
-
-msgid "Retain sent jobs (days)"
-msgstr "Versendete Jobs aufbewahren (Tage)"
-
-msgid "Retry"
-msgstr "Erneut versuchen"
-
-msgid "Revoke"
-msgstr "Widerrufen"
-
-msgid "Rotate"
-msgstr "Rotieren"
-
-msgid "Scopes"
-msgstr "Berechtigungen"
-
-msgid "Scoped credentials for application admins and applications."
-msgstr "Eingeschraenkte Zugangsdaten fuer Anwendungsverantwortliche und "
-"Anwendungen."
-
-msgid "Secure connection"
-msgstr "Sichere Verbindung"
-
-msgid "Sebastian Software"
-msgstr "Sebastian Software"
-
-msgid "Send"
-msgstr "Senden"
-
-msgid "Sign in"
-msgstr "Anmelden"
-
-msgid "Sign in with Pocket ID."
-msgstr "Mit Pocket ID anmelden."
-
-msgid "Signed in as {userLabel}. Manage SMTP infrastructure, delegated "
-"principals, access tokens and delivery operations from one deliberately "
-"designed admin surface."
-msgstr "Angemeldet als {userLabel}. Verwalte SMTP-Infrastruktur, delegierte "
-"Principals, Zugriffstokens und Versandprozesse in einer gezielt "
-"gestalteten Administrationsoberflaeche."
-
-msgid "SMTP configs"
-msgstr "SMTP-Konfigurationen"
-
-msgid "Send rate limit per minute"
-msgstr "Send-Rate-Limit pro Minute"
-
-msgid "Socket timeout ms"
-msgstr "Socket-Timeout in ms"
-
-msgid "Status"
-msgstr "Status"
-
-msgid "Subject"
-msgstr "Betreff"
-
-msgid "Use 0 to disable the send rate limit for this application."
-msgstr "Mit 0 deaktivierst du das Send-Rate-Limit für diese Anwendung."
-
-msgid "System Admin"
-msgstr "Systemadministrator"
-
-msgid "System-admin only operational console"
-msgstr "Betriebskonsole nur fuer Systemadministratoren"
-
-msgid "{value0} is ready for an SMTP configuration and application tokens."
-msgstr "{value0} ist bereit fuer eine SMTP-Konfiguration und Anwendungs-Token."
-
-msgid "System Admin Session"
-msgstr "Sitzung des Systemadministrators"
-
-msgid "The SMTP handoff was interrupted, so this message may already have been delivered. Check delivery before you retry."
-msgstr "Die Übergabe an den SMTP-Server wurde unterbrochen, daher wurde die Nachricht möglicherweise bereits zugestellt. Prüfe die Zustellung, bevor du „Erneut versuchen“ wählst."
-
-msgid "Transport"
-msgstr "Transport"
-
-msgid "Transport endpoints ready for validation, rotation and dispatch."
-msgstr "Transport-Endpunkte fuer Validierung, Rotation und Versand."
-
-msgid "{value0} can now receive admin tokens and own applications."
-msgstr "{value0} kann jetzt Administrationstoken erhalten und eigene "
-"Anwendungen verwalten."
-
-msgid "Type"
-msgstr "Typ"
-
-msgid "Update config"
-msgstr "Konfiguration aktualisieren"
-
-msgid "Update transport"
-msgstr "Transport aktualisieren"
-
-msgid "Username"
-msgstr "Benutzername"
-
-msgid "Validate"
-msgstr "Validieren"
-
-msgid "Validate config"
-msgstr "Konfiguration validieren"
-
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenList
+msgid "Active"
+msgstr "Aktiv"
+
+#: packages/frontend/app/routes/dashboard.applications.tsx
 msgid "Active tokens"
 msgstr "Aktive Token"
 
+#: packages/frontend/app/routes/dashboard.owners.tsx
 msgid "Add owner"
 msgstr "Verantwortliche hinzufügen"
 
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Admin token created"
+msgstr "Administrationstoken angelegt"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#AdminCard
+msgid "Admin tokens"
+msgstr "Administrationstoken"
+
+#: packages/frontend/app/routes/dashboard.layout.tsx
+msgid "Administration"
+msgstr "Verwaltung"
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
 msgid "Advanced settings"
 msgstr "Erweiterte Einstellungen"
 
+#: packages/frontend/app/routes/dashboard.jobs.tsx
 msgid "All applications"
 msgstr "Alle Anwendungen"
 
+#: packages/frontend/app/routes/dashboard.applications.tsx
 msgid "All owners"
 msgstr "Alle Verantwortlichen"
 
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
+msgid "All reasons"
+msgstr "Alle Ursachen"
+
+#: packages/frontend/app/routes/dashboard.applications.tsx
+#: packages/frontend/app/routes/dashboard.jobs.tsx
 msgid "All statuses"
 msgstr "Alle Status"
 
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureClientCell
+msgid "Anonymous"
+msgstr "Anonym"
+
+#: packages/frontend/app/routes/dashboard.api-failures.tsx
+#: packages/frontend/app/routes/dashboard.layout.tsx
+#: packages/frontend/app/routes/dashboard.tsx
+msgid "API failures"
+msgstr "API-Fehler"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
+#: packages/frontend/app/routes/dashboard.applications.tsx
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+#: packages/frontend/app/routes/dashboard.wizard.tsx#stepLabels
+#: packages/frontend/app/routes/dashboard.wizard.tsx#items
+msgid "Application"
+msgstr "Anwendung"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Application admin"
+msgstr "Anwendungsverantwortliche"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Application admin created"
+msgstr "Anwendungsverantwortliche angelegt"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Application admin renamed"
+msgstr "Anwendungsverantwortliche umbenannt"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Application created"
+msgstr "Anwendung angelegt"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#items
 msgid "Application ID"
 msgstr "Anwendungs-ID"
 
-msgid "Back"
-msgstr "Zurück"
-
-msgid "Check the required fields and allowed values before continuing."
-msgstr "Prüfe die Pflichtfelder und die zulässigen Werte."
-
-msgid "Client ID"
-msgstr "Client-ID"
-
-msgid "Client secret"
-msgstr "Client-Secret"
-
-msgid "Close"
-msgstr "Schließen"
-
-msgid "Complete the remaining setup steps first."
-msgstr "Schließe zuerst die vorherigen Schritte ab."
-
-msgid "Continue"
-msgstr "Weiter"
-
-msgid "Continue to test mail"
-msgstr "Weiter zur Testmail"
-
-msgid "Copy secret"
-msgstr "Secret kopieren"
-
-msgid "Copy the secret now. You can only see it once."
-msgstr "Kopiere das Secret jetzt. Es wird nur einmal angezeigt."
-
-msgid "Could not save this step. Check the entries and try again."
-msgstr "Der Schritt konnte nicht gespeichert werden. Prüfe die Eingaben und versuche es erneut."
-
-msgid "Create an owner"
-msgstr "Verantwortliche anlegen"
-
-msgid "Create and continue"
-msgstr "Anlegen und weiter"
-
-msgid "Create application access"
-msgstr "Anwendungszugang anlegen"
-
-msgid "Delivery is uncertain. Check your inbox before sending again."
-msgstr "Der Versand ist ungewiss. Prüfe vor einem neuen Versuch den Posteingang."
-
-msgid "Discard setup draft"
-msgstr "Entwurf verwerfen"
-
-msgid "Does sending work?"
-msgstr "Funktioniert der Versand?"
-
-msgid "External reference (optional)"
-msgstr "Externe Referenz (optional)"
-
-msgid "Finish setup"
-msgstr "Einrichtung abschließen"
-
-msgid "How does the application send mail?"
-msgstr "Womit versendet die Anwendung?"
-
-msgid "I saved the secret"
-msgstr "Ich habe das Secret gespeichert"
-
-msgid "If you no longer have the secret, you can rotate it. Rotation invalidates the previous credentials."
-msgstr "Bei Verlust kannst du das Token rotieren. Die bisherigen Zugangsdaten werden dabei ungültig."
-
-msgid "Implicit TLS"
-msgstr "Implizites TLS"
-
-msgid "In setup"
-msgstr "In Einrichtung"
-
-msgid "Job pages"
-msgstr "Jobseiten"
-
-msgid "Jobs"
-msgstr "Jobs"
-
-msgid "Last sent"
-msgstr "Letzter Versand"
-
-msgid "Last used"
-msgstr "Zuletzt genutzt"
-
-msgid "Loading details…"
-msgstr "Details werden geladen…"
-
-msgid "Minimum TLS version"
-msgstr "Minimale TLS-Version"
-
-msgid "Needs attention"
-msgstr "Handlungsbedarf"
-
-msgid "Never"
-msgstr "Nie"
-
-msgid "Never used"
-msgstr "Keine Nutzung erfasst"
-
-msgid "New application"
-msgstr "Neue Anwendung"
-
-msgid "Newest jobs"
-msgstr "Neueste Jobs"
-
-msgid "No applications match these filters."
-msgstr "Keine Anwendungen entsprechen den Filtern."
-
-msgid "No details saved yet."
-msgstr "Noch keine Angaben gespeichert."
-
-msgid "No jobs match these filters."
-msgstr "Keine Jobs entsprechen den Filtern."
-
-msgid "Nothing needs attention."
-msgstr "Kein Handlungsbedarf."
-
-msgid "Older jobs"
-msgstr "Ältere Jobs"
-
-msgid "Open"
-msgstr "Öffnen"
-
-msgid "Open in Jobs"
-msgstr "In Jobs öffnen"
-
-msgid "Overview"
-msgstr "Übersicht"
-
-msgid "Owner"
-msgstr "Verantwortliche Rolle"
-
-msgid "Owners"
-msgstr "Verantwortliche"
-
-msgid "Partial coverage for the last 7 days"
-msgstr "Noch keine vollständigen Daten für sieben Tage"
-
-msgid "Permissions"
-msgstr "Berechtigungen"
-
-msgid "Profile"
-msgstr "Stammdaten"
-
-msgid "Queue depth"
-msgstr "Warteschlange"
-
-msgid "Re-enter the password if the SMTP endpoint, TLS settings or username changed."
-msgstr "Gib das Passwort erneut ein, wenn sich SMTP-Adresse, TLS-Einstellungen oder Benutzername geändert haben."
-
-msgid "Read config"
-msgstr "Konfiguration lesen"
-
-msgid "Ready"
-msgstr "Bereit"
-
-msgid "Refresh status"
-msgstr "Status aktualisieren"
-
-msgid "Resume setup"
-msgstr "Einrichtung fortsetzen"
-
-msgid "Retention"
-msgstr "Aufbewahrung"
-
-msgid "Rotate token"
-msgstr "Token rotieren"
-
-msgid "SMTP"
-msgstr "SMTP"
-
-msgid "SMTP missing"
-msgstr "SMTP fehlt"
-
-msgid "SMTP settings are locked. Unlock them in the application details to continue."
-msgstr "Die SMTP-Einstellungen sind gesperrt. Entsperre sie in den Anwendungsdetails."
-
-msgid "SMTP verification failed. Check the settings and enter the password again if needed."
-msgstr "Die SMTP-Prüfung ist fehlgeschlagen. Prüfe die Einstellungen und gib das Passwort bei Bedarf erneut ein."
-
-msgid "SMTP verification pending"
-msgstr "SMTP-Prüfung offen"
-
-msgid "Saved owners, applications and credentials are kept."
-msgstr "Gespeicherte Verantwortliche, Anwendungen und Zugangsdaten bleiben erhalten."
-
-msgid "Secret copied"
-msgstr "Secret kopiert"
-
-msgid "Select and copy the secret manually."
-msgstr "Markiere und kopiere das Secret von Hand."
-
-msgid "Send again"
-msgstr "Erneut senden"
-
-msgid "Send test mail"
-msgstr "Testmail senden"
-
-msgid "Send token missing"
-msgstr "Token mit Sendeberechtigung fehlt"
-
-msgid "Sending test mail…"
-msgstr "Testmail wird gesendet…"
-
-msgid "Sent · 7 days"
-msgstr "Versendet · 7 Tage"
-
-msgid "Sent. The SMTP server accepted the test mail."
-msgstr "Versendet. Der SMTP-Server hat die Testmail angenommen."
-
-msgid "Set up an application"
-msgstr "Anwendung einrichten"
-
-msgid "Set up application"
-msgstr "Anwendung einrichten"
-
-msgid "Setup"
-msgstr "Einrichten"
-
-msgid "Setup drafts"
-msgstr "Entwürfe"
-
-msgid "Setup steps"
-msgstr "Einrichtungsschritte"
-
-msgid "Skip test mail"
-msgstr "Testmail überspringen"
-
-msgid "So far"
-msgstr "Bisher"
-
-msgid "Test email pending"
-msgstr "Testmail offen"
-
-msgid "Test mail"
-msgstr "Testmail"
-
-msgid "The test job is no longer available."
-msgstr "Der Testjob ist nicht mehr verfügbar."
-
-msgid "The test mail failed. Check the job for details."
-msgstr "Die Testmail ist fehlgeschlagen. Details stehen beim Job."
-
-msgid "This request must come from the dashboard."
-msgstr "Die Anfrage muss aus der Verwaltungsoberfläche kommen."
-
-msgid "This setup changed in another request. Review the current step and try again."
-msgstr "Die Einrichtung wurde parallel geändert. Prüfe den aktuellen Schritt und versuche es erneut."
-
-msgid "Token"
-msgstr "Token"
-
-msgid "Token created"
-msgstr "Token angelegt"
-
-msgid "Tokens"
-msgstr "Token"
-
-msgid "Use 0 to disable the limit."
-msgstr "Mit 0 schaltest du das Limit ab."
-
-msgid "Validate SMTP"
-msgstr "SMTP prüfen"
-
-msgid "Verify and continue"
-msgstr "Prüfen und weiter"
-
-msgid "View API failures"
-msgstr "API-Fehler ansehen"
-
-msgid "View job"
-msgstr "Job ansehen"
-
-msgid "Waiting"
-msgstr "Wartend"
-
-msgid "What is the application called?"
-msgstr "Wie heißt die Anwendung?"
-
-msgid "Who owns the application?"
-msgstr "Wer verantwortet die Anwendung?"
-
-msgid "Your session has no usable email address. You can skip the test."
-msgstr "Deine Sitzung enthält keine gültige E-Mail-Adresse. Du kannst den Test überspringen."
-
-msgid "{value0} active admin tokens"
-msgstr "Aktive Admin-Token: {value0}"
-
-msgid "{value0} failed jobs on record"
-msgstr "Erfasste fehlgeschlagene Jobs: {value0}"
-
-msgid "{value0} ready, {value1} in setup"
-msgstr "{value0} bereit, {value1} in Einrichtung"
-
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Application renamed"
+msgstr "Anwendung umbenannt"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Application token created"
+msgstr "Anwendungstoken angelegt"
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid "Application tokens may only be used for sending mail and reading status."
+msgstr ""
+"Anwendungstoken dürfen nur für den Versand und die Statusabfrage verwendet "
+"werden."
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid "Application-admin tokens are only meant for administration."
+msgstr ""
+"Administrationstoken für Anwendungsverantwortliche sind nur für "
+"Verwaltungsaufgaben gedacht."
+
+#: packages/frontend/app/routes/dashboard.application.tsx
+#: packages/frontend/app/routes/dashboard.applications.tsx
+#: packages/frontend/app/routes/dashboard.layout.tsx
+#: packages/frontend/app/routes/dashboard.tsx
+#: packages/frontend/app/routes/dashboard.wizard.tsx#SetupWizard
 msgid "Applications"
 msgstr "Anwendungen"
 
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
+#: packages/frontend/app/routes/dashboard.applications.tsx
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+msgid "Apply filters"
+msgstr "Filter anwenden"
+
+#: packages/frontend/app/routes/dashboard.owners.tsx
+msgid "Assigned applications"
+msgstr "Zugewiesene Anwendungen"
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerDiagnostics
+msgid "Attempts"
+msgstr "Versuche"
+
+#: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#getReasonLabel
+msgid "Authentication failed"
+msgstr "Authentifizierung fehlgeschlagen"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#SetupWizard
+msgid "Back"
+msgstr "Zurück"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfirmableActionForm
+msgid "Cancel"
+msgstr "Abbrechen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenList
+msgid "Cancel edit"
+msgstr "Bearbeitung abbrechen"
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
+msgid "Cancelled"
+msgstr "Abgebrochen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+msgid "Category"
+msgstr "Kategorie"
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerFailureNotice
+msgid ""
+"Check host, port and TLS settings. The connection data is not accepted in this"
+" form."
+msgstr ""
+"Prüfe Host, Port und TLS-Einstellungen. Die Verbindungsdaten werden so nicht "
+"akzeptiert."
+
+#: packages/frontend/app/routes/dashboard.wizard.server.ts#applyMutation
+msgid "Check the required fields and allowed values before continuing."
+msgstr "Prüfe die Pflichtfelder und die zulässigen Werte."
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerFailureNotice
+msgid "Check user name and password. The SMTP server rejected the credentials."
+msgstr ""
+"Prüfe Benutzername und Passwort. Der SMTP-Server hat die Zugangsdaten "
+"abgelehnt."
+
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureTable
+msgid "Client"
+msgstr "Client"
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#IssuedSecret
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#ExistingToken
+msgid "Client ID"
+msgstr "Client-ID"
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#IssuedSecret
+msgid "Client secret"
+msgstr "Client-Secret"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#SecretCopyButton
+msgid "Client secret copied to the clipboard."
+msgstr "Client-Secret in die Zwischenablage kopiert."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Client secret rotated"
+msgstr "Client-Secret erneuert"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#SetupWizard
+msgid "Close"
+msgstr "Schließen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+msgid "Code"
+msgstr "Code"
+
+#: packages/frontend/app/routes/dashboard.wizard.server.ts#submitTest
+msgid "Complete the remaining setup steps first."
+msgstr "Schließe zuerst die vorherigen Schritte ab."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfirmableActionForm
+msgid "Confirm action"
+msgstr "Aktion bestätigen"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
+msgid "Connection timeout ms"
+msgstr "Verbindungs-Timeout in ms"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#OwnerStep
+#: packages/frontend/app/routes/dashboard.wizard.tsx
+#: packages/frontend/app/routes/dashboard.wizard.tsx#SetupWizard
+msgid "Continue"
+msgstr "Weiter"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#TokenStep
+msgid "Continue to test mail"
+msgstr "Weiter zur Testmail"
+
+#: packages/frontend/app/routes/login.tsx
+msgid "Continue with Pocket ID"
+msgstr "Mit Pocket ID fortfahren"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#SecretCopyButton
+msgid "Copied"
+msgstr "Kopiert"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#FormNotice
+msgid "Copy client credentials now"
+msgstr "Client-Zugangsdaten jetzt kopieren"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#FormNotice
+msgid "Copy client secret"
+msgstr "Client-Secret kopieren"
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#IssuedSecret
+msgid "Copy secret"
+msgstr "Secret kopieren"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid ""
+"Copy the client credentials now. The client secret will not be shown in full "
+"again."
+msgstr ""
+"Kopiere die Client-Zugangsdaten jetzt. Das Client-Secret wird später nicht "
+"noch einmal vollständig angezeigt."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid ""
+"Copy the new client secret now. It replaces the previous secret immediately."
+msgstr ""
+"Kopiere das neue Client-Secret jetzt. Es ersetzt das bisherige Geheimnis "
+"sofort."
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#IssuedSecret
+msgid "Copy the secret now. You can only see it once."
+msgstr "Kopiere das Secret jetzt. Es wird nur einmal angezeigt."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#SecretCopyButton
+msgid "Could not copy automatically. Please select and copy the value manually."
+msgstr ""
+"Automatisches Kopieren nicht möglich. Bitte markiere den Wert und kopiere ihn"
+" manuell."
+
+#: packages/frontend/app/routes/dashboard.wizard.server.ts#mutationError
+msgid "Could not save this step. Check the entries and try again."
+msgstr ""
+"Der Schritt konnte nicht gespeichert werden. Prüfe die Eingaben und versuche "
+"es erneut."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenForm
+msgid "Create admin token"
+msgstr "Administrationstoken anlegen"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#OwnerStep
+msgid "Create an owner"
+msgstr "Verantwortliche anlegen"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#OwnerStep
+#: packages/frontend/app/routes/dashboard.wizard.tsx#StepFields
+msgid "Create and continue"
+msgstr "Anlegen und weiter"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ApplicationSections
+msgid ""
+"Create and save the SMTP configuration before issuing an application token."
+msgstr ""
+"Lege zuerst die SMTP-Konfiguration an und speichere sie, bevor du ein "
+"Anwendungstoken ausstellst."
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#stepHeading
+msgid "Create application access"
+msgstr "Anwendungszugang anlegen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#CreateOwnerForm
+msgid "Create application admin"
+msgstr "Anwendungsverantwortliche anlegen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenForm
+msgid "Create application token"
+msgstr "Anwendungstoken anlegen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+msgid "Create config"
+msgstr "Konfiguration anlegen"
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid "Create the SMTP configuration first, then issue an application token."
+msgstr ""
+"Lege zuerst die SMTP-Konfiguration an und stelle danach ein Anwendungstoken "
+"aus."
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#TokenStep
+msgid "Create token"
+msgstr "Token anlegen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenList
+msgid "Created"
+msgstr "Erstellt"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenForm
+msgid "Creating admin token…"
+msgstr "Administrationstoken wird angelegt…"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#CreateOwnerForm
+msgid "Creating application admin…"
+msgstr "Anwendungsverantwortliche wird angelegt…"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenForm
+msgid "Creating application token…"
+msgstr "Anwendungstoken wird angelegt…"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+msgid "Creating config…"
+msgstr "Konfiguration wird angelegt…"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
 msgid "Default from address"
 msgstr "Standard-Absenderadresse"
 
+#: packages/frontend/app/routes/dashboard.view.tsx#getJobActions
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenList
+msgid "Delete"
+msgstr "Löschen"
+
+#: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#attemptMessage
+msgid "Delivery is uncertain. Check your inbox before sending again."
+msgstr ""
+"Der Versand ist ungewiss. Prüfe vor einem neuen Versuch den Posteingang."
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
+msgid "Delivery uncertain"
+msgstr "Zustellung unklar"
+
+#: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#formatTruncationHint
+msgid "Details truncated"
+msgstr "Details gekürzt"
+
+#: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#formatDetails
+msgid "Details unreadable"
+msgstr "Details nicht lesbar"
+
+#: packages/frontend/app/routes/dashboard.applications.tsx#Drafts
+#: packages/frontend/app/routes/dashboard.wizard.tsx#SetupWizard
+msgid "Discard setup draft"
+msgstr "Entwurf verwerfen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+msgid "Do you really want to delete this job? This action cannot be undone."
+msgstr ""
+"Möchtest du diesen Job wirklich löschen? Diese Aktion kann nicht "
+"rückgängig gemacht werden."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenList
+msgid "Do you really want to delete this token? This action cannot be undone."
+msgstr ""
+"Möchtest du dieses Token wirklich löschen? Diese Aktion kann nicht "
+"rückgängig gemacht werden."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenList
+msgid ""
+"Do you really want to revoke this token? It will no longer work for API "
+"access."
+msgstr ""
+"Möchtest du dieses Token wirklich widerrufen? Es funktioniert danach nicht "
+"mehr für den API-Zugriff."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenList
+msgid ""
+"Do you really want to rotate this token? The current client secret will stop "
+"working immediately."
+msgstr ""
+"Möchtest du dieses Token wirklich erneuern? Das bisherige Client-Secret "
+"funktioniert danach sofort nicht mehr."
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#stepHeading
+msgid "Does sending work?"
+msgstr "Funktioniert der Versand?"
+
+#: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#getReasonLabel
+msgid "Domain error"
+msgstr "Domänenfehler"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenList
+msgid "Edit scopes"
+msgstr "Berechtigungen bearbeiten"
+
+#: packages/frontend/app/routes/dashboard.wizard.server.ts#mutationError
 msgid "Enter the SMTP password to verify these settings."
 msgstr "Gib das SMTP-Passwort ein, um diese Einstellungen zu prüfen."
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerDiagnostics
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+msgid "Error"
+msgstr "Fehler"
+
+#: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#formatExpectedScope
+msgid "Expected scope"
+msgstr "Erwarteter Scope"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#RenameForm
+#: packages/frontend/app/routes/dashboard.wizard.tsx#StepFields
+msgid "External reference"
+msgstr "Externe Referenz"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#StepFields
+msgid "External reference (optional)"
+msgstr "Externe Referenz (optional)"
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.tsx
+#: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
+msgid "Failed"
+msgstr "Fehlgeschlagen"
+
+#: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#TestStep
+msgid "Finish setup"
+msgstr "Einrichtung abschließen"
+
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
+msgid "From"
+msgstr "Von"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
+msgid "Greeting timeout ms"
+msgstr "Begrüßungs-Timeout in ms"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#AdminCard
+msgid "Hide details"
+msgstr "Details ausblenden"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+msgid "Hide error"
+msgstr "Fehler ausblenden"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
+msgid "Host"
+msgstr "Host"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#stepHeading
+msgid "How does the application send mail?"
+msgstr "Womit versendet die Anwendung?"
+
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
+msgid "HTTP status"
+msgstr "HTTP-Status"
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#IssuedSecret
+msgid "I saved the secret"
+msgstr "Ich habe das Secret gespeichert"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#TokenStep
+msgid ""
+"If you no longer have the secret, you can rotate it. Rotation invalidates the "
+"previous credentials."
+msgstr ""
+"Bei Verlust kannst du das Token rotieren. Die bisherigen Zugangsdaten werden "
+"dabei ungültig."
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
+msgid "Implicit TLS"
+msgstr "Implizites TLS"
+
+#: packages/frontend/app/routes/dashboard.applications.tsx
+msgid "In setup"
+msgstr "In Einrichtung"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#AdminCard
+msgid "Issue admin token"
+msgstr "Administrationstoken ausstellen"
+
+#: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#formatIssuePathsField
+msgid "Issue paths"
+msgstr "Fehlerpfade"
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+msgid "Job pages"
+msgstr "Jobseiten"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Job paused"
+msgstr "Job pausiert"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Job queued again"
+msgstr "Job erneut eingeplant"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Job removed from queue"
+msgstr "Job aus der Warteschlange entfernt"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Job resumed"
+msgstr "Job fortgesetzt"
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.layout.tsx
+msgid "Jobs"
+msgstr "Jobs"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+#: packages/frontend/app/routes/dashboard.view.tsx#CreateOwnerForm
+#: packages/frontend/app/routes/dashboard.view.tsx#RenameForm
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenForm
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#TokenFields
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#ExistingToken
+msgid "Label"
+msgstr "Bezeichnung"
+
+#: packages/frontend/app/routes/dashboard.applications.tsx
+msgid "Last sent"
+msgstr "Letzter Versand"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenList
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#ExistingToken
+msgid "Last used"
+msgstr "Zuletzt genutzt"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+msgid "Leave this empty to keep the current password."
+msgstr "Lass das Feld leer, wenn das bisherige Passwort erhalten bleiben soll."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#LockConfigForm
+msgid "Lock config"
+msgstr "Konfiguration sperren"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ApplicationSections
+msgid "Locked since {lockedSince}"
+msgstr "Gesperrt seit {lockedSince}"
+
+#: packages/frontend/app/routes/dashboard.account.tsx#AccountControls
+msgid "Logout"
+msgstr "Abmelden"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#AdminCard
+msgid "Manage"
+msgstr "Verwalten"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#getTokenScopeLabel
+msgid "Manage applications"
+msgstr "Anwendungen verwalten"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#getTokenScopeLabel
+msgid "Manage tokens"
+msgstr "Token verwalten"
+
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureTable
+msgid "Message"
+msgstr "Meldung"
+
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureTable
+msgid "Method"
+msgstr "Methode"
+
+#: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#getReasonLabel
+msgid "Method not allowed"
+msgstr "Methode nicht erlaubt"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+msgid "Min TLS version"
+msgstr "Minimale TLS-Version"
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
+msgid "Minimum TLS version"
+msgstr "Minimale TLS-Version"
+
+#: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#getReasonLabel
+msgid "Missing bearer token"
+msgstr "Fehlender Bearer-Token"
+
+#: packages/frontend/app/routes/login.tsx
+msgid ""
+"Missing Pocket ID configuration. Set POCKET_ID_ISSUER, POCKET_ID_CLIENT_ID and"
+" outside local development POCKET_ID_REDIRECT_URI."
+msgstr ""
+"Pocket-ID-Konfiguration fehlt. Setze POCKET_ID_ISSUER, POCKET_ID_CLIENT_ID und"
+" außerhalb lokaler Entwicklung POCKET_ID_REDIRECT_URI."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+#: packages/frontend/app/routes/dashboard.wizard.tsx#OwnerStep
+#: packages/frontend/app/routes/dashboard.wizard.tsx#StepFields
+msgid "Name"
+msgstr "Name"
+
+#: packages/frontend/app/routes/dashboard.tsx
+msgid "Needs attention"
+msgstr "Handlungsbedarf"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenList
+msgid "Never"
+msgstr "Nie"
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#ExistingToken
+msgid "Never used"
+msgstr "Keine Nutzung erfasst"
+
+#: packages/frontend/app/routes/dashboard.applications.tsx#Drafts
+msgid "New application"
+msgstr "Neue Anwendung"
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+msgid "Newest jobs"
+msgstr "Neueste Jobs"
+
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureTable
+msgid "No API failures match the selected filters."
+msgstr "Keine API-Fehler entsprechen den gewählten Filtern."
+
+#: packages/frontend/app/routes/dashboard.applications.tsx
+msgid "No applications match these filters."
+msgstr "Keine Anwendungen entsprechen den Filtern."
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#WizardSummary
+msgid "No details saved yet."
+msgstr "Noch keine Angaben gespeichert."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+msgid "No jobs match these filters."
+msgstr "Keine Jobs entsprechen den Filtern."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenList
+msgid "No tokens yet."
+msgstr "Noch keine Token vorhanden."
+
+#: packages/frontend/app/routes/dashboard.tsx
+msgid "Nothing needs attention."
+msgstr "Kein Handlungsbedarf."
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+msgid "Older jobs"
+msgstr "Ältere Jobs"
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid "Only failed jobs or jobs with uncertain delivery can be retried."
+msgstr ""
+"Nur fehlgeschlagene Jobs oder Jobs mit unklarer Zustellung können erneut "
+"versucht werden."
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid "Only paused jobs can be resumed."
+msgstr "Nur pausierte Jobs können fortgesetzt werden."
+
+#: packages/frontend/app/routes/login.tsx
+msgid ""
+"Only users in the Pocket ID group superadmin can access the administration "
+"interface."
+msgstr ""
+"Nur Nutzer in der Pocket-ID-Gruppe superadmin können auf die "
+"Verwaltungsoberfläche zugreifen."
+
+#: packages/frontend/app/routes/dashboard.applications.tsx
+msgid "Open"
+msgstr "Öffnen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ApplicationSections
+msgid "Open in Jobs"
+msgstr "In Jobs öffnen"
+
+#: packages/frontend/app/routes/dashboard.layout.tsx
+msgid "Operations"
+msgstr "Betrieb"
+
+#: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#getReasonLabel
+msgid "Other"
+msgstr "Sonstiges"
+
+#: packages/frontend/app/routes/dashboard.layout.tsx
+#: packages/frontend/app/routes/dashboard.tsx
+msgid "Overview"
+msgstr "Übersicht"
+
+#: packages/frontend/app/routes/dashboard.applications.tsx
+#: packages/frontend/app/routes/dashboard.wizard.tsx#items
+msgid "Owner"
+msgstr "Verantwortliche Rolle"
+
+#: packages/frontend/app/routes/dashboard.layout.tsx
+#: packages/frontend/app/routes/dashboard.owners.tsx
+#: packages/frontend/app/routes/dashboard.wizard.tsx#stepLabels
+msgid "Owners"
+msgstr "Verantwortliche"
+
+#: packages/frontend/app/routes/dashboard.tsx
+msgid "Partial coverage for the last 7 days"
+msgstr "Noch keine vollständigen Daten für sieben Tage"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
+msgid "Password"
+msgstr "Passwort"
+
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureTable
+msgid "Path"
+msgstr "Pfad"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#getJobActions
+msgid "Pause"
+msgstr "Pausieren"
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
+msgid "Paused"
+msgstr "Pausiert"
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#TokenFields
+msgid "Permissions"
+msgstr "Berechtigungen"
+
+#: packages/frontend/app/routes/dashboard.action.ts#requireText
+#: packages/frontend/app/routes/dashboard.action.ts#readInteger
+msgid "Please enter {label}."
+msgstr "Bitte gib {label} ein."
+
+#: packages/frontend/app/routes/dashboard.action.ts#requireEmailAddress
+msgid "Please enter a valid email address for {label}."
+msgstr "Bitte gib eine gültige E-Mail-Adresse für {label} ein."
+
+#: packages/frontend/app/routes/dashboard.action.ts#readInteger
+msgid "Please enter a value of at least {min} for {label}."
+msgstr "Bitte gib für {label} einen Wert von mindestens {min} ein."
+
+#: packages/frontend/app/routes/dashboard.action.ts#readInteger
+msgid "Please enter a value of at most {max} for {label}."
+msgstr "Bitte gib für {label} einen Wert von höchstens {max} ein."
+
+#: packages/frontend/app/routes/dashboard.action.ts#readInteger
+msgid "Please enter a whole number for {label}."
+msgstr "Bitte gib für {label} eine ganze Zahl ein."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#FormNotice
+msgid "Please review the form"
+msgstr "Bitte prüfe das Formular"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Please select at least one permission."
+msgstr "Bitte wähle mindestens eine Berechtigung aus."
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid "Pocket ID did not provide an email address for your account."
+msgstr "Pocket ID hat keine E-Mail-Adresse für dein Konto geliefert."
+
+#: packages/frontend/app/routes/login.tsx#getLoginErrorMessage
+msgid "Pocket ID sign-in failed. Please try again."
+msgstr ""
+"Die Anmeldung mit Pocket ID ist fehlgeschlagen. Bitte versuche es erneut."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
+msgid "Port"
+msgstr "Port"
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid "Private network targets are not allowed for SMTP validation."
+msgstr "Private Netzwerkziele sind für die SMTP-Prüfung nicht erlaubt."
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
+msgid "Processing"
+msgstr "Wird verarbeitet"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ApplicationSections
+msgid "Profile"
+msgstr "Stammdaten"
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerDiagnostics
+msgid "Provider response"
+msgstr "Antwort des Anbieters"
+
+#: packages/frontend/app/routes/dashboard.tsx
+msgid "Queue depth"
+msgstr "Warteschlange"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
+msgid "Queued"
+msgstr "In Warteschlange"
+
+#: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#getReasonLabel
+msgid "Rate limit exceeded"
+msgstr "Ratenbegrenzung überschritten"
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
+msgid ""
+"Re-enter the password if the SMTP endpoint, TLS settings or username changed."
+msgstr ""
+"Gib das Passwort erneut ein, wenn sich SMTP-Adresse, TLS-Einstellungen oder "
+"Benutzername geändert haben."
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#scopeLabel
+msgid "Read config"
+msgstr "Konfiguration lesen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#getTokenScopeLabel
+msgid "Read SMTP config"
+msgstr "SMTP-Konfiguration lesen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#getTokenScopeLabel
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#scopeLabel
+msgid "Read status"
+msgstr "Status lesen"
+
+#: packages/frontend/app/routes/dashboard.applications.tsx
+#: packages/frontend/app/routes/dashboard.readiness.tsx#getReadinessLabel
+msgid "Ready"
+msgstr "Bereit"
+
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureTable
+msgid "Reason"
+msgstr "Ursache"
+
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
+msgid "Reason category"
+msgstr "Ursachen-Kategorie"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ApplicationSections
+msgid "Recent jobs"
+msgstr "Letzte Jobs"
+
+#: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#SendTestForm
+msgid "Recipient"
+msgstr "Empfänger"
+
+#: packages/frontend/app/routes/dashboard.api-failures.tsx
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+msgid "Refresh"
+msgstr "Aktualisieren"
+
+#: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#RefreshTestStatus
+msgid "Refresh status"
+msgstr "Status aktualisieren"
+
+#: packages/frontend/app/routes/dashboard.api-failures.tsx
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+msgid "Refreshing…"
+msgstr "Wird aktualisiert…"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#AdminCard
+#: packages/frontend/app/routes/dashboard.view.tsx#RenameForm
+msgid "Rename"
+msgstr "Umbenennen"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Renamed to {label}."
+msgstr "Umbenannt in {label}."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#RenameForm
+msgid "Renaming…"
+msgstr "Wird umbenannt…"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
+msgid "Require TLS"
+msgstr "TLS erzwingen"
+
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerDiagnostics
+msgid "Resolved targets"
+msgstr "Aufgelöste Ziele"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#getJobActions
+msgid "Resume"
+msgstr "Fortsetzen"
+
+#: packages/frontend/app/routes/dashboard.application.tsx
+#: packages/frontend/app/routes/dashboard.applications.tsx#Drafts
+#: packages/frontend/app/routes/dashboard.applications.tsx
+#: packages/frontend/app/routes/dashboard.tsx
+msgid "Resume setup"
+msgstr "Einrichtung fortsetzen"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenForm
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#TokenFields
+msgid "Retain attachments (days)"
+msgstr "Anhänge aufbewahren (Tage)"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenForm
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#TokenFields
+msgid "Retain error details (days)"
+msgstr "Fehlerdetails aufbewahren (Tage)"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenForm
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#TokenFields
+msgid "Retain failed jobs (days)"
+msgstr "Fehlgeschlagene Jobs aufbewahren (Tage)"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenForm
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#TokenFields
+msgid "Retain sent jobs (days)"
+msgstr "Versendete Jobs aufbewahren (Tage)"
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#TokenFields
+msgid "Retention"
+msgstr "Aufbewahrung"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#getJobActions
+msgid "Retry"
+msgstr "Erneut versuchen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
+msgid "Retry scheduled"
+msgstr "Erneut eingeplant"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenList
+msgid "Revoke"
+msgstr "Widerrufen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenList
+msgid "Revoked"
+msgstr "Widerrufen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenList
+msgid "Rotate secret"
+msgstr "Secret erneuern"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#TokenStep
+msgid "Rotate token"
+msgstr "Token rotieren"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#EditScopesForm
+msgid "Save scopes"
+msgstr "Berechtigungen speichern"
+
+#: packages/frontend/app/routes/dashboard.applications.tsx#Drafts
+#: packages/frontend/app/routes/dashboard.wizard.tsx#SetupWizard
+msgid "Saved owners, applications and credentials are kept."
+msgstr ""
+"Gespeicherte Verantwortliche, Anwendungen und Zugangsdaten bleiben erhalten."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#EditScopesForm
+msgid "Saving scopes…"
+msgstr "Berechtigungen werden gespeichert…"
+
+#: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#getReasonLabel
+msgid "Scope missing"
+msgstr "Scope fehlt"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#TokenForm
+#: packages/frontend/app/routes/dashboard.view.tsx#EditScopesForm
+msgid "Scopes"
+msgstr "Berechtigungen"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Scopes updated to: {scopeList}"
+msgstr "Berechtigungen aktualisiert auf: {scopeList}"
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#IssuedSecret
+msgid "Secret copied"
+msgstr "Secret kopiert"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+msgid "Secure connection"
+msgstr "Sichere Verbindung"
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerFailureNotice
+msgid "Secure connection failed"
+msgstr "Sichere Verbindung fehlgeschlagen"
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#IssuedSecret
+msgid "Select and copy the secret manually."
+msgstr "Markiere und kopiere das Secret von Hand."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#getTokenScopeLabel
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#scopeLabel
+msgid "Send"
+msgstr "Senden"
+
+#: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#SendTestForm
+msgid "Send again"
+msgstr "Erneut senden"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
+msgid "Send rate limit per minute"
+msgstr "Send-Rate-Limit pro Minute"
+
+#: packages/frontend/app/routes/dashboard.application.tsx
+msgid "Send test email"
+msgstr "Testmail senden"
+
+#: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#SendTestForm
+msgid "Send test mail"
+msgstr "Testmail senden"
+
+#: packages/frontend/app/routes/dashboard.readiness.tsx#getReadinessLabel
+msgid "Send token missing"
+msgstr "Token mit Sendeberechtigung fehlt"
+
+#: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#attemptMessage
+#: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#TestStep
+msgid "Sending test mail…"
+msgstr "Testmail wird gesendet…"
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
+msgid "Sent"
+msgstr "Versendet"
+
+#: packages/frontend/app/routes/dashboard.tsx
+msgid "Sent · 7 days"
+msgstr "Versendet · 7 Tage"
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid "Sent jobs cannot be deleted."
+msgstr "Versendete Jobs können nicht gelöscht werden."
+
+#: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#attemptMessage
+msgid "Sent. The SMTP server accepted the test mail."
+msgstr "Versendet. Der SMTP-Server hat die Testmail angenommen."
+
+#: packages/frontend/app/routes/dashboard.applications.tsx
+#: packages/frontend/app/routes/dashboard.tsx
+#: packages/frontend/app/routes/dashboard.wizard.tsx
+#: packages/frontend/app/routes/dashboard.wizard.tsx#SetupWizard
+msgid "Set up an application"
+msgstr "Anwendung einrichten"
+
+#: packages/frontend/app/routes/dashboard.applications.tsx
+#: packages/frontend/app/routes/dashboard.layout.tsx
+msgid "Setup"
+msgstr "Einrichten"
+
+#: packages/frontend/app/routes/dashboard.applications.tsx#Drafts
+msgid "Setup drafts"
+msgstr "Entwürfe"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#SetupWizard
+msgid "Setup steps"
+msgstr "Einrichtungsschritte"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+msgid "Show error"
+msgstr "Fehler anzeigen"
+
+#: packages/frontend/app/routes/login.tsx
+msgid "Sign in"
+msgstr "Anmelden"
+
+#: packages/frontend/app/routes/auth.callback.tsx
+msgid "Signing you in…"
+msgstr "Du wirst angemeldet…"
+
+#: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#TestStep
+msgid "Skip test mail"
+msgstr "Testmail überspringen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ApplicationSections
+msgid "SMTP"
+msgstr "SMTP"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "SMTP config locked"
+msgstr "SMTP-Konfiguration gesperrt"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "SMTP config unlocked"
+msgstr "SMTP-Konfiguration entsperrt"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "SMTP configuration"
+msgstr "SMTP-Konfiguration"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "SMTP configuration created"
+msgstr "SMTP-Konfiguration angelegt"
+
+#: packages/frontend/app/routes/dashboard.action.ts#getValidationNotice
+msgid "SMTP configuration is valid"
+msgstr "SMTP-Konfiguration ist gültig"
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerFailureNotice
+msgid "SMTP configuration needs attention"
+msgstr "SMTP-Konfiguration muss geprüft werden"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "SMTP configuration updated"
+msgstr "SMTP-Konfiguration aktualisiert"
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerFailureNotice
+msgid "SMTP login failed"
+msgstr "SMTP-Anmeldung fehlgeschlagen"
+
+#: packages/frontend/app/routes/dashboard.readiness.tsx#getReadinessLabel
+msgid "SMTP missing"
+msgstr "SMTP fehlt"
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerFailureNotice
+msgid "SMTP server is busy"
+msgstr "SMTP-Server ist ausgelastet"
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerFailureNotice
+msgid "SMTP server not reachable"
+msgstr "SMTP-Server nicht erreichbar"
+
+#: packages/frontend/app/routes/dashboard.wizard.server.ts#mutationError
+#: packages/frontend/app/routes/dashboard.wizard.tsx#StepFields
+msgid ""
+"SMTP settings are locked. Unlock them in the application details to continue."
+msgstr ""
+"Die SMTP-Einstellungen sind gesperrt. Entsperre sie in den Anwendungsdetails."
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerDiagnostics
+msgid "SMTP target"
+msgstr "SMTP-Ziel"
+
+#: packages/frontend/app/routes/dashboard.action.ts#getValidationNotice
+msgid "SMTP validation failed"
+msgstr "SMTP-Prüfung fehlgeschlagen"
+
+#: packages/frontend/app/routes/dashboard.wizard.server.ts#applyMutation
+msgid ""
+"SMTP verification failed. Check the settings and enter the password again if "
+"needed."
+msgstr ""
+"Die SMTP-Prüfung ist fehlgeschlagen. Prüfe die Einstellungen und gib das "
+"Passwort bei Bedarf erneut ein."
+
+#: packages/frontend/app/routes/dashboard.readiness.tsx#getReadinessLabel
+msgid "SMTP verification pending"
+msgstr "SMTP-Prüfung offen"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#WizardSummary
+msgid "So far"
+msgstr "Bisher"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
+msgid "Socket timeout ms"
+msgstr "Socket-Timeout in ms"
+
+#: packages/frontend/app/root.tsx#describeError
+msgid "Something went wrong"
+msgstr "Etwas ist schiefgelaufen"
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+#: packages/frontend/app/routes/login.tsx#getLoginErrorMessage
+msgid "Something went wrong. Please try again."
+msgstr "Etwas ist schiefgelaufen. Bitte versuche es erneut."
+
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureTable
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+msgid "Status"
+msgstr "Status"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+msgid "Subject"
+msgstr "Betreff"
+
+#: packages/frontend/app/routes/dashboard.readiness.tsx#getReadinessLabel
+msgid "Test email pending"
+msgstr "Testmail offen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+#: packages/frontend/app/routes/dashboard.wizard.tsx#stepLabels
+msgid "Test mail"
+msgstr "Testmail"
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid ""
+"The action could not be completed. Please refresh the page and try again."
+msgstr ""
+"Die Aktion konnte nicht abgeschlossen werden. Bitte lade die Seite neu und "
+"versuche es erneut."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "The application can now be validated and receive application tokens."
+msgstr "Die Anwendung kann jetzt geprüft werden und Anwendungstoken erhalten."
+
+#: packages/frontend/app/routes/dashboard.action.ts#getValidationNotice
+msgid ""
+"The connection test failed. Please review the SMTP settings and try again."
+msgstr ""
+"Die Verbindungsprüfung ist fehlgeschlagen. Bitte prüfe die "
+"SMTP-Einstellungen und versuche es erneut."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "The delivery attempt has been stopped for now."
+msgstr "Der Versandversuch wurde vorerst angehalten."
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid "The form could not be saved. Please review the entries and try again."
+msgstr ""
+"Das Formular konnte nicht gespeichert werden. Bitte prüfe die Eingaben und "
+"versuche es erneut."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "The job has been queued again for delivery."
+msgstr "Der Job wurde erneut für den Versand eingeplant."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "The job will no longer be processed."
+msgstr "Der Job wird nicht weiter verarbeitet."
+
+#: packages/frontend/app/root.tsx#describeError
+msgid ""
+"The page could not be loaded right now. Please go back or try again in a "
+"moment."
+msgstr ""
+"Die Seite konnte gerade nicht geladen werden. Bitte gehe zurück oder versuche"
+" es gleich noch einmal."
+
+#: packages/frontend/app/root.tsx#describeError
+msgid "The requested page could not be found."
+msgstr "Die angeforderte Seite wurde nicht gefunden."
+
+#: packages/frontend/app/root.tsx#describeError
+msgid "The requested page could not be loaded right now. Please try again."
+msgstr ""
+"Die angeforderte Seite konnte gerade nicht geladen werden. Bitte versuche es "
+"erneut."
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid ""
+"The selected application admin no longer exists. Please refresh the page and "
+"try again."
+msgstr ""
+"Die ausgewählte verantwortliche Rolle existiert nicht mehr. Bitte lade die "
+"Seite neu und versuche es erneut."
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid ""
+"The selected application no longer exists. Please refresh the page and try "
+"again."
+msgstr ""
+"Die ausgewählte Anwendung existiert nicht mehr. Bitte lade die Seite neu und "
+"versuche es erneut."
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid ""
+"The SMTP configuration could not be found anymore. Please refresh the page and"
+" try again."
+msgstr ""
+"Die SMTP-Konfiguration wurde nicht mehr gefunden. Bitte lade die Seite neu und"
+" versuche es erneut."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "The SMTP configuration has been updated successfully."
+msgstr "Die SMTP-Konfiguration wurde erfolgreich aktualisiert."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid ""
+"The SMTP configuration is now locked. Config updates and token creation are "
+"blocked."
+msgstr ""
+"Die SMTP-Konfiguration ist jetzt gesperrt. Konfigurationsänderungen und das "
+"Anlegen von Token sind blockiert."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "The SMTP configuration is now unlocked."
+msgstr "Die SMTP-Konfiguration ist jetzt entsperrt."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+msgid ""
+"The SMTP handoff was interrupted, so this message may already have been "
+"delivered. Check delivery before you retry."
+msgstr ""
+"Die Übergabe an den SMTP-Server wurde unterbrochen, daher wurde die Nachricht"
+" möglicherweise bereits zugestellt. Prüfe die Zustellung, bevor du „Erneut"
+" versuchen“ wählst."
+
+#: packages/frontend/app/routes/dashboard.action.ts#getValidationNotice
+msgid "The SMTP server accepted the current connection settings."
+msgstr "Der SMTP-Server hat die aktuellen Verbindungseinstellungen akzeptiert."
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerFailureNotice
+msgid ""
+"The SMTP server could not be reached. Check host, port and network access."
+msgstr ""
+"Der SMTP-Server konnte nicht erreicht werden. Bitte prüfe Host, Port und den "
+"Netzwerkzugriff."
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerFailureNotice
+msgid ""
+"The SMTP server is currently limiting requests. Please wait a moment and try "
+"again."
+msgstr ""
+"Der SMTP-Server begrenzt Anfragen im Moment. Bitte warte kurz und versuche es "
+"erneut."
+
+#: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#attemptMessage
+msgid "The test job is no longer available."
+msgstr "Der Testjob ist nicht mehr verfügbar."
+
+#: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#attemptMessage
+msgid "The test mail failed. Check the job for details."
+msgstr "Die Testmail ist fehlgeschlagen. Details stehen beim Job."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "The token can no longer be used for API access."
+msgstr "Das Token kann nicht mehr für den API-Zugriff verwendet werden."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "This action is not supported."
+msgstr "Diese Aktion wird nicht unterstützt."
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid "This job cannot be paused in its current state."
+msgstr "Dieser Job kann in seinem aktuellen Zustand nicht pausiert werden."
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid "This job no longer exists. Please refresh the page."
+msgstr "Dieser Job existiert nicht mehr. Bitte lade die Seite neu."
+
+#: packages/frontend/app/routes/dashboard.wizard.server.ts#action
+msgid "This request must come from the dashboard."
+msgstr "Die Anfrage muss aus der Verwaltungsoberfläche kommen."
+
+#: packages/frontend/app/routes/dashboard.wizard.server.ts#mutationError
+#: packages/frontend/app/routes/dashboard.wizard.server.ts#submitTest
+#: packages/frontend/app/routes/dashboard.wizard.server.ts#action
+msgid ""
+"This setup changed in another request. Review the current step and try again."
+msgstr ""
+"Die Einrichtung wurde parallel geändert. Prüfe den aktuellen Schritt und "
+"versuche es erneut."
+
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid "This token no longer exists. Please refresh the page and try again."
+msgstr ""
+"Dieses Token existiert nicht mehr. Bitte lade die Seite neu und versuche es "
+"erneut."
+
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureTable
+msgid "Time"
+msgstr "Zeit"
+
+#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
+msgid "To"
+msgstr "Bis"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#stepLabels
+#: packages/frontend/app/routes/dashboard.wizard.tsx#items
+msgid "Token"
+msgstr "Token"
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#IssuedSecret
+msgid "Token created"
+msgstr "Token angelegt"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ApplicationSections
+msgid "Token creation is blocked while the SMTP configuration is locked."
+msgstr ""
+"Das Anlegen von Token ist blockiert, solange die SMTP-Konfiguration gesperrt "
+"ist."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Token deleted"
+msgstr "Token gelöscht"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Token revoked"
+msgstr "Token widerrufen"
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+msgid "Token scopes updated"
+msgstr "Token-Berechtigungen aktualisiert"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ApplicationSections
+msgid "Tokens"
+msgstr "Token"
+
+#: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#formatIssueCount
+msgid "Total issues"
+msgstr "Gesamtzahl Fehler"
+
+#: packages/frontend/app/routes/dashboard.action.ts#getMailerDiagnostics
+msgid "Transport"
+msgstr "Transport"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#LockConfigForm
+msgid "Unlock config"
+msgstr "Konfiguration entsperren"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+msgid "Update config"
+msgstr "Konfiguration aktualisieren"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+msgid "Updating config…"
+msgstr "Konfiguration wird aktualisiert…"
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
+msgid "Use 0 to disable the limit."
+msgstr "Mit 0 schaltest du das Limit ab."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+msgid "Use 0 to disable the send rate limit for this application."
+msgstr "Mit 0 deaktivierst du das Send-Rate-Limit für diese Anwendung."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#AdminCard
+msgid ""
+"Use admin tokens for configuration work across the assigned applications."
+msgstr ""
+"Verwende Administrationstoken für Verwaltungsaufgaben über die zugewiesenen "
+"Anwendungen hinweg."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+msgid "Used when the send API request does not provide a from address."
+msgstr "Wird verwendet, wenn der Send-API-Request keine Absenderadresse angibt."
+
+#: packages/frontend/app/routes/dashboard.action.ts#action
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
+msgid "Username"
+msgstr "Benutzername"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#getTokenScopeLabel
+msgid "Validate"
+msgstr "Validieren"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+msgid "Validate config"
+msgstr "Konfiguration validieren"
+
+#: packages/frontend/app/routes/dashboard.wizard.fields.tsx#scopeLabel
+msgid "Validate SMTP"
+msgstr "SMTP prüfen"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
+msgid "Validating config…"
+msgstr "Konfiguration wird geprüft…"
+
+#: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#getReasonLabel
+msgid "Validation failed"
+msgstr "Validierung fehlgeschlagen"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#StepFields
+msgid "Verify and continue"
+msgstr "Prüfen und weiter"
+
+#: packages/frontend/app/routes/dashboard.tsx
+msgid "View API failures"
+msgstr "API-Fehler ansehen"
+
+#: packages/frontend/app/routes/dashboard.tsx
+#: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#AttemptStatus
+msgid "View job"
+msgstr "Job ansehen"
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+msgid "Waiting"
+msgstr "Wartend"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#stepHeading
+msgid "What is the application called?"
+msgstr "Wie heißt die Anwendung?"
+
+#: packages/frontend/app/routes/dashboard.wizard.tsx#stepHeading
+msgid "Who owns the application?"
+msgstr "Wer verantwortet die Anwendung?"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#LockConfigForm
+#: packages/frontend/app/routes/dashboard.view.tsx#ConfirmableActionForm
+msgid "Working…"
+msgstr "Wird ausgeführt…"
+
+#: packages/frontend/app/routes/dashboard.wizard.server.ts#submitTest
+#: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#SendTestForm
+msgid "Your session has no usable email address. You can skip the test."
+msgstr ""
+"Deine Sitzung enthält keine gültige E-Mail-Adresse. Du kannst den Test "
+"überspringen."

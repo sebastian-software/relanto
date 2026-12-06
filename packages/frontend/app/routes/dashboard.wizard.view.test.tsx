@@ -7,8 +7,6 @@ import { dashboardLayoutMatch, dashboardRootMatch } from "../test/dashboard-fixt
 import Wizard from "./dashboard.wizard";
 
 vi.mock("./dashboard.wizard.server", () => ({}));
-vi.mock("../lib/i18n/tag", () => ({ t: (strings: TemplateStringsArray) => strings[0] }));
-
 type WizardProperties = Parameters<typeof Wizard>[0];
 type WizardData = WizardProperties["loaderData"];
 
