@@ -28,8 +28,8 @@
     "eslint": "^10.6.0",
     "eslint-config-setup": "^0.4.0",
     "jiti": "^2.7.0",
-    "oxfmt": "^0.57.0",
-    "oxlint": "^1.73.0",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
     "tsup": "^8.5.1",
     "typescript": "^6.0.3"
   },

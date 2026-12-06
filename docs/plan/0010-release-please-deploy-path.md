@@ -61,11 +61,12 @@ Aufbau eines release-please-basierten Deploy-Pfads fuer Relanto mit:
 **Review-Ergebnisse**
 
 Zusammenfassung:
+
 | Schweregrad | Anzahl | Behoben | Offen |
-|---|---|---|---|
-| Kritisch | 0 | 0 | 0 |
-| Wichtig | 0 | 0 | 0 |
-| Hinweis | 1 | 0 | 1 |
+| ----------- | ------ | ------- | ----- |
+| Kritisch    | 0      | 0       | 0     |
+| Wichtig     | 0      | 0       | 0     |
+| Hinweis     | 1      | 0       | 1     |
 
 - Hinweis: Der neue Container-Build konnte lokal noch nicht bis zum Image-Artefakt validiert werden, weil der Docker-Daemon in der aktuellen Umgebung nicht lief.
   - Bereich: Deployment-Validierung

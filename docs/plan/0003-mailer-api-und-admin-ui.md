@@ -87,11 +87,12 @@ Implementierung des in `tmp/initialplan.md` beschriebenen externen Mailer-Servic
 **Review-Ergebnisse**
 
 Zusammenfassung:
+
 | Schweregrad | Anzahl | Behoben | Offen |
-|---|---|---|---|
-| Kritisch | 0 | 0 | 0 |
-| Wichtig | 0 | 0 | 0 |
-| Hinweis | 2 | 2 | 0 |
+| ----------- | ------ | ------- | ----- |
+| Kritisch    | 0      | 0       | 0     |
+| Wichtig     | 0      | 0       | 0     |
+| Hinweis     | 2      | 2       | 0     |
 
 - Hinweis: Die Frontend-Lint-Konfiguration war für die neue Server-/API-Schicht zu restriktiv.
   - Behebung: Regeln gezielt für `app/lib/server`, `app/routes` und `app/root.tsx` angepasst.

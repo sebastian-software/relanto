@@ -77,22 +77,20 @@ export function listDashboardJobs(filters: DashboardJobFilters = {}): {
   `)
     .all(...values, jobPageSize + 1);
 
-  const jobs = rows.slice(0, jobPageSize).map(
-    (row): DashboardJob => ({
-      applicationId: String(row.application_id),
-      createdAt: String(row.created_at),
-      errorCategory: mailerErrorCategorySchema.safeParse(row.error_category).data,
-      errorCode: typeof row.error_code === "string" ? row.error_code : undefined,
-      id: String(row.id),
-      lastError: typeof row.last_error === "string" ? row.last_error : undefined,
-      purpose: row.is_test === 1 ? "admin_test" : "delivery",
-      retryCount: Number(row.retry_count),
-      sentAt: typeof row.sent_at === "string" ? row.sent_at : undefined,
-      status: mailJobStatusSchema.parse(row.status),
-      subject: String(row.subject),
-      updatedAt: String(row.updated_at),
-    }),
-  );
+  const jobs = rows.slice(0, jobPageSize).map((row): DashboardJob => ({
+    applicationId: String(row.application_id),
+    createdAt: String(row.created_at),
+    errorCategory: mailerErrorCategorySchema.safeParse(row.error_category).data,
+    errorCode: typeof row.error_code === "string" ? row.error_code : undefined,
+    id: String(row.id),
+    lastError: typeof row.last_error === "string" ? row.last_error : undefined,
+    purpose: row.is_test === 1 ? "admin_test" : "delivery",
+    retryCount: Number(row.retry_count),
+    sentAt: typeof row.sent_at === "string" ? row.sent_at : undefined,
+    status: mailJobStatusSchema.parse(row.status),
+    subject: String(row.subject),
+    updatedAt: String(row.updated_at),
+  }));
   const last = jobs.at(-1);
   return {
     jobs,
