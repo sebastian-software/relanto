@@ -5,6 +5,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { createTransport } from "nodemailer";
 
+import { dashboardSendCutoff } from "./dashboard-queries.js";
 import { getDatabase } from "./db.js";
 import {
   getApiFailureRetentionDays,
@@ -598,10 +599,18 @@ function mapJobDeliveryStatus(job: MailJobStatusView): DeliveryStatusResult {
   };
 }
 
+function isDashboardTestJob(jobId: string): boolean {
+  return databaseGet("SELECT 1 FROM dashboard_test_attempts WHERE job_id = ?", jobId) !== undefined;
+}
+
 function canTokenAccessJobStatusView(
   authToken: AuthenticatedToken,
   job: MailJobStatusView,
 ): boolean {
+  if (isDashboardTestJob(job.id)) {
+    return false;
+  }
+
   if (authToken.kind === "application") {
     return job.applicationId === authToken.applicationId;
   }
@@ -806,9 +815,9 @@ export function applyJobRetention(now = nowIso()): {
       .prepare(`SELECT COUNT(*) AS count FROM mail_jobs WHERE ${errorCondition}`)
       .get(parameters);
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- COUNT(*) AS count always yields a numeric column.
-    const redactedAttachments = (attachmentCountRow as { count?: number } | undefined)?.count ?? 0;
+    const redactedAttachments = (attachmentCountRow as undefined | { count?: number })?.count ?? 0;
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- COUNT(*) AS count always yields a numeric column.
-    const redactedErrorDetails = (errorCountRow as { count?: number } | undefined)?.count ?? 0;
+    const redactedErrorDetails = (errorCountRow as undefined | { count?: number })?.count ?? 0;
 
     // Purge before redacting so deletion decisions use the original updated_at
     // (redaction bumps updated_at, which would otherwise move non-sent jobs out of
@@ -863,9 +872,235 @@ function truncateString(value: string, maxLength: number): string {
   return value.length <= maxLength ? value : value.slice(0, maxLength);
 }
 
+/** Key appended as the last property of failure details that had to be shortened. */
+const DETAILS_TRUNCATED_KEY = "detailsTruncated";
+const TRUNCATED_DETAILS_FALLBACK_JSON = JSON.stringify({ [DETAILS_TRUNCATED_KEY]: true });
+
+type DetailsScalar = boolean | null | number | string;
+type DetailsEntry = readonly [key: string, value: DetailsScalar | DetailsScalar[]];
+
+function isDetailsScalar(value: unknown): value is DetailsScalar {
+  return (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  );
+}
+
+/**
+ * Cuts `value` to at most `maxLength` UTF-16 units without splitting a surrogate pair.
+ *
+ * @param value - String to shorten.
+ * @param maxLength - Maximum number of UTF-16 code units to keep.
+ * @returns The unchanged string, or its longest prefix within `maxLength` that does not end inside a surrogate pair.
+ */
+function truncateWithoutSplittingSurrogates(value: string, maxLength: number): string {
+  if (value.length <= maxLength) {
+    return value;
+  }
+
+  let end = maxLength;
+  const lastKept = value.charCodeAt(end - 1);
+  const firstDropped = value.charCodeAt(end);
+  if (
+    lastKept >= 0xd8_00 &&
+    lastKept <= 0xdb_ff &&
+    firstDropped >= 0xdc_00 &&
+    firstDropped <= 0xdf_ff
+  ) {
+    end -= 1;
+  }
+
+  return value.slice(0, end);
+}
+
+/**
+ * Binary search over a monotonic predicate (true up to a threshold, false above it).
+ *
+ * @param low - Smallest candidate value.
+ * @param high - Largest candidate value.
+ * @param fits - Monotonic predicate tested for each probed value.
+ * @returns The largest value in `[low, high]` for which `fits` holds, or `low` when no value fits.
+ */
+function findLargestFitting(low: number, high: number, fits: (value: number) => boolean): number {
+  let best = low;
+  let lower = low;
+  let upper = high;
+
+  while (lower <= upper) {
+    const middle = lower + Math.floor((upper - lower) / 2);
+    if (fits(middle)) {
+      best = middle;
+      lower = middle + 1;
+    } else {
+      upper = middle - 1;
+    }
+  }
+
+  return best;
+}
+
+const DETAILS_TRUNCATED_ENTRY: DetailsEntry = [DETAILS_TRUNCATED_KEY, true];
+
+function serializeTruncatedDetails(entries: readonly DetailsEntry[]): string {
+  return JSON.stringify(Object.fromEntries([...entries, DETAILS_TRUNCATED_ENTRY]));
+}
+
+function fitsDetailsLimit(json: string): boolean {
+  return json.length <= MAX_DETAILS_JSON_LENGTH;
+}
+
+function leadingScalars(items: readonly unknown[]): DetailsScalar[] {
+  const scalars: DetailsScalar[] = [];
+  for (const item of items) {
+    if (!isDetailsScalar(item)) {
+      break;
+    }
+    scalars.push(item);
+  }
+  return scalars;
+}
+
+/**
+ * Reduces normalized details to a flat record for truncation.
+ *
+ * @param details - Normalized (JSON round-tripped) failure details.
+ * @returns Entries holding scalar values and arrays cut before their first non-scalar entry; nested values and the reserved marker key are dropped.
+ */
+function flattenDetails(details: Record<string, unknown>): DetailsEntry[] {
+  const entries: DetailsEntry[] = [];
+
+  for (const [key, value] of Object.entries(details)) {
+    if (key === DETAILS_TRUNCATED_KEY) {
+      continue;
+    }
+
+    if (isDetailsScalar(value)) {
+      entries.push([key, value]);
+    } else if (Array.isArray(value)) {
+      entries.push([key, leadingScalars(value)]);
+    }
+  }
+
+  return entries;
+}
+
+function limitArrayEntries(entries: readonly DetailsEntry[], maxEntries: number): DetailsEntry[] {
+  return entries.map(([key, value]) => [
+    key,
+    Array.isArray(value) ? value.slice(0, maxEntries) : value,
+  ]);
+}
+
+function capStringValues(entries: readonly DetailsEntry[], maxLength: number): DetailsEntry[] {
+  const cap = (value: DetailsScalar): DetailsScalar =>
+    typeof value === "string" ? truncateWithoutSplittingSurrogates(value, maxLength) : value;
+
+  return entries.map(([key, value]) => [
+    key,
+    Array.isArray(value) ? value.map((item) => cap(item)) : cap(value),
+  ]);
+}
+
+function longestArrayLength(entries: readonly DetailsEntry[]): number {
+  let longest = 0;
+  for (const [, value] of entries) {
+    if (Array.isArray(value)) {
+      longest = Math.max(longest, value.length);
+    }
+  }
+  return longest;
+}
+
+function longestStringLength(entries: readonly DetailsEntry[]): number {
+  let longest = 0;
+  for (const [, value] of entries) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (typeof item === "string") {
+        longest = Math.max(longest, item.length);
+      }
+    }
+  }
+  return longest;
+}
+
+/**
+ * Serializes failure details to JSON of at most `MAX_DETAILS_JSON_LENGTH` characters.
+ *
+ * Details within the limit are stored as `JSON.stringify(details)`. Oversized details
+ * are treated as a flat record and shortened step by step until they fit: nested values
+ * are dropped, strings are pre-capped, then binary searches find a shared array entry
+ * count (at least one), a shared string length, and the number of leading keys to keep.
+ * The result is always a JSON object ending in `detailsTruncated: true`; if nothing
+ * else fits, only that marker is stored.
+ *
+ * @param details - Failure details as passed to `recordApiFailure`.
+ * @returns JSON text of at most `MAX_DETAILS_JSON_LENGTH` characters.
+ */
+function boundDetailsJson(details: Record<string, unknown>): string {
+  const serialized = JSON.stringify(details);
+  if (fitsDetailsLimit(serialized)) {
+    return serialized;
+  }
+
+  // The normalized form drops `undefined` values and resolves `toJSON`.
+  const normalized: unknown = JSON.parse(serialized);
+  if (!normalized || typeof normalized !== "object" || Array.isArray(normalized)) {
+    return TRUNCATED_DETAILS_FALLBACK_JSON;
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Guarded above to a non-array object parsed from JSON.
+  let entries = flattenDetails(normalized as Record<string, unknown>);
+  let json = serializeTruncatedDetails(entries);
+  if (fitsDetailsLimit(json)) {
+    return json;
+  }
+
+  entries = capStringValues(entries, MAX_DETAILS_JSON_LENGTH);
+  json = serializeTruncatedDetails(entries);
+  if (fitsDetailsLimit(json)) {
+    return json;
+  }
+
+  const maxArrayEntries = longestArrayLength(entries);
+  if (maxArrayEntries > 1) {
+    const current = entries;
+    const keptEntries = findLargestFitting(1, maxArrayEntries, (count) =>
+      fitsDetailsLimit(serializeTruncatedDetails(limitArrayEntries(current, count))),
+    );
+    entries = limitArrayEntries(entries, keptEntries);
+    json = serializeTruncatedDetails(entries);
+    if (fitsDetailsLimit(json)) {
+      return json;
+    }
+  }
+
+  const maxStringLength = longestStringLength(entries);
+  if (maxStringLength > 0) {
+    const current = entries;
+    const stringCap = findLargestFitting(0, maxStringLength, (length) =>
+      fitsDetailsLimit(serializeTruncatedDetails(capStringValues(current, length))),
+    );
+    entries = capStringValues(entries, stringCap);
+    json = serializeTruncatedDetails(entries);
+    if (fitsDetailsLimit(json)) {
+      return json;
+    }
+  }
+
+  const current = entries;
+  const keptKeys = findLargestFitting(1, entries.length, (count) =>
+    fitsDetailsLimit(serializeTruncatedDetails(current.slice(0, count))),
+  );
+  json = serializeTruncatedDetails(entries.slice(0, keptKeys));
+  return fitsDetailsLimit(json) ? json : TRUNCATED_DETAILS_FALLBACK_JSON;
+}
+
 function mapApiRequestFailure(record: DatabaseRecord): ApiRequestFailure {
   const detailsRaw = record.details_json ? String(record.details_json) : null;
   let details: Record<string, unknown> | undefined;
+  let detailsUnreadable: true | undefined;
 
   if (detailsRaw) {
     try {
@@ -873,9 +1108,12 @@ function mapApiRequestFailure(record: DatabaseRecord): ApiRequestFailure {
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Guarded above to a non-array object; stored details are a flat record.
         details = parsed as Record<string, unknown>;
+      } else {
+        detailsUnreadable = true;
       }
     } catch {
       details = undefined;
+      detailsUnreadable = true;
     }
   }
 
@@ -884,6 +1122,7 @@ function mapApiRequestFailure(record: DatabaseRecord): ApiRequestFailure {
     clientId: record.client_id ? String(record.client_id) : undefined,
     createdAt: String(record.created_at),
     details,
+    detailsUnreadable,
     httpStatus: Number(record.http_status),
     id: String(record.id),
     reasonCategory: apiFailureReasonSchema.parse(record.reason_category),
@@ -898,16 +1137,18 @@ function mapApiRequestFailure(record: DatabaseRecord): ApiRequestFailure {
 /**
  * Persists a structured record of an API request failure for audit and monitoring.
  *
- * Truncates `reasonMessage`, `requestPath`, and `details` to their maximum column
- * lengths before inserting to prevent silent data loss from oversized inputs.
+ * Applies application-defined length limits before inserting (the columns themselves
+ * are unbounded `TEXT`): `reasonMessage` and `requestPath` are cut to
+ * `MAX_REASON_MESSAGE_LENGTH` and `MAX_REQUEST_PATH_LENGTH` characters, and `details`
+ * is stored as JSON of at most `MAX_DETAILS_JSON_LENGTH` characters. Oversized details
+ * are shortened to a valid JSON object (see `boundDetailsJson`) that ends with the
+ * marker `detailsTruncated: true`, so readers can tell that context was omitted.
  *
  * @param input - Failure metadata including HTTP status, reason category, request context, and caller identity.
  * @param now - ISO timestamp for the `created_at` column. Defaults to the current time.
  */
 export function recordApiFailure(input: RecordApiFailureInput, now = nowIso()): void {
-  const detailsJson = input.details
-    ? truncateString(JSON.stringify(input.details), MAX_DETAILS_JSON_LENGTH)
-    : null;
+  const detailsJson = input.details ? boundDetailsJson(input.details) : null;
 
   databaseRun(
     `INSERT INTO api_request_failures (
@@ -1080,6 +1321,7 @@ function getConfigRecord(configId: string): DatabaseRecord {
       smtp_configs.socket_timeout_ms,
       smtp_configs.send_rate_limit_per_minute,
       smtp_configs.disabled_at,
+      smtp_configs.dashboard_revision,
       smtp_configs.locked_at,
       smtp_configs.created_at,
       smtp_configs.updated_at,
@@ -1241,10 +1483,38 @@ async function resolveSafeSmtpTargets(host: string): Promise<SmtpResolvedTarget[
   }));
 }
 
+/**
+ * Internal sentinel thrown when a send attempt no longer owns its job: the guarded
+ * handoff marker write or the fallback re-check matched no row because a recovery path,
+ * a newer attempt or an operator already changed the job. It is never classified as a
+ * mailer error and never leads to `sendMail`.
+ */
+class HandoffAbortedError extends Error {
+  public constructor() {
+    super("SMTP handoff aborted: the job is no longer owned by this attempt");
+    this.name = "HandoffAbortedError";
+  }
+}
+
+/**
+ * Resolves the SMTP host to safe targets and runs `operation` against them in order,
+ * falling back to the next target only after a network-category failure.
+ *
+ * A {@link HandoffAbortedError} thrown by `operation` is rethrown immediately: it is
+ * not classified, no further target is tried and no debug attempt is recorded.
+ *
+ * @param config - SMTP host and TLS settings used for resolution and debug output.
+ * @param phase - Debug phase recorded for each target attempt.
+ * @param operation - The verify or send operation to run against one resolved target.
+ * @param allowFallback - Whether a failed network attempt can try another target.
+ * @returns The operation's value with debug info, or the last error with debug info.
+ * @throws {HandoffAbortedError} If `operation` reports that the attempt no longer owns its job.
+ */
 async function withResolvedSmtpTargets<T>(
   config: Pick<SmtpConfigSecret, "host" | "minTlsVersion" | "port" | "requireTls" | "secure">,
   phase: MailerDebugAttempt["phase"],
   operation: (target: SmtpResolvedTarget) => Promise<T>,
+  allowFallback = true,
 ): Promise<
   | { debug: MailerDebugInfo; ok: true; value: T }
   | { debug?: MailerDebugInfo; error: unknown; ok: false }
@@ -1280,6 +1550,10 @@ async function withResolvedSmtpTargets<T>(
       });
       return { debug, ok: true, value };
     } catch (error) {
+      if (error instanceof HandoffAbortedError) {
+        throw error;
+      }
+
       const classified = classifyMailerError(error);
       debug.attempts.push({
         address: target.address,
@@ -1290,7 +1564,7 @@ async function withResolvedSmtpTargets<T>(
         phase,
       });
 
-      if (classified.category !== "network" || index === targets.length - 1) {
+      if (!allowFallback || classified.category !== "network" || index === targets.length - 1) {
         return { debug, error, ok: false };
       }
     }
@@ -1725,6 +1999,17 @@ export function upsertSmtpConfig(
   configId?: string,
 ): SmtpConfigView {
   const parsed = upsertSmtpConfigInputSchema.parse(input);
+  return getDatabase()
+    .transaction(() => writeSmtpConfig(actorId, actorType, parsed, configId))
+    .immediate();
+}
+
+function writeSmtpConfig(
+  actorId: string,
+  actorType: "systemAdmin" | ActorType,
+  parsed: UpsertSmtpConfigInput,
+  configId?: string,
+): SmtpConfigView {
   assertApplicationExists(parsed.applicationId);
 
   if (actorType === "applicationAdmin") {
@@ -1771,7 +2056,7 @@ export function upsertSmtpConfig(
       parsed.port,
       parsed.username,
       parsed.defaultFromAddress,
-      parsed.password ? encryptSecret(parsed.password) : null,
+      encryptChangedSmtpPassword(parsed.password, existing.password_encrypted),
       parsed.secure ? 1 : 0,
       parsed.requireTls ? 1 : 0,
       parsed.minTlsVersion,
@@ -1793,7 +2078,7 @@ export function upsertSmtpConfig(
   const existingForApplication = getApplicationConfigByApplicationId(parsed.applicationId);
 
   if (existingForApplication) {
-    return upsertSmtpConfig(actorId, actorType, parsed, String(existingForApplication.id));
+    return writeSmtpConfig(actorId, actorType, parsed, String(existingForApplication.id));
   }
 
   const id = createId("cfg");
@@ -1860,8 +2145,76 @@ export function upsertSmtpConfig(
  */
 export async function validateSmtpConfig(
   configId: string,
-): Promise<{ ok: true } | MailerErrorResult> {
-  const config = readConfigSecret(configId);
+): Promise<MailerErrorResult | { ok: true }> {
+  return verifySmtpCandidate(readConfigSecret(configId));
+}
+
+function encryptChangedSmtpPassword(
+  password: string | undefined,
+  existing: unknown,
+): null | string {
+  if (!password) {
+    return null;
+  }
+
+  if (typeof existing === "string") {
+    try {
+      if (decryptSecret(existing) === password) {
+        return null;
+      }
+    } catch {
+      // Allow an administrator to replace an unreadable stored credential.
+    }
+  }
+
+  return encryptSecret(password);
+}
+
+export async function validateDashboardSmtpCandidate(
+  input: UpsertSmtpConfigInput,
+): Promise<MailerErrorResult | { ok: true }> {
+  const parsed = upsertSmtpConfigInputSchema.parse(input);
+  const record = getApplicationConfigByApplicationId(parsed.applicationId);
+  const existing = record ? mapSmtpConfigView(record) : null;
+  if (existing?.lockedAt) {
+    throw new Error("SMTP config is locked");
+  }
+
+  const password =
+    parsed.password ?? reuseDashboardSmtpPassword(parsed, existing, record?.password_encrypted);
+  return verifySmtpCandidate({
+    ...parsed,
+    createdAt: existing?.createdAt ?? nowIso(),
+    id: existing?.id ?? "",
+    password,
+    updatedAt: nowIso(),
+  });
+}
+
+function reuseDashboardSmtpPassword(
+  next: UpsertSmtpConfigInput,
+  existing: null | SmtpConfigView,
+  passwordEncrypted: unknown,
+): string {
+  if (
+    !existing ||
+    typeof passwordEncrypted !== "string" ||
+    existing.host.toLowerCase() !== next.host.toLowerCase() ||
+    existing.port !== next.port ||
+    existing.secure !== next.secure ||
+    existing.requireTls !== next.requireTls ||
+    existing.minTlsVersion !== next.minTlsVersion ||
+    existing.username !== next.username
+  ) {
+    throw new Error("Re-enter the SMTP password to verify this configuration");
+  }
+
+  return decryptSecret(passwordEncrypted);
+}
+
+async function verifySmtpCandidate(
+  config: SmtpConfigSecret,
+): Promise<MailerErrorResult | { ok: true }> {
   const result = await withResolvedSmtpTargets(config, "verify", async (target) => {
     const transport = createTransportForConfig(config, target);
     try {
@@ -2672,6 +3025,10 @@ export function canTokenAccessToken(authToken: AuthenticatedToken, tokenId: stri
  * @returns `true` if the token may access the job, `false` otherwise.
  */
 export function canTokenAccessJob(authToken: AuthenticatedToken, jobId: string): boolean {
+  if (isDashboardTestJob(jobId)) {
+    return false;
+  }
+
   const job = getJob(jobId);
 
   if (authToken.kind === "application") {
@@ -2778,12 +3135,17 @@ export function listJobStatusViews(
     configId?: string;
     createdAfter?: string;
     createdBefore?: string;
+    excludeDashboardTests?: boolean;
     messageId?: string;
     status?: string;
   } = {},
 ): MailJobStatusView[] {
   const clauses = appendNotDeletedClause(["1 = 1"]);
   const values: Array<null | number | string> = [];
+
+  if (filters.excludeDashboardTests) {
+    clauses.push("NOT EXISTS (SELECT 1 FROM dashboard_test_attempts WHERE job_id = mail_jobs.id)");
+  }
 
   if (filters.applicationId) {
     clauses.push("application_id = ?");
@@ -2995,7 +3357,7 @@ export function enqueueMail(
 
   const parsed = sendMailInputSchema.parse(input);
   const config = getSmtpConfig(authToken.configId);
-  const resolvedInput: { from: string } & SendMailInput = {
+  const resolvedInput: SendMailInput & { from: string } = {
     ...parsed,
     from: parsed.from ?? config.defaultFromAddress,
   };
@@ -3074,7 +3436,8 @@ function createMailJob(options: {
   configId: string;
   deliveryMode: DeliveryMode;
   eventMeta: Record<string, unknown>;
-  input: { from: string } & SendMailInput;
+  initialClaim?: string;
+  input: SendMailInput & { from: string };
   retentionPolicy: {
     retainAttachmentsDays: number;
     retainErrorDetailsDays: number;
@@ -3113,8 +3476,9 @@ function createMailJob(options: {
       retry_count,
       created_at,
       updated_at,
-      accepted_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      accepted_at,
+      processing_started_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       jobId,
       options.applicationId,
       options.configId,
@@ -3133,15 +3497,19 @@ function createMailJob(options: {
       options.retentionPolicy.retainFailedJobsDays,
       options.retentionPolicy.retainAttachmentsDays,
       options.retentionPolicy.retainErrorDetailsDays,
-      "queued",
+      options.initialClaim ? "processing" : "queued",
       options.deliveryMode,
       0,
       timestamp,
       timestamp,
       timestamp,
+      options.initialClaim ?? null,
     );
 
     writeJobEvent(jobId, "queued", options.eventMeta);
+    if (options.initialClaim) {
+      writeJobEvent(jobId, "processing", {});
+    }
     logAudit(
       options.auditActorType,
       options.auditActorId,
@@ -3171,46 +3539,14 @@ export async function sendSystemAdminTestMail(
   actorId: string,
   configId: string,
   recipientEmail: string,
-): Promise<{ job: MailJob; ok: true } | MailerErrorResult> {
-  const config = readConfigSecret(configId);
-  const parsedInput = sendMailInputSchema.parse({
-    attachments: [],
-    from: config.defaultFromAddress,
-    headers: {},
-    html: "<p>This is a Relanto test email.</p>",
-    messageId: `<${createId("testmail")}@relanto.local>`,
-    subject: "Relanto SMTP test email",
-    text: "This is a Relanto test email.",
-    to: recipientEmail,
-  } satisfies SendMailInput);
-  const resolvedInput: { from: string } & SendMailInput = {
-    ...parsedInput,
-    from: config.defaultFromAddress,
-  };
-  const job = createMailJob({
-    applicationId: config.applicationId,
-    auditActorId: actorId,
-    auditActorType: "systemAdmin",
-    auditMeta: {
-      applicationId: config.applicationId,
-      configId: config.id,
-      testMail: true,
-    },
-    configId: config.id,
-    deliveryMode: "direct",
-    eventMeta: { deliveryMode: "direct", testMail: true },
-    input: resolvedInput,
-    retentionPolicy: {
-      retainAttachmentsDays: 30,
-      retainErrorDetailsDays: 30,
-      retainFailedJobsDays: 30,
-      retainSentJobsDays: 30,
-    },
-    tokenId: null,
-    tokenKind: null,
-  });
-
-  const result = await processJobDetailed(job.id);
+): Promise<MailerErrorResult | { job: MailJob; ok: true }> {
+  const start = getDatabase()
+    .transaction(() => {
+      const record = getConfigRecord(configId);
+      return createDashboardTestClaim(actorId, recipientEmail, createId("testreq"), record);
+    })
+    .immediate();
+  const result = await processClaimedJobDetailed(start.job, start);
   const finalJob = result.job;
 
   if (finalJob.status === "sent") {
@@ -3226,6 +3562,170 @@ export async function sendSystemAdminTestMail(
     permanent: finalJob.errorPermanent ?? finalJob.status === "failed",
     providerResponseCode: finalJob.providerResponseCode,
   };
+}
+
+function createTestMailJob(
+  actorId: string,
+  config: SmtpConfigSecret,
+  recipientEmail: string,
+  initialClaim?: string,
+): MailJob {
+  const parsedInput = sendMailInputSchema.parse({
+    attachments: [],
+    from: config.defaultFromAddress,
+    headers: {},
+    html: "<p>This is a Relanto test email.</p>",
+    messageId: `<${createId("testmail")}@relanto.local>`,
+    subject: "Relanto SMTP test email",
+    text: "This is a Relanto test email.",
+    to: recipientEmail,
+  } satisfies SendMailInput);
+  const resolvedInput: SendMailInput & { from: string } = {
+    ...parsedInput,
+    from: config.defaultFromAddress,
+  };
+  return createMailJob({
+    applicationId: config.applicationId,
+    auditActorId: actorId,
+    auditActorType: "systemAdmin",
+    auditMeta: {
+      applicationId: config.applicationId,
+      configId: config.id,
+      testMail: true,
+    },
+    configId: config.id,
+    deliveryMode: "direct",
+    eventMeta: { deliveryMode: "direct", testMail: true },
+    initialClaim,
+    input: resolvedInput,
+    retentionPolicy: {
+      retainAttachmentsDays: 30,
+      retainErrorDetailsDays: 30,
+      retainFailedJobsDays: 30,
+      retainSentJobsDays: 30,
+    },
+    tokenId: null,
+    tokenKind: null,
+  });
+}
+
+type DashboardTestAttempt = {
+  jobId: string;
+  status: "expired" | MailJob["status"];
+};
+
+export function getDashboardTestConfig(
+  applicationId: string,
+): null | { id: string; revision: number } {
+  const row = databaseGet(
+    "SELECT id, dashboard_revision FROM smtp_configs WHERE application_id = ?",
+    applicationId,
+  );
+  return row ? { id: String(row.id), revision: Number(row.dashboard_revision) } : null;
+}
+
+export function getDashboardTestAttempt(applicationId: string): DashboardTestAttempt | null {
+  const row = databaseGet(
+    `SELECT attempts.job_id, jobs.status
+    FROM dashboard_test_attempts attempts
+    LEFT JOIN mail_jobs jobs ON jobs.id = attempts.job_id AND jobs.deleted_at IS NULL
+    LEFT JOIN smtp_configs config ON config.application_id = attempts.application_id
+    WHERE attempts.application_id = ?
+      AND (
+        jobs.status IN ('processing', 'delivery_uncertain')
+        OR (config.dashboard_revision = attempts.config_revision
+          AND (jobs.id IS NULL OR config.id = jobs.config_id))
+      )
+    ORDER BY jobs.status IS 'processing' DESC, attempts.created_at DESC, attempts.rowid DESC LIMIT 1`,
+    applicationId,
+  );
+  return row ? mapDashboardTestAttempt(row) : null;
+}
+
+function mapDashboardTestAttempt(row: DatabaseRecord): DashboardTestAttempt {
+  return {
+    jobId: String(row.job_id),
+    status: row.status === null ? "expired" : mailJobStatusSchema.parse(row.status),
+  };
+}
+
+export async function runDashboardTestMail({
+  actorId,
+  applicationId,
+  expectedConfig,
+  recipientEmail,
+  requestId,
+}: {
+  actorId: string;
+  applicationId: string;
+  expectedConfig: { id: string; revision: number };
+  recipientEmail: string;
+  requestId: string;
+}): Promise<DashboardTestAttempt> {
+  const start = getDatabase()
+    .transaction(() => {
+      const existing = databaseGet(
+        `SELECT attempts.job_id, jobs.status FROM dashboard_test_attempts attempts
+      LEFT JOIN mail_jobs jobs ON jobs.id = attempts.job_id AND jobs.deleted_at IS NULL
+      WHERE attempts.application_id = ? AND attempts.request_id = ?`,
+        applicationId,
+        requestId,
+      );
+      if (existing) {
+        return { attempt: mapDashboardTestAttempt(existing) };
+      }
+
+      const record = databaseGet(
+        "SELECT id, dashboard_revision FROM smtp_configs WHERE application_id = ?",
+        applicationId,
+      );
+      if (!record) {
+        throw new Error("SMTP config not found");
+      }
+
+      if (
+        record.id !== expectedConfig.id ||
+        record.dashboard_revision !== expectedConfig.revision
+      ) {
+        throw new Error("SMTP config changed before testing");
+      }
+      const active = getDashboardTestAttempt(applicationId);
+      if (active?.status === "processing") {
+        return { attempt: active };
+      }
+      return createDashboardTestClaim(actorId, recipientEmail, requestId, record);
+    })
+    .immediate();
+
+  if ("attempt" in start) {
+    return start.attempt;
+  }
+  const { job } = await processClaimedJobDetailed(start.job, {
+    config: start.config,
+    revision: start.revision,
+  });
+  return { jobId: job.id, status: job.status };
+}
+
+function createDashboardTestClaim(
+  actorId: string,
+  recipientEmail: string,
+  requestId: string,
+  record: DatabaseRecord,
+): { config: SmtpConfigSecret; job: MailJob; revision: number } {
+  const config = readConfigSecret(String(record.id));
+  const revision = Number(record.dashboard_revision);
+  const job = createTestMailJob(actorId, config, recipientEmail, nowIso());
+  databaseRun(
+    `INSERT INTO dashboard_test_attempts (application_id, request_id, job_id, config_revision, created_at)
+    VALUES (?, ?, ?, ?, ?)`,
+    config.applicationId,
+    requestId,
+    job.id,
+    revision,
+    job.createdAt,
+  );
+  return { config, job, revision };
 }
 
 /**
@@ -3331,6 +3831,10 @@ export function retryJob(
   actorType: "systemAdmin" | ActorType,
   jobId: string,
 ): MailJob {
+  if (isDashboardTestJob(jobId)) {
+    throw new Error("Send a new test mail from the application instead");
+  }
+
   const job = getJob(jobId);
 
   if (!["delivery_uncertain", "failed"].includes(job.status)) {
@@ -3352,6 +3856,7 @@ export function retryJob(
       error_permanent = NULL,
       error_code = NULL,
       provider_response_code = NULL,
+      handoff_started_at = NULL,
       updated_at = ?
     WHERE id = ?`,
       "queued",
@@ -3405,23 +3910,105 @@ export function deleteJob(
   })();
 }
 
+const HANDOFF_INTERRUPTED_ERROR_CODE = "handoff_interrupted";
+const HANDOFF_INTERRUPTED_MESSAGE =
+  "Process was interrupted after the SMTP handoff started; the message may already have been delivered.";
+
 /**
- * Resets all jobs stuck in `processing` status back to `queued`.
+ * Moves `processing` jobs whose SMTP handoff marker is set to `delivery_uncertain`.
+ *
+ * Shared by {@link reclaimStuckProcessingJobs} and {@link reapTimedOutProcessingJobs}.
+ * Such a job may already have been accepted by the relay, so it is never resent
+ * automatically; operators resolve it through the manual retry. `retry_count` stays
+ * unchanged. Must run inside a transaction.
+ *
+ * @param now - ISO timestamp used as the new `updated_at` value.
+ * @param extraCondition - Additional SQL condition (e.g. the reaper cutoff).
+ * @param parameters - Bound parameters for `extraCondition`.
+ * @returns The IDs of the jobs marked `delivery_uncertain`.
+ */
+function markHandoffInterruptedJobsUncertain(
+  now: string,
+  extraCondition: string,
+  ...parameters: Array<null | number | string>
+): string[] {
+  const rows = databaseAll(
+    `UPDATE mail_jobs
+    SET
+      status = 'delivery_uncertain',
+      error_code = ?,
+      last_error = ?,
+      error_category = 'unknown',
+      error_permanent = 0,
+      provider_response_code = NULL,
+      next_retry_at = NULL,
+      processing_started_at = NULL,
+      handoff_started_at = NULL,
+      updated_at = ?
+    WHERE status = 'processing'
+      AND deleted_at IS NULL
+      AND handoff_started_at IS NOT NULL
+      ${extraCondition}
+    RETURNING id`,
+    HANDOFF_INTERRUPTED_ERROR_CODE,
+    HANDOFF_INTERRUPTED_MESSAGE,
+    now,
+    ...parameters,
+  );
+
+  return rows.map((record) => String(record.id));
+}
+
+function interruptDashboardTests(now: string, cutoff: string): void {
+  for (const record of databaseAll(
+    `UPDATE mail_jobs SET status = 'failed', last_error = 'Test interrupted before SMTP handoff',
+      processing_started_at = NULL, updated_at = ?
+    WHERE status = 'processing' AND deleted_at IS NULL AND handoff_started_at IS NULL
+      AND processing_started_at <= ?
+      AND EXISTS (SELECT 1 FROM dashboard_test_attempts WHERE job_id = mail_jobs.id)
+    RETURNING id`,
+    now,
+    cutoff,
+  )) {
+    writeJobEvent(String(record.id), "failed", { interrupted: true });
+  }
+}
+
+/**
+ * Recovers all jobs stuck in `processing` status on worker startup.
  *
  * In the single-process SQLite setup, any job still marked `processing` at boot was
  * orphaned by a crash or hard kill between the claim write and the final status update.
  * This function is called once on worker startup, before the tick loop begins, so no
- * such jobs are silently abandoned.
+ * such jobs are silently abandoned. In one transaction:
+ *
+ * - jobs without a handoff marker never reached `sendMail` and return to `queued`;
+ * - jobs with a handoff marker may already have been delivered and become
+ *   `delivery_uncertain` with `error_code = "handoff_interrupted"` instead of being resent.
  *
  * @param now - ISO timestamp used as the new `updated_at` value for reclaimed rows.
- * @returns The number of jobs that were reclaimed.
+ * @returns The number of jobs requeued and the number marked `delivery_uncertain`.
  */
-export function reclaimStuckProcessingJobs(now = nowIso()): number {
+export function reclaimStuckProcessingJobs(now = nowIso()): {
+  requeued: number;
+  uncertain: number;
+} {
   return getDatabase().transaction(() => {
+    const uncertainIds = markHandoffInterruptedJobsUncertain(now, "");
+
+    for (const jobId of uncertainIds) {
+      writeJobEvent(jobId, "delivery_uncertain", {
+        handoffInterrupted: true,
+        reclaimedOnStartup: true,
+      });
+    }
+
+    interruptDashboardTests(now, now);
+
     const reclaimed = databaseAll(
       `UPDATE mail_jobs
-    SET status = ?, processing_started_at = NULL, updated_at = ?
-    WHERE status = ? AND deleted_at IS NULL
+    SET status = ?, processing_started_at = NULL, handoff_started_at = NULL, updated_at = ?
+    WHERE status = ? AND deleted_at IS NULL AND handoff_started_at IS NULL
     RETURNING id`,
       "queued",
       now,
@@ -3432,35 +4019,56 @@ export function reclaimStuckProcessingJobs(now = nowIso()): number {
       writeJobEvent(String(record.id), "queued", { reclaimedOnStartup: true });
     }
 
-    return reclaimed.length;
+    return { requeued: reclaimed.length, uncertain: uncertainIds.length };
   })();
 }
 
 /**
- * Moves jobs that have been in `processing` status longer than `timeoutMs` back to
- * `retry_scheduled`, so the worker can attempt them again on the next tick.
+ * Recovers jobs that have been in `processing` status longer than `timeoutMs`.
  *
  * A job becomes stuck in `processing` when the worker crashes after claiming it but
  * before recording the outcome. Unlike {@link reclaimStuckProcessingJobs} (which runs
  * once at startup), this function is called on every worker tick to catch jobs that
- * time out after a crash-free start.
+ * time out after a crash-free start. In one transaction:
+ *
+ * - timed-out jobs without a handoff marker move to `retry_scheduled`, so the worker
+ *   can attempt them again on the next tick;
+ * - timed-out jobs with a handoff marker become `delivery_uncertain` with
+ *   `error_code = "handoff_interrupted"`, so a send that may still be in flight or
+ *   already delivered is not repeated automatically.
  *
  * @param now - ISO timestamp for both the cutoff calculation and new `updated_at` values.
  * @param timeoutMs - Maximum milliseconds a job may remain in `processing` before being reaped.
- * @returns The number of jobs moved to `retry_scheduled`.
+ * @returns The number of jobs moved to `retry_scheduled` and the number marked `delivery_uncertain`.
  */
 export function reapTimedOutProcessingJobs(
   now = nowIso(),
   timeoutMs = getProcessingTimeoutMs(),
-): number {
+): { rescheduled: number; uncertain: number } {
   const cutoff = new Date(new Date(now).getTime() - timeoutMs).toISOString();
 
   return getDatabase().transaction(() => {
+    const uncertainIds = markHandoffInterruptedJobsUncertain(
+      now,
+      "AND processing_started_at IS NOT NULL AND processing_started_at <= ?",
+      cutoff,
+    );
+
+    for (const jobId of uncertainIds) {
+      writeJobEvent(jobId, "delivery_uncertain", {
+        handoffInterrupted: true,
+        reapedAfterTimeoutMs: timeoutMs,
+      });
+    }
+
+    interruptDashboardTests(now, cutoff);
+
     const reaped = databaseAll(
       `UPDATE mail_jobs
     SET status = ?, next_retry_at = ?, updated_at = ?
     WHERE status = ?
       AND deleted_at IS NULL
+      AND handoff_started_at IS NULL
       AND processing_started_at IS NOT NULL
       AND processing_started_at <= ?
     RETURNING id`,
@@ -3475,7 +4083,7 @@ export function reapTimedOutProcessingJobs(
       writeJobEvent(String(record.id), "retry_scheduled", { reapedAfterTimeoutMs: timeoutMs });
     }
 
-    return reaped.length;
+    return { rescheduled: reaped.length, uncertain: uncertainIds.length };
   })();
 }
 
@@ -3483,7 +4091,7 @@ function claimJobById(jobId: string, now: string): MailJob | undefined {
   const claimed = getDatabase().transaction(() => {
     const claimedRow = databaseGet(
       `UPDATE mail_jobs
-    SET status = ?, processing_started_at = ?, updated_at = ?
+    SET status = ?, processing_started_at = ?, handoff_started_at = NULL, updated_at = ?
     WHERE id = ?
       AND deleted_at IS NULL
       AND ${isJobDueConditionSql()}
@@ -3515,11 +4123,12 @@ function claimNextDueJob(now: string): MailJob | undefined {
   const jobId = getDatabase().transaction(() => {
     const claimed = databaseGet(
       `UPDATE mail_jobs
-    SET status = ?, processing_started_at = ?, updated_at = ?
+    SET status = ?, processing_started_at = ?, handoff_started_at = NULL, updated_at = ?
     WHERE id = (
       SELECT queued_jobs.id
       FROM mail_jobs queued_jobs
       WHERE queued_jobs.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM dashboard_test_attempts WHERE job_id = queued_jobs.id)
         AND ${isJobDueConditionSql("queued_jobs")}
       ORDER BY queued_jobs.created_at ASC
       LIMIT 1
@@ -3548,39 +4157,194 @@ function claimNextDueJob(now: string): MailJob | undefined {
   return getJob(jobId);
 }
 
+/**
+ * Commits the SMTP handoff marker for the current attempt immediately before the first
+ * `sendMail`. The write only matches while the job is still `processing`, carries no
+ * marker yet and is still owned by the claim that started this attempt.
+ *
+ * @param jobId - The claimed job.
+ * @param claimedAt - The `processing_started_at` written by this attempt's claim.
+ * @returns The marker value `:t` that was written.
+ * @throws {HandoffAbortedError} If no row matched, i.e. the attempt no longer owns the job.
+ */
+function beginSmtpHandoff(jobId: string, claimedAt: null | string): string {
+  const handoffStartedAt = nowIso();
+  const marked = databaseGet(
+    `UPDATE mail_jobs
+    SET handoff_started_at = ?
+    WHERE id = ?
+      AND status = 'processing'
+      AND handoff_started_at IS NULL
+      AND processing_started_at IS ?
+    RETURNING id`,
+    handoffStartedAt,
+    jobId,
+    claimedAt,
+  );
+
+  if (!marked) {
+    throw new HandoffAbortedError();
+  }
+
+  return handoffStartedAt;
+}
+
+/**
+ * Checks before a fallback `sendMail` that the job is still `processing` with this
+ * attempt's handoff marker, i.e. no recovery path classified it in the meantime.
+ *
+ * @param jobId - The job of this attempt.
+ * @param handoffStartedAt - The marker value `:t` written by this attempt.
+ * @returns `true` while this attempt still owns the job.
+ */
+function isSmtpHandoffStillOwned(jobId: string, handoffStartedAt: string): boolean {
+  return (
+    databaseGet(
+      `SELECT id FROM mail_jobs
+    WHERE id = ? AND status = 'processing' AND handoff_started_at = ?`,
+      jobId,
+      handoffStartedAt,
+    ) !== undefined
+  );
+}
+
+/**
+ * Records the outcome of a send whose final write no longer matched the job, because a
+ * recovery path, a newer attempt or an operator already changed it. Only a `job_events`
+ * entry is written under the job's current status; no status, error text or log line.
+ *
+ * @param jobId - The job whose late outcome is recorded.
+ * @param details - Event details (`lateOutcome` plus classification fields, never error text).
+ */
+function recordLateOutcome(jobId: string, details: Record<string, unknown>): void {
+  const current = databaseGet("SELECT status FROM mail_jobs WHERE id = ?", jobId);
+
+  if (!current) {
+    return;
+  }
+
+  writeJobEvent(jobId, String(current.status), details);
+}
+
+function lateErrorDetails(classified: MailerErrorResult): Record<string, unknown> {
+  return {
+    code: classified.code,
+    lateOutcome: "error",
+    permanent: classified.permanent,
+    providerResponseCode: classified.providerResponseCode,
+  };
+}
+
+/**
+ * Sends a claimed job and records the outcome.
+ *
+ * Immediately before the first `sendMail` the attempt commits the handoff marker
+ * (`handoff_started_at`), bound to this attempt's claim; before each fallback target it
+ * re-checks that the marker is still in place. If either check finds that the attempt no
+ * longer owns the job, the attempt aborts without calling `sendMail`, without a final
+ * write and without a log line, and returns the current job.
+ *
+ * The final writes are guarded against this attempt's marker (NULL-safe, so failures
+ * before the handoff are still recorded) and clear it. The success write also matches a
+ * job that a recovery path already moved to `delivery_uncertain`. A final write that
+ * matches no row only adds a `lateOutcome` job event.
+ *
+ * @param job - The job as returned by the claim of this attempt.
+ * @param test - SMTP snapshot and revision used for an interactive test.
+ * @param test.config - Snapshot used for the sender and transport.
+ * @param test.revision - Configuration revision captured at claim time.
+ * @returns The current job, plus the classified error when this attempt recorded a failure.
+ */
 async function processClaimedJobDetailed(
   job: MailJob,
+  test?: { config: SmtpConfigSecret; revision: number },
 ): Promise<{ error?: MailerErrorResult; job: MailJob }> {
   const jobId = job.id;
-  const config = readConfigSecret(job.configId);
-  const attempt = await withResolvedSmtpTargets(config, "send", async (target) => {
-    const transport = createTransportForConfig(config, target);
-    try {
-      return await transport.sendMail({
-        attachments: job.attachments.map((attachment) => ({
-          cid: attachment.cid,
-          content: Buffer.from(attachment.contentBase64, "base64"),
-          contentDisposition: attachment.contentDisposition,
-          contentType: attachment.contentType,
-          filename: attachment.filename,
-        })),
-        from: job.from,
-        headers: job.headers,
-        html: job.html,
-        messageId: job.messageId,
-        subject: job.subject,
-        text: job.text,
-        to: job.to,
-      });
-    } finally {
-      transport.close();
+  const claimedAt = job.processingStartedAt ?? null;
+  const config = test?.config ?? readConfigSecret(job.configId);
+  const handoff: { startedAt: null | string } = { startedAt: null };
+  let previousTargetError: unknown;
+
+  const attempt = await withResolvedSmtpTargets(
+    config,
+    "send",
+    async (target) => {
+      if (handoff.startedAt === null) {
+        handoff.startedAt = test
+          ? getDatabase()
+              .transaction(() => {
+                if (
+                  !databaseGet(
+                    "SELECT id FROM smtp_configs WHERE id = ? AND dashboard_revision = ?",
+                    job.configId,
+                    test.revision,
+                  )
+                ) {
+                  throw new Error("SMTP configuration changed before the test could send");
+                }
+                return beginSmtpHandoff(jobId, claimedAt);
+              })
+              .immediate()
+          : beginSmtpHandoff(jobId, claimedAt);
+      } else if (!isSmtpHandoffStillOwned(jobId, handoff.startedAt)) {
+        // A recovery path classified the job while the previous target was failing:
+        // keep that target's classified failure as an event, then stop without a fallback send.
+        if (previousTargetError !== undefined) {
+          const previousClassified = classifyMailerError(previousTargetError);
+          getDatabase().transaction(() => {
+            recordLateOutcome(jobId, lateErrorDetails(previousClassified));
+          })();
+        }
+        throw new HandoffAbortedError();
+      }
+
+      previousTargetError = undefined;
+
+      const transport = createTransportForConfig(config, target);
+      try {
+        return await transport.sendMail({
+          attachments: job.attachments.map((attachment) => ({
+            cid: attachment.cid,
+            content: Buffer.from(attachment.contentBase64, "base64"),
+            contentDisposition: attachment.contentDisposition,
+            contentType: attachment.contentType,
+            filename: attachment.filename,
+          })),
+          from: job.from,
+          headers: job.headers,
+          html: job.html,
+          messageId: job.messageId,
+          subject: job.subject,
+          text: job.text,
+          to: job.to,
+        });
+      } catch (error) {
+        previousTargetError = error;
+        throw error;
+      } finally {
+        transport.close();
+      }
+    },
+    test === undefined,
+  ).catch((error: unknown) => {
+    if (error instanceof HandoffAbortedError) {
+      return null;
     }
+
+    throw error;
   });
+
+  if (attempt === null) {
+    // This attempt no longer owns the job: no send, no final write, no log line.
+    return { job: getJob(jobId) };
+  }
 
   if (attempt.ok) {
     const result = attempt.value;
-    getDatabase().transaction(() => {
-      databaseRun(
+    const providerMessageId = result.messageId || null;
+    const sentAt = nowIso();
+    const sentRecorded = getDatabase().transaction(() => {
+      const updated = databaseGet(
         `UPDATE mail_jobs
       SET
         status = ?,
@@ -3592,17 +4356,52 @@ async function processClaimedJobDetailed(
         error_permanent = NULL,
         error_code = NULL,
         provider_response_code = NULL,
+        handoff_started_at = NULL,
         updated_at = ?
-      WHERE id = ?`,
+      WHERE id = ?
+        AND (
+          (status = 'processing' AND handoff_started_at IS ?)
+          OR status = 'delivery_uncertain'
+        )
+      RETURNING id`,
         "sent",
-        result.messageId || null,
-        nowIso(),
-        nowIso(),
+        providerMessageId,
+        sentAt,
+        sentAt,
         jobId,
+        handoff.startedAt,
       );
-      writeJobEvent(jobId, "sent", { providerMessageId: result.messageId || null });
+
+      if (!updated) {
+        recordLateOutcome(jobId, { lateOutcome: "sent", providerMessageId });
+        return false;
+      }
+
+      if (test) {
+        databaseRun(
+          `INSERT INTO dashboard_test_success (application_id, config_id, config_revision)
+          SELECT application_id, id, dashboard_revision FROM smtp_configs
+          WHERE id = ? AND application_id = ? AND dashboard_revision = ?
+          ON CONFLICT(application_id) DO UPDATE SET
+            config_id = excluded.config_id, config_revision = excluded.config_revision`,
+          job.configId,
+          job.applicationId,
+          test.revision,
+        );
+      } else if (job.tokenKind === "application" && job.tokenId) {
+        databaseRun(
+          "INSERT OR IGNORE INTO dashboard_send_ledger (job_id, sent_at) VALUES (?, ?)",
+          jobId,
+          sentAt,
+        );
+      }
+      writeJobEvent(jobId, "sent", { providerMessageId });
+      return true;
     })();
-    logJobResult({ jobId, retryCount: job.retryCount, status: "sent" });
+
+    if (sentRecorded) {
+      logJobResult({ jobId, retryCount: job.retryCount, status: "sent" });
+    }
 
     return { job: getJob(jobId) };
   }
@@ -3612,14 +4411,19 @@ async function processClaimedJobDetailed(
   const nextRetryAt = classified.permanent
     ? null
     : new Date(Date.now() + calculateRetryDelayMs(job.retryCount)).toISOString();
-  const nextStatus = classified.permanent
-    ? "failed"
-    : retryCount >= 5
+  const nextStatus =
+    test && !classified.permanent && handoff.startedAt !== null
       ? "delivery_uncertain"
-      : "retry_scheduled";
+      : classified.permanent || test
+        ? "failed"
+        : retryCount >= 5
+          ? "delivery_uncertain"
+          : "retry_scheduled";
 
-  getDatabase().transaction(() => {
-    databaseRun(
+  const errorRecorded = getDatabase().transaction(() => {
+    // NULL-safe guard: without a marker (failure before the handoff) the write is
+    // additionally bound to this attempt's claim, so it cannot overwrite a newer attempt.
+    const updated = databaseGet(
       `UPDATE mail_jobs
     SET
       status = ?,
@@ -3630,8 +4434,13 @@ async function processClaimedJobDetailed(
       error_permanent = ?,
       error_code = ?,
       provider_response_code = ?,
+      handoff_started_at = NULL,
       updated_at = ?
-    WHERE id = ?`,
+    WHERE id = ?
+      AND status = 'processing'
+      AND handoff_started_at IS ?
+      AND (? IS NOT NULL OR processing_started_at IS ?)
+    RETURNING id`,
       nextStatus,
       retryCount,
       nextStatus === "retry_scheduled" ? nextRetryAt : null,
@@ -3642,14 +4451,28 @@ async function processClaimedJobDetailed(
       classified.providerResponseCode || null,
       nowIso(),
       jobId,
+      handoff.startedAt,
+      handoff.startedAt,
+      claimedAt,
     );
+
+    if (!updated) {
+      recordLateOutcome(jobId, lateErrorDetails(classified));
+      return false;
+    }
 
     writeJobEvent(jobId, nextStatus, {
       code: classified.code,
       permanent: classified.permanent,
       providerResponseCode: classified.providerResponseCode,
     });
+    return true;
   })();
+
+  if (!errorRecorded) {
+    return { job: getJob(jobId) };
+  }
+
   logJobResult({
     errorCategory: classified.category,
     errorCode: classified.code,
@@ -3695,6 +4518,8 @@ export function resetSmtpTestDependencies(): void {
  * @param now - ISO timestamp used as the reference point for all cutoff calculations.
  */
 export function runRetention(now = nowIso()): void {
+  const cutoff = dashboardSendCutoff(new Date(now));
+  databaseRun("DELETE FROM dashboard_send_ledger WHERE sent_at <= ?", cutoff);
   applyJobRetention(now);
   applyApiFailureRetention(getApiFailureRetentionDays(), now);
 }
@@ -3708,13 +4533,25 @@ export function runRetention(now = nowIso()): void {
  * atomically via a conditional UPDATE to prevent double-processing.
  *
  * @param limit - Maximum number of jobs to process in this tick. Defaults to 10.
+ * @param options - Optional controls for this tick.
+ * @param options.shouldStop - Checked before every claim, never after one. When it
+ *   returns `true`, the tick stops without claiming another job. A job that has
+ *   already been claimed always finishes processing; jobs not yet claimed stay
+ *   `queued` or `retry_scheduled` for a later tick.
  * @returns The final state of each processed job.
  */
-export async function processDueJobs(limit = 10): Promise<MailJob[]> {
+export async function processDueJobs(
+  limit = 10,
+  options: { shouldStop?: () => boolean } = {},
+): Promise<MailJob[]> {
   reapTimedOutProcessingJobs();
   const processed: MailJob[] = [];
 
   for (let index = 0; index < limit; index += 1) {
+    if (options.shouldStop?.()) {
+      break;
+    }
+
     const claimedJob = claimNextDueJob(nowIso());
 
     if (!claimedJob) {
@@ -3757,27 +4594,4 @@ export async function processJob(jobId: string): Promise<MailJob> {
   }
 
   return processClaimedJob(claimedJob);
-}
-
-async function processJobDetailed(
-  jobId: string,
-): Promise<{ error?: MailerErrorResult; job: MailJob }> {
-  const current = getJob(jobId);
-
-  if (
-    current.deletedAt ||
-    current.status === "paused" ||
-    current.status === "sent" ||
-    current.status === "processing"
-  ) {
-    return { job: current };
-  }
-
-  const claimedJob = claimJobById(jobId, nowIso());
-
-  if (!claimedJob) {
-    return { job: getJob(jobId) };
-  }
-
-  return processClaimedJobDetailed(claimedJob);
 }

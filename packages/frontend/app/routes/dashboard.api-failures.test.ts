@@ -25,10 +25,6 @@ vi.mock("../lib/server/bootstrap.server", () => ({
   ensureRuntimeStarted: () => undefined,
 }));
 
-vi.mock("../lib/i18n", () => ({
-  activateServerI18n: vi.fn().mockResolvedValue(undefined),
-}));
-
 vi.mock("../lib/i18n/detectLocale.server", () => ({
   resolveLocaleFromRequest: vi.fn(() => "en"),
 }));

@@ -3,7 +3,14 @@ import type { MetaDescriptor } from "react-router";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "./config";
 
 /** Seiten-ID für die statische Label-Map. */
-export type RouteMetaPage = "api-failures" | "auth-callback" | "dashboard" | "login";
+export type RouteMetaPage =
+  | "api-failures"
+  | "applications"
+  | "auth-callback"
+  | "dashboard"
+  | "jobs"
+  | "login"
+  | "owners";
 
 type PageLabels = {
   description?: string;
@@ -13,42 +20,47 @@ type PageLabels = {
 /**
  * Statische Titel- und Description-Map für alle UI-Routen.
  *
- * Strategie-Begründung: `meta` ist eine synchrone Funktion, `loadMessages()`
- * ist jedoch async. `translate()` greift auf den aktiven i18n-Kontext über
- * `getI18n()` zurück, der client-seitig (vor `syncClientI18n`) nicht
- * zuverlässig gesetzt ist. Eine statische Map ist deterministisch, ohne
- * Seiteneffekte und sowohl server- als auch client-seitig korrekt.
+ * Strategie-Begründung: `meta` liest die Locale aus den Loader-Daten der
+ * Root-Route und hängt damit nicht vom aktiven Palamedes-i18n-Kontext ab.
+ * Eine statische Map ist deterministisch, ohne Seiteneffekte und sowohl
+ * server- als auch client-seitig korrekt.
  */
 const PAGE_LABELS: Record<Locale, Record<RouteMetaPage, PageLabels>> = {
   de: {
     "api-failures": {
       title: "API-Fehler — Relanto",
     },
+    applications: { title: "Anwendungen — Relanto" },
     "auth-callback": {
       title: "Wird angemeldet … — Relanto",
     },
     dashboard: {
       title: "Verwaltung — Relanto",
     },
+    jobs: { title: "Jobs — Relanto" },
     login: {
       description: "Melde dich mit Pocket ID an, um die Relanto-Mailer-Verwaltung zu nutzen.",
       title: "Anmeldung — Relanto",
     },
+    owners: { title: "Verantwortliche — Relanto" },
   },
   en: {
     "api-failures": {
       title: "API Failures — Relanto",
     },
+    applications: { title: "Applications — Relanto" },
     "auth-callback": {
       title: "Signing in … — Relanto",
     },
     dashboard: {
       title: "Administration — Relanto",
     },
+    jobs: { title: "Jobs — Relanto" },
     login: {
       description: "Sign in with Pocket ID to manage Relanto mailer administration.",
       title: "Sign In — Relanto",
     },
+    owners: { title: "Owners — Relanto" },
   },
 };
 
@@ -58,7 +70,7 @@ const PAGE_LABELS: Record<Locale, Record<RouteMetaPage, PageLabels>> = {
  * @returns Die aktive Locale oder DEFAULT_LOCALE als Fallback.
  */
 export function getLocaleFromMatches(
-  matches: ReadonlyArray<{ id: string; loaderData?: unknown } | undefined>,
+  matches: ReadonlyArray<undefined | { id: string; loaderData?: unknown }>,
 ): Locale {
   const rootMatch = matches.find((m) => m?.id === "root");
   const loaderData = rootMatch?.loaderData;
@@ -83,7 +95,7 @@ export function getLocaleFromMatches(
  * @returns Array mit meta-Deskriptoren für die Seite.
  */
 export function buildPageMeta(
-  matches: ReadonlyArray<{ id: string; loaderData?: unknown } | undefined>,
+  matches: ReadonlyArray<undefined | { id: string; loaderData?: unknown }>,
   page: RouteMetaPage,
 ): MetaDescriptor[] {
   const locale = getLocaleFromMatches(matches);

@@ -1,17 +1,8 @@
-/* cspell:ignore Pipeable */
-import type { RenderToPipeableStreamOptions } from "react-dom/server";
 import type { EntryContext, RouterContextProvider } from "react-router";
 
-import { createReadableStreamFromReadable } from "@react-router/node";
-import { isbot } from "isbot";
-import { PassThrough } from "node:stream";
-import { renderToPipeableStream } from "react-dom/server";
-import { ServerRouter } from "react-router";
+import { i18n, STREAM_TIMEOUT_MS } from "./lib/i18n/i18n.server";
 
-const STREAM_ABORT_DELAY_MS = 1000;
-const STATUS_INTERNAL_SERVER_ERROR = 500;
-
-export const streamTimeout = 5000;
+export const streamTimeout = STREAM_TIMEOUT_MS;
 
 export const contentSecurityPolicy = [
   "default-src 'self'",
@@ -43,70 +34,23 @@ export function applySecurityHeaders(
 }
 
 // React Router calls the server entry with this five-argument signature.
+// The Palamedes adapter renders the document inside the request i18n scope and
+// injects the locale's catalog import map.
 // eslint-disable-next-line max-params
-export default function handleRequest(
+export default async function handleRequest(
   request: Request,
   responseStatusCode: number,
   responseHeaders: Headers,
   routerContext: EntryContext,
-  _loadContext: RouterContextProvider,
-): Promise<Response> | Response {
+  loadContext: RouterContextProvider,
+): Promise<Response> {
   applySecurityHeaders(responseHeaders);
-  let statusCode = responseStatusCode;
 
-  if (request.method.toUpperCase() === "HEAD") {
-    return new Response(null, {
-      headers: responseHeaders,
-      status: statusCode,
-    });
-  }
-
-  return new Promise((resolve, reject) => {
-    let shellRendered = false;
-    const userAgent = request.headers.get("user-agent");
-    const readyOption: keyof RenderToPipeableStreamOptions =
-      (userAgent !== null && isbot(userAgent)) || routerContext.isSpaMode
-        ? "onAllReady"
-        : "onShellReady";
-    let timeoutId: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
-      abort();
-    }, streamTimeout + STREAM_ABORT_DELAY_MS);
-
-    const { abort, pipe } = renderToPipeableStream(
-      <ServerRouter context={routerContext} url={request.url} />,
-      {
-        onError(error: unknown) {
-          statusCode = STATUS_INTERNAL_SERVER_ERROR;
-
-          if (shellRendered) {
-            console.error(error);
-          }
-        },
-        onShellError(error: unknown) {
-          reject(error instanceof Error ? error : new Error("Shell rendering failed"));
-        },
-        [readyOption]() {
-          shellRendered = true;
-          const body = new PassThrough({
-            final(callback) {
-              clearTimeout(timeoutId);
-              timeoutId = undefined;
-              callback();
-            },
-          });
-          const stream = createReadableStreamFromReadable(body);
-
-          responseHeaders.set("Content-Type", "text/html");
-          pipe(body);
-
-          resolve(
-            new Response(stream, {
-              headers: responseHeaders,
-              status: statusCode,
-            }),
-          );
-        },
-      },
-    );
-  });
+  return i18n.handleRequest(
+    request,
+    responseStatusCode,
+    responseHeaders,
+    routerContext,
+    loadContext,
+  );
 }

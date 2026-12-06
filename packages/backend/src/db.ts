@@ -1,8 +1,9 @@
 /* cspell:ignore oxlint */
 /* oxlint-disable no-magic-numbers -- Migration versions are historical SQLite schema constants. */
-/* eslint-disable @typescript-eslint/no-unsafe-type-assertion, max-lines, max-lines-per-function, unicorn/prevent-abbreviations -- Legacy SQLite schema and migrations stay together; better-sqlite3 returns untyped rows at the database boundary. */
+/* eslint-disable @typescript-eslint/no-unsafe-type-assertion, max-lines, max-lines-per-function -- Legacy SQLite schema and migrations stay together; better-sqlite3 returns untyped rows at the database boundary. */
 import BetterSqlite3 from "better-sqlite3";
 
+import { migrateDashboardDelivery } from "./dashboard-delivery-schema.js";
 import { getMailerDbPath as getMailerDatabasePath, getSendRateLimitPerMinute } from "./env.js";
 
 type DatabaseSync = InstanceType<typeof BetterSqlite3>;
@@ -15,8 +16,8 @@ function execute(databaseInstance: DatabaseSync, sql: string): void {
 
 function getUserVersion(databaseInstance: DatabaseSync): number {
   const result = databaseInstance.prepare("PRAGMA user_version").get() as
-    | { user_version?: number }
-    | undefined;
+    | undefined
+    | { user_version?: number };
 
   return result?.user_version ?? 0;
 }
@@ -28,7 +29,7 @@ function setUserVersion(databaseInstance: DatabaseSync, version: number): void {
 function tableExists(databaseInstance: DatabaseSync, tableName: string): boolean {
   const row = databaseInstance
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
-    .get(tableName) as { name?: string } | undefined;
+    .get(tableName) as undefined | { name?: string };
 
   return row?.name === tableName;
 }
@@ -175,6 +176,7 @@ function initializeSchema(databaseInstance: DatabaseSync): void {
         updated_at TEXT NOT NULL,
         accepted_at TEXT,
         processing_started_at TEXT,
+        handoff_started_at TEXT,
         sent_at TEXT,
         deleted_at TEXT
       );
@@ -661,6 +663,38 @@ function migrateLegacyTlsVersionSchema(databaseInstance: DatabaseSync): void {
   setUserVersion(databaseInstance, 12);
 }
 
+/**
+ * Adds the internal SMTP handoff marker `mail_jobs.handoff_started_at` (schema version 13).
+ *
+ * The worker sets the marker immediately before handing a message to the SMTP transport.
+ * Jobs that are still `processing` at upgrade time get the marker backfilled, so the first
+ * startup reclaim after the upgrade treats them as possibly delivered instead of resending them.
+ *
+ * @param databaseInstance - The SQLite connection to migrate.
+ */
+function migrateHandoffMarkerSchema(databaseInstance: DatabaseSync): void {
+  const userVersion = getUserVersion(databaseInstance);
+
+  if (userVersion >= 13) {
+    return;
+  }
+
+  if (!hasColumn(databaseInstance, "mail_jobs", "handoff_started_at")) {
+    execute(databaseInstance, "ALTER TABLE mail_jobs ADD COLUMN handoff_started_at TEXT");
+  }
+
+  execute(
+    databaseInstance,
+    `
+      UPDATE mail_jobs
+      SET handoff_started_at = COALESCE(processing_started_at, updated_at)
+      WHERE status = 'processing'
+    `,
+  );
+
+  setUserVersion(databaseInstance, 13);
+}
+
 function migrateLegacySchema(databaseInstance: DatabaseSync): void {
   const userVersion = getUserVersion(databaseInstance);
 
@@ -1057,6 +1091,69 @@ function configureConnection(databaseInstance: DatabaseSync): void {
   databaseInstance.pragma("synchronous = NORMAL");
 }
 
+function migrateDashboardSetupSchema(databaseInstance: DatabaseSync): void {
+  databaseInstance
+    .transaction(() => {
+      if (!hasColumn(databaseInstance, "applications", "external_reference")) {
+        execute(databaseInstance, "ALTER TABLE applications ADD COLUMN external_reference TEXT");
+      }
+      if (!hasColumn(databaseInstance, "applications", "dashboard_smtp_required")) {
+        execute(
+          databaseInstance,
+          "ALTER TABLE applications ADD COLUMN dashboard_smtp_required INTEGER NOT NULL DEFAULT 0",
+        );
+      }
+      if (!hasColumn(databaseInstance, "smtp_configs", "dashboard_revision")) {
+        execute(
+          databaseInstance,
+          "ALTER TABLE smtp_configs ADD COLUMN dashboard_revision INTEGER NOT NULL DEFAULT 0",
+        );
+      }
+
+      execute(
+        databaseInstance,
+        `
+        CREATE TABLE IF NOT EXISTS dashboard_setup_drafts (
+          id TEXT PRIMARY KEY NOT NULL,
+          subject TEXT NOT NULL,
+          application_admin_id TEXT REFERENCES application_admins(id),
+          application_id TEXT UNIQUE REFERENCES applications(id) ON DELETE CASCADE,
+          revision INTEGER NOT NULL DEFAULT 0,
+          smtp_input_json TEXT,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS dashboard_setup_drafts_subject_updated_at
+          ON dashboard_setup_drafts(subject, updated_at) WHERE application_id IS NULL;
+
+        CREATE TABLE IF NOT EXISTS dashboard_test_success (
+          application_id TEXT PRIMARY KEY NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+          config_id TEXT NOT NULL,
+          config_revision INTEGER NOT NULL
+        );
+
+        CREATE TRIGGER IF NOT EXISTS smtp_configs_dashboard_revision
+        AFTER UPDATE ON smtp_configs
+        WHEN OLD.host IS NOT NEW.host OR OLD.port IS NOT NEW.port
+          OR OLD.username IS NOT NEW.username
+          OR OLD.password_encrypted IS NOT NEW.password_encrypted
+          OR OLD.secure IS NOT NEW.secure OR OLD.require_tls IS NOT NEW.require_tls
+          OR OLD.min_tls_version IS NOT NEW.min_tls_version
+          OR OLD.default_from_address IS NOT NEW.default_from_address
+          OR OLD.connection_timeout_ms IS NOT NEW.connection_timeout_ms
+          OR OLD.greeting_timeout_ms IS NOT NEW.greeting_timeout_ms
+          OR OLD.socket_timeout_ms IS NOT NEW.socket_timeout_ms
+          OR OLD.send_rate_limit_per_minute IS NOT NEW.send_rate_limit_per_minute
+          OR OLD.disabled_at IS NOT NEW.disabled_at
+        BEGIN
+          UPDATE smtp_configs SET dashboard_revision = OLD.dashboard_revision + 1
+          WHERE id = NEW.id;
+        END;
+      `,
+      );
+    })
+    .immediate();
+}
+
 function migrateDatabase(databaseInstance: DatabaseSync): void {
   migrateLegacySchema(databaseInstance);
   initializeSchema(databaseInstance);
@@ -1070,6 +1167,9 @@ function migrateDatabase(databaseInstance: DatabaseSync): void {
   migrateSmtpConfigsPrimaryKeySchema(databaseInstance);
   migrateLegacyTokenScopesSchema(databaseInstance);
   migrateLegacyTlsVersionSchema(databaseInstance);
+  migrateHandoffMarkerSchema(databaseInstance);
+  migrateDashboardSetupSchema(databaseInstance);
+  migrateDashboardDelivery(databaseInstance);
 }
 
 export function getDatabase(): DatabaseSync {

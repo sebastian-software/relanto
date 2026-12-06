@@ -17,15 +17,10 @@ vi.mock("react-router", async () => {
       children,
       to,
       ...props
-    }: { to: string } & React.ComponentPropsWithoutRef<"a">): React.JSX.Element =>
+    }: React.ComponentPropsWithoutRef<"a"> & { to: string }): React.JSX.Element =>
       React.createElement("a", { ...props, href: to }, children),
   };
 });
-
-vi.mock("../lib/i18n/tag", () => ({
-  t: (strings: TemplateStringsArray, ...values: Array<number | string>) =>
-    strings.reduce((message, part, index) => message + part + String(values.at(index) ?? ""), ""),
-}));
 
 vi.mock("./dashboard.api-failures.css", () => ({
   buttonRow: "buttonRow",
@@ -92,7 +87,7 @@ describe("api failures FailureTable", () => {
     });
   });
 
-  it("renders failure timestamps in UTC for stable server and client text", async () => {
+  it("renders failure timestamps in Europe/Berlin for stable server and client text", async () => {
     const { FailureTable } = await import("./dashboard.api-failures.view");
     const failures: ApiRequestFailure[] = [
       {
@@ -113,7 +108,7 @@ describe("api failures FailureTable", () => {
       root.render(<FailureTable failures={failures} locale="en" />);
     });
 
-    expect(container.textContent).toContain("Jun 5, 2026, 12:00:00 PM");
+    expect(container.textContent).toContain("Jun 5, 2026, 2:00:00 PM");
 
     flushSync(() => {
       root.unmount();

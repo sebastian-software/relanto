@@ -1,7 +1,15 @@
-import { index, route, type RouteConfig } from "@react-router/dev/routes";
+import { index, layout, route, type RouteConfig } from "@react-router/dev/routes";
 
 export default [
-  index("routes/dashboard.tsx"),
+  layout("routes/dashboard.layout.tsx", [
+    index("routes/dashboard.tsx"),
+    route("owners", "routes/dashboard.owners.tsx"),
+    route("applications", "routes/dashboard.applications.tsx"),
+    route("applications/setup", "routes/dashboard.wizard.tsx"),
+    route("applications/:applicationId", "routes/dashboard.application.tsx"),
+    route("jobs", "routes/dashboard.jobs.tsx"),
+    route("api-failures", "routes/dashboard.api-failures.tsx"),
+  ]),
   route("login", "routes/login.tsx"),
   route("set-locale", "routes/set-locale.ts"),
   route("auth/callback", "routes/auth.callback.tsx"),
@@ -31,5 +39,4 @@ export default [
   route("api/v1/tokens/:tokenId/rotate", "routes/api.tokens.$tokenId.rotate.ts"),
   route("api/v1/tokens/:tokenId/scopes", "routes/api.tokens.$tokenId.scopes.ts"),
   route("api/v1/tokens/:tokenId", "routes/api.tokens.$tokenId.ts"),
-  route("api-failures", "routes/dashboard.api-failures.tsx"),
 ] satisfies RouteConfig;

@@ -537,14 +537,13 @@ export const configGrid = style({
 
 export const configCard = style({
   alignSelf: "start",
-  background: "linear-gradient(180deg, rgba(255,255,255,0.92), rgba(247, 251, 252, 0.84))",
+  background: "#fff",
   border: borderStrong,
-  borderRadius: "1.5rem",
-  boxShadow: "0 16px 42px rgba(23, 36, 58, 0.1)",
+  borderRadius: "0.5rem",
   display: "grid",
-  gap: themeVariables.space[5],
+  gap: themeVariables.space[4],
   overflow: "hidden",
-  padding: themeVariables.space[6],
+  padding: themeVariables.space[4],
 });
 
 export const configHeader = style({
@@ -777,31 +776,25 @@ export const modalActions = style({
 
 export const button = style({
   alignItems: "center",
-  background: "linear-gradient(135deg, var(--relanto-color-base), #1e3851)",
+  background: "var(--relanto-color-base)",
   border: 0,
-  borderRadius: "999px",
-  boxShadow: "0 14px 24px rgba(23, 36, 58, 0.2)",
+  borderRadius: "0.375rem",
   color: "#f7fcfe",
   cursor: "pointer",
   display: "inline-flex",
-  fontWeight: 700,
+  fontSize: "0.875rem",
+  fontWeight: 650,
   gap: "0.4rem",
   justifyContent: "center",
-  minHeight: "3rem",
-  padding: "0.8rem 1.15rem",
+  minHeight: "2.5rem",
+  padding: "0.55rem 0.9rem",
   selectors: {
     "&:disabled": {
-      boxShadow: "none",
       cursor: "not-allowed",
       opacity: 0.5,
-      transform: "none",
     },
-    "&:hover": {
-      boxShadow: "0 18px 30px rgba(23, 36, 58, 0.26)",
-      transform: "translateY(-1px)",
-    },
+    "&:hover:not(:disabled)": { filter: "brightness(0.94)" },
   },
-  transition: "transform 180ms ease, box-shadow 180ms ease, opacity 180ms ease",
 });
 
 export const buttonVariants = styleVariants({
@@ -818,7 +811,7 @@ export const buttonVariants = styleVariants({
   secondary: [
     button,
     {
-      background: "linear-gradient(135deg, rgba(184, 135, 54, 0.2), rgba(48, 76, 103, 0.14))",
+      background: "#fff",
       border: "1px solid rgba(48, 76, 103, 0.16)",
       boxShadow: "none",
       color: themeVariables.color.ink,
@@ -867,13 +860,13 @@ const configCardPulse = keyframes({
     outlineColor: "transparent",
     outlineOffset: "0px",
   },
-  "100%": {
-    outlineColor: "transparent",
-    outlineOffset: "0px",
-  },
   "20%": {
     outlineColor: themeVariables.color.accent,
     outlineOffset: "6px",
+  },
+  "100%": {
+    outlineColor: "transparent",
+    outlineOffset: "0px",
   },
 });
 

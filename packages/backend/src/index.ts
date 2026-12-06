@@ -1,3 +1,10 @@
+export {
+  type DashboardJob,
+  getDashboardLastSent,
+  getDashboardStats,
+  listDashboardJobs,
+} from "./dashboard-queries.js";
+export * from "./dashboard-setup.js";
 export { resetDatabase } from "./db.js";
 export {
   assertMailerDbPathConfigured,
@@ -38,6 +45,8 @@ export {
   enqueueMail,
   getApplicationAdminById,
   getApplicationById,
+  getDashboardTestAttempt,
+  getDashboardTestConfig,
   getJob,
   getJobDeliveryStatus,
   getJobDeliveryStatusForToken,
@@ -71,6 +80,7 @@ export {
   retryJob,
   revokeToken,
   rotateToken,
+  runDashboardTestMail,
   runRetention,
   sendSystemAdminTestMail,
   unlockSmtpConfig,

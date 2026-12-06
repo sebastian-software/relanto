@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { getDatabase, resetDatabase } from "./db.ts";
 
-const EXPECTED_USER_VERSION = 12;
+const EXPECTED_USER_VERSION = 13;
 
 const EXPECTED_MAIL_JOBS_INDEXES = [
   "mail_jobs_status_created_at",

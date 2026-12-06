@@ -9,16 +9,19 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { requireSystemAdminUser } from "../lib/server/auth.server";
+import Application from "./dashboard.application";
+import Jobs from "./dashboard.jobs";
+import Owners from "./dashboard.owners";
 
 const useActionData = vi.fn();
-const useFetcher = vi.fn();
 const useLoaderData = vi.fn();
-const useNavigation = vi.fn();
-const useRevalidator = vi.fn();
-const useRouteLoaderData = vi.fn();
+const { useNavigation, useRevalidator } = vi.hoisted(() => ({
+  useNavigation: vi.fn(),
+  useRevalidator: vi.fn(),
+}));
 
 (
-  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean } & typeof globalThis
+  globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock("@relanto/backend", () => ({
@@ -37,6 +40,7 @@ vi.mock("@relanto/backend", () => ({
   listApplicationAdminTokens: vi.fn(),
   listApplications: vi.fn(),
   listApplicationTokensByApplication: vi.fn(),
+  listDashboardJobs: vi.fn(),
   listJobs: vi.fn(),
   pauseJob: vi.fn(),
   renameApplication: vi.fn(),
@@ -45,7 +49,6 @@ vi.mock("@relanto/backend", () => ({
   retryJob: vi.fn(),
   revokeToken: vi.fn(),
   rotateToken: vi.fn(),
-  sendSystemAdminTestMail: vi.fn(),
   upsertSmtpConfig: vi.fn(),
   validateSmtpConfig: vi.fn(),
 }));
@@ -60,37 +63,16 @@ vi.mock("react-router", async () => {
       children,
       to,
       ...props
-    }: { to: string } & React.ComponentPropsWithoutRef<"a">): React.JSX.Element =>
+    }: React.ComponentPropsWithoutRef<"a"> & { to: string }): React.JSX.Element =>
       React.createElement("a", { ...props, href: to }, children),
-    useActionData,
-    useFetcher: (): {
-      data: unknown;
-      load: (href: string) => void;
-      state: string;
-    } =>
-      (useFetcher() as
-        | {
-            data: unknown;
-            load: (href: string) => void;
-            state: string;
-          }
-        | undefined) ?? {
-        data: undefined,
-        load(href: string) {
-          void href;
-        },
-        state: "idle",
-      },
-    useLoaderData,
     // Default to an idle navigation so component code can read `state`/`formData`
     // without every test having to configure it; tests override as needed.
     useNavigation: (): { formData: FormData | undefined; state: string } =>
-      (useNavigation() as { formData: FormData | undefined; state: string } | undefined) ?? {
+      (useNavigation() as undefined | { formData: FormData | undefined; state: string }) ?? {
         formData: undefined,
         state: "idle",
       },
     useRevalidator,
-    useRouteLoaderData,
   };
 });
 
@@ -102,21 +84,8 @@ vi.mock("../lib/server/bootstrap.server", () => ({
   ensureRuntimeStarted: vi.fn(),
 }));
 
-vi.mock("../lib/i18n", () => ({
-  activateServerI18n: vi.fn(),
-}));
-
 vi.mock("../lib/i18n/detectLocale.server", () => ({
   resolveLocaleFromRequest: vi.fn(),
-}));
-
-vi.mock("../lib/i18n/tag", () => ({
-  t: (strings: TemplateStringsArray, ...values: Array<number | string>) =>
-    strings.reduce(
-      (message, part, index) =>
-        message + part + (values[index] === undefined ? "" : String(values[index])),
-      "",
-    ),
 }));
 
 vi.mock("./dashboard.css", () => ({
@@ -227,87 +196,81 @@ vi.mock("./dashboard.css", () => ({
   twinGrid: "twinGrid",
 }));
 
-describe("dashboard identity", () => {
-  let container: HTMLDivElement;
+function OwnersFixture(): React.JSX.Element {
+  const data = useLoaderData() as Parameters<typeof Owners>[0]["loaderData"];
+  return (
+    <Owners
+      actionData={useActionData() as Parameters<typeof Owners>[0]["actionData"]}
+      loaderData={{ ...data, locale: data.locale ?? "en" }}
+    />
+  );
+}
 
-  beforeEach(() => {
-    vi.resetModules();
-    useActionData.mockReturnValue(undefined);
-    useFetcher.mockReturnValue({ data: undefined, load: vi.fn(), state: "idle" });
-    useLoaderData.mockReturnValue({
-      admins: [],
-      jobs: [],
-      user: {
-        email: "admin@example.com",
-        label: "System Admin",
-        oidcSubject: "oidc-1",
-      },
+function ApplicationFixture(): React.JSX.Element {
+  const { admins } = useLoaderData() as {
+    admins: Array<{
+      applications: Array<Parameters<typeof Application>[0]["loaderData"]["application"]>;
+      label: string;
+    }>;
+  };
+  return (
+    <Application
+      actionData={useActionData() as Parameters<typeof Application>[0]["actionData"]}
+      loaderData={{
+        application: { ...admins[0].applications[0], externalReference: null },
+        jobs: [],
+        locale: "en",
+        ownerLabel: admins[0].label,
+        smtpConfigDefaults: { sendRateLimitPerMinute: 60 },
+        status: "test_pending",
+      }}
+    />
+  );
+}
+
+function JobsFixture(): React.JSX.Element {
+  const data = useLoaderData() as Parameters<typeof Jobs>[0]["loaderData"] & {
+    admins: Array<{ applications: Parameters<typeof Jobs>[0]["loaderData"]["applications"] }>;
+  };
+  return (
+    <Jobs
+      actionData={useActionData() as Parameters<typeof Jobs>[0]["actionData"]}
+      loaderData={{
+        applicationId: "",
+        applications: data.admins.flatMap(({ applications }) => applications),
+        before: undefined,
+        jobs: data.jobs,
+        locale: data.locale ?? "en",
+        nextBefore: undefined,
+        status: "",
+      }}
+    />
+  );
+}
+
+describe("dashboard jobs loader", () => {
+  it("passes both filters and the cursor to the bounded job query", async () => {
+    vi.mocked(requireSystemAdminUser).mockResolvedValue({
+      groups: ["superadmin"],
+      label: "System Admin",
+      oidcSubject: "oidc-1",
     });
-    useRevalidator.mockReturnValue({ revalidate: vi.fn(), state: "idle" });
-    container = document.createElement("div");
-    document.body.appendChild(container);
-  });
+    vi.mocked(backend.listApplications).mockReturnValue([]);
+    vi.mocked(backend.listDashboardJobs).mockReturnValue({ jobs: [], nextBefore: "next" });
 
-  afterEach(() => {
-    document.body.innerHTML = "";
-    useActionData.mockReset();
-    useFetcher.mockReset();
-    useLoaderData.mockReset();
-    useRevalidator.mockReset();
-    useRouteLoaderData.mockReset();
-  });
+    const { loader } = await import("./dashboard.jobs");
+    const result = await loader({
+      request: new Request(
+        "http://localhost/jobs?applicationId=app_1&status=waiting&before=previous",
+      ),
+    } as Parameters<typeof loader>[0]);
 
-  it("renders an accessible Relanto text identity in generic mode", async () => {
-    useRouteLoaderData.mockReturnValue({
-      operatorAssets: {
-        enabled: false,
-        faviconHref: "/favicon.svg",
-        logoHref: null,
-        stylesheetHref: null,
-      },
+    expect(backend.listDashboardJobs).toHaveBeenCalledWith({
+      applicationId: "app_1",
+      before: "previous",
+      status: "waiting",
     });
-    const { default: Dashboard } = await import("./dashboard");
-    const root = createRoot(container);
-
-    flushSync(() => {
-      root.render(<Dashboard />);
-    });
-
-    const wordmark = container.querySelector<HTMLElement>(".heroWordmark");
-    expect(wordmark?.textContent).toBe("Relanto");
-    expect(wordmark?.getAttribute("aria-hidden")).toBe("true");
-    expect(container.querySelector('img[alt="Sebastian Software"]')).toBeNull();
-    expect(useRouteLoaderData).toHaveBeenCalledWith("root");
-
-    flushSync(() => {
-      root.unmount();
-    });
-  });
-
-  it("renders the fixed operator logo selected from root route loader data", async () => {
-    useRouteLoaderData.mockReturnValue({
-      operatorAssets: {
-        enabled: true,
-        faviconHref: "/operator-assets/favicon.svg",
-        logoHref: "/operator-assets/logo-software.svg",
-        stylesheetHref: "/operator-assets/theme.css",
-      },
-    });
-    const { default: Dashboard } = await import("./dashboard");
-    const root = createRoot(container);
-
-    flushSync(() => {
-      root.render(<Dashboard />);
-    });
-
-    const logo = container.querySelector<HTMLImageElement>('img[alt="Sebastian Software"]');
-    expect(logo?.getAttribute("src")).toBe("/operator-assets/logo-software.svg");
-    expect(container.querySelector(".heroWordmark")).toBeNull();
-    expect(useRouteLoaderData).toHaveBeenCalledWith("root");
-
-    flushSync(() => {
-      root.unmount();
-    });
+    expect(result.nextBefore).toBe("next");
   });
 });
 
@@ -331,43 +294,6 @@ describe("dashboard lazy detail loaders", () => {
     vi.mocked(backend.listApplications).mockReset();
     vi.mocked(backend.listApplicationTokensByApplication).mockReset();
     vi.mocked(backend.listJobs).mockReset();
-  });
-
-  it("keeps SMTP configs and tokens out of the initial dashboard loader", async () => {
-    vi.mocked(backend.listApplicationAdmins).mockReturnValue([
-      {
-        createdAt: "2026-01-01T00:00:00.000Z",
-        id: "admin_1",
-        label: "Admin One",
-        updatedAt: "2026-01-01T00:00:00.000Z",
-      },
-    ]);
-    vi.mocked(backend.listApplications).mockReturnValue([
-      {
-        applicationAdminId: "admin_1",
-        createdAt: "2026-01-01T00:00:00.000Z",
-        id: "app_1",
-        label: "Mailer App",
-        updatedAt: "2026-01-01T00:00:00.000Z",
-      },
-    ]);
-    vi.mocked(backend.listJobs).mockReturnValue([]);
-
-    const { loader } = await import("./dashboard");
-    const result = await loader({
-      request: new Request("http://localhost/"),
-    } as Parameters<typeof loader>[0]);
-
-    expect(result.admins[0]?.applications[0]).toStrictEqual({
-      applicationAdminId: "admin_1",
-      createdAt: "2026-01-01T00:00:00.000Z",
-      id: "app_1",
-      label: "Mailer App",
-      updatedAt: "2026-01-01T00:00:00.000Z",
-    });
-    expect(backend.getSmtpConfigByApplicationId).not.toHaveBeenCalled();
-    expect(backend.listApplicationAdminTokens).not.toHaveBeenCalled();
-    expect(backend.listApplicationTokensByApplication).not.toHaveBeenCalled();
   });
 
   it("loads application detail data on the dashboard detail route", async () => {
@@ -506,7 +432,6 @@ describe("dashboard create forms", () => {
   beforeEach(() => {
     vi.resetModules();
     useActionData.mockReturnValue(undefined);
-    useFetcher.mockReturnValue({ data: undefined, load: vi.fn(), state: "idle" });
     useRevalidator.mockReturnValue({ revalidate: vi.fn(), state: "idle" });
     vi.mocked(requireSystemAdminUser).mockResolvedValue({
       email: "admin@example.com",
@@ -550,7 +475,6 @@ describe("dashboard create forms", () => {
   afterEach(() => {
     document.body.innerHTML = "";
     useActionData.mockReset();
-    useFetcher.mockReset();
     useLoaderData.mockReset();
     useRevalidator.mockReset();
   });
@@ -560,13 +484,6 @@ describe("dashboard create forms", () => {
 
     descriptor?.set?.call(element, value);
     element.dispatchEvent(new Event("input", { bubbles: true }));
-  }
-
-  function setSelectValue(element: HTMLSelectElement, value: string): void {
-    const descriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
-
-    descriptor?.set?.call(element, value);
-    element.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
   function getSubmitButton(label: string): HTMLButtonElement | undefined {
@@ -588,86 +505,35 @@ describe("dashboard create forms", () => {
     return form;
   }
 
-  it("keeps inputs editable while submit buttons follow the live required fields", async () => {
-    const { default: Dashboard } = await import("./dashboard");
+  it("enables owner creation when a label is entered", async () => {
+    const { CreateOwnerForm } = await import("./dashboard.view");
     const root = createRoot(container);
-
     flushSync(() => {
-      root.render(<Dashboard />);
+      root.render(<CreateOwnerForm actionData={undefined} />);
     });
 
-    const labelInputs = Array.from(
-      container.querySelectorAll<HTMLInputElement>('input[name="label"]'),
-    );
-    const applicationAdminSelect = container.querySelector<HTMLSelectElement>(
-      'select[name="applicationAdminId"]',
-    );
-    const submitButtons = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('button[type="submit"]'),
-    );
+    const [input] = container.querySelectorAll<HTMLInputElement>('input[name="label"]');
 
-    expect(labelInputs).toHaveLength(2);
-    expect(applicationAdminSelect).toBeTruthy();
-    expect(submitButtons).toHaveLength(2);
-
-    const createAdminInput = labelInputs[0];
-    const createApplicationInput = labelInputs[1];
-    const createAdminButton = submitButtons[0];
-    const createApplicationButton = submitButtons[1];
-
-    expect(createAdminInput.value).toBe("");
-    expect(createAdminButton.disabled).toBe(true);
-    expect(createApplicationInput.value).toBe("");
-    expect(createApplicationButton.disabled).toBe(true);
-    expect(applicationAdminSelect?.value).toBe("");
-
+    expect(getSubmitButton("Create application admin")?.disabled).toBe(true);
     await act(async () => {
-      setInputValue(createAdminInput, "Mailer Admin");
+      setInputValue(input, "Mailer Admin");
     });
-
-    expect(createAdminInput.value).toBe("Mailer Admin");
-    expect(createAdminButton.disabled).toBe(false);
-
-    await act(async () => {
-      setInputValue(createApplicationInput, "Mailer App");
-    });
-
-    expect(createApplicationInput.value).toBe("Mailer App");
-    expect(createApplicationButton.disabled).toBe(true);
-
-    await act(async () => {
-      if (!applicationAdminSelect) {
-        throw new Error("Expected application admin select");
-      }
-
-      setSelectValue(applicationAdminSelect, "admin_1");
-    });
-
-    expect(applicationAdminSelect?.value).toBe("admin_1");
-    expect(createApplicationButton.disabled).toBe(false);
+    expect(getSubmitButton("Create application admin")?.disabled).toBe(false);
 
     await act(async () => {
       root.unmount();
     });
   });
 
-  it("renders a send test email button for existing SMTP configurations", async () => {
-    const { default: Dashboard } = await import("./dashboard");
+  it("opens the test mail wizard from the application page", async () => {
+    const Dashboard = ApplicationFixture;
     const root = createRoot(container);
-
     flushSync(() => {
       root.render(<Dashboard />);
     });
 
-    const manageButtons = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('button[type="button"]'),
-    );
-
-    await act(async () => {
-      manageButtons[1]?.click();
-    });
-
-    expect(getSubmitButton("Send test email")).toBeTruthy();
+    const link = container.querySelector('a[href="/applications/setup?applicationId=app_1"]');
+    expect(link?.textContent).toBe("Send test email");
 
     await act(async () => {
       root.unmount();
@@ -675,19 +541,11 @@ describe("dashboard create forms", () => {
   });
 
   it("renders the default from address field for SMTP configurations", async () => {
-    const { default: Dashboard } = await import("./dashboard");
+    const Dashboard = ApplicationFixture;
     const root = createRoot(container);
 
     flushSync(() => {
       root.render(<Dashboard />);
-    });
-
-    const manageButtons = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('button[type="button"]'),
-    );
-
-    await act(async () => {
-      manageButtons[1]?.click();
     });
 
     const defaultFromInput = container.querySelector<HTMLInputElement>(
@@ -708,19 +566,11 @@ describe("dashboard create forms", () => {
   });
 
   it("marks the SMTP default from address field with autocomplete=off", async () => {
-    const { default: Dashboard } = await import("./dashboard");
+    const Dashboard = ApplicationFixture;
     const root = createRoot(container);
 
     flushSync(() => {
       root.render(<Dashboard />);
-    });
-
-    const manageButtons = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('button[type="button"]'),
-    );
-
-    await act(async () => {
-      manageButtons[1]?.click();
     });
 
     const defaultFromInput = container.querySelector<HTMLInputElement>(
@@ -736,19 +586,11 @@ describe("dashboard create forms", () => {
   });
 
   it("marks the SMTP password field with autocomplete=new-password", async () => {
-    const { default: Dashboard } = await import("./dashboard");
+    const Dashboard = ApplicationFixture;
     const root = createRoot(container);
 
     flushSync(() => {
       root.render(<Dashboard />);
-    });
-
-    const manageButtons = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('button[type="button"]'),
-    );
-
-    await act(async () => {
-      manageButtons[1]?.click();
     });
 
     const passwordInput = container.querySelector<HTMLInputElement>('input[name="password"]');
@@ -763,14 +605,14 @@ describe("dashboard create forms", () => {
   });
 
   it("shows the application id in the application card header", async () => {
-    const { default: Dashboard } = await import("./dashboard");
+    const Dashboard = ApplicationFixture;
     const root = createRoot(container);
 
     flushSync(() => {
       root.render(<Dashboard />);
     });
 
-    expect(container.textContent).toContain("App ID app_1");
+    expect(container.querySelector("header code")?.textContent).toBe("app_1");
 
     await act(async () => {
       root.unmount();
@@ -778,7 +620,7 @@ describe("dashboard create forms", () => {
   });
 
   it("disables token creation until label and scopes are valid", async () => {
-    const { default: Dashboard } = await import("./dashboard");
+    const Dashboard = OwnersFixture;
     const root = createRoot(container);
 
     flushSync(() => {
@@ -789,18 +631,14 @@ describe("dashboard create forms", () => {
       container.querySelectorAll<HTMLButtonElement>('button[type="button"]'),
     ).filter((button) => button.textContent === "Manage");
 
-    expect(manageButtons).toHaveLength(2);
+    expect(manageButtons).toHaveLength(1);
 
     await act(async () => {
       manageButtons[0]?.click();
-      manageButtons[1]?.click();
     });
 
     const adminTokenForm = getFormByIntent("createApplicationAdminToken");
-    const applicationTokenForm = getFormByIntent("createApplicationToken");
     const adminTokenInput = adminTokenForm.querySelector<HTMLInputElement>('input[name="label"]');
-    const applicationTokenButton =
-      applicationTokenForm.querySelector<HTMLButtonElement>('button[type="submit"]');
     const adminTokenButton =
       adminTokenForm.querySelector<HTMLButtonElement>('button[type="submit"]');
     const adminScopeCheckboxes = Array.from(
@@ -809,7 +647,6 @@ describe("dashboard create forms", () => {
 
     expect(adminTokenInput).toBeTruthy();
     expect(adminTokenButton?.disabled).toBe(true);
-    expect(applicationTokenButton?.disabled).toBe(true);
 
     await act(async () => {
       if (!adminTokenInput) {
@@ -852,19 +689,11 @@ describe("dashboard create forms", () => {
       ok: false,
     });
 
-    const { default: Dashboard } = await import("./dashboard");
+    const Dashboard = ApplicationFixture;
     const root = createRoot(container);
 
     flushSync(() => {
       root.render(<Dashboard />);
-    });
-
-    const manageButtons = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('button[type="button"]'),
-    );
-
-    await act(async () => {
-      manageButtons[1]?.click();
     });
 
     expect(container.textContent).toContain("SMTP server not reachable");
@@ -972,7 +801,7 @@ describe("dashboard confirmation dialog focus management", () => {
   }
 
   async function openTokenPanel(): Promise<void> {
-    const { default: Dashboard } = await import("./dashboard");
+    const Dashboard = OwnersFixture;
     const mountedRoot = createRoot(container);
     root = mountedRoot;
 
@@ -1054,423 +883,6 @@ describe("dashboard confirmation dialog focus management", () => {
   });
 });
 
-describe("dashboard sendTestMail action", () => {
-  beforeEach(() => {
-    vi.resetModules();
-    vi.mocked(requireSystemAdminUser).mockResolvedValue({
-      email: "admin@example.com",
-      groups: ["superadmin"],
-      label: "System Admin",
-      oidcSubject: "oidc-1",
-    });
-    vi.mocked(backend.sendSystemAdminTestMail).mockReset();
-  });
-
-  it("sends a test mail to the current Pocket ID email address", async () => {
-    vi.mocked(backend.sendSystemAdminTestMail).mockResolvedValue({
-      job: { id: "job_1", status: "sent" } as never,
-      ok: true,
-    });
-
-    const { action } = await import("./dashboard");
-    const formData = new FormData();
-    formData.set("intent", "sendTestMail");
-    formData.set("formKey", "config:app_1");
-    formData.set("configId", "cfg_1");
-
-    const response = await action({
-      context: {},
-      params: {},
-      request: new Request("http://localhost/dashboard", {
-        body: formData,
-        method: "POST",
-      }),
-    } as never);
-
-    expect(backend.sendSystemAdminTestMail).toHaveBeenCalledWith(
-      "oidc-1",
-      "cfg_1",
-      "admin@example.com",
-    );
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({
-      formKey: "config:app_1",
-      intent: "sendTestMail",
-      notice: {
-        body: "A test email was sent to admin@example.com.",
-        title: "Test email sent",
-        tone: "success",
-      },
-      ok: true,
-    });
-  });
-
-  it("returns a clear error when Pocket ID did not provide an email address", async () => {
-    vi.mocked(requireSystemAdminUser).mockResolvedValue({
-      groups: ["superadmin"],
-      label: "System Admin",
-      oidcSubject: "oidc-1",
-    });
-
-    const { action } = await import("./dashboard");
-    const formData = new FormData();
-    formData.set("intent", "sendTestMail");
-    formData.set("formKey", "config:app_1");
-    formData.set("configId", "cfg_1");
-
-    const response = await action({
-      context: {},
-      params: {},
-      request: new Request("http://localhost/dashboard", {
-        body: formData,
-        method: "POST",
-      }),
-    } as never);
-
-    expect(backend.sendSystemAdminTestMail).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toMatchObject({
-      formError: "Pocket ID did not provide an email address for your account.",
-      formKey: "config:app_1",
-      intent: "sendTestMail",
-      ok: false,
-    });
-  });
-
-  it("returns a failure notice when the direct test mail does not succeed", async () => {
-    vi.mocked(backend.sendSystemAdminTestMail).mockResolvedValue({
-      category: "network",
-      code: "ETIMEDOUT",
-      debug: {
-        attempts: [
-          {
-            address: "2001:4860:4860::8888",
-            code: "ETIMEDOUT",
-            family: 6,
-            message: "Connection timeout",
-            outcome: "failed",
-            phase: "send",
-          },
-        ],
-        host: "smtp.example.com",
-        minTlsVersion: "TLSv1.2",
-        port: 587,
-        requireTls: true,
-        resolvedTargets: ["2001:4860:4860::8888"],
-        secure: false,
-      },
-      message: "Connection timeout",
-      ok: false,
-      permanent: false,
-    });
-
-    const { action } = await import("./dashboard");
-    const formData = new FormData();
-    formData.set("intent", "sendTestMail");
-    formData.set("formKey", "config:app_1");
-    formData.set("configId", "cfg_1");
-
-    const response = await action({
-      context: {},
-      params: {},
-      request: new Request("http://localhost/dashboard", {
-        body: formData,
-        method: "POST",
-      }),
-    } as never);
-
-    await expect(response.json()).resolves.toMatchObject({
-      formKey: "config:app_1",
-      intent: "sendTestMail",
-      notice: {
-        body: "The SMTP server could not be reached. Check host, port and network access.",
-        diagnostics: [
-          { label: "Error", value: "ETIMEDOUT: Connection timeout" },
-          { label: "SMTP target", value: "smtp.example.com:587" },
-          { label: "Resolved targets", value: "2001:4860:4860::8888" },
-          {
-            label: "Transport",
-            value: "secure=false, requireTls=true, minTlsVersion=TLSv1.2",
-          },
-          {
-            label: "Attempts",
-            value: "send IPv6 2001:4860:4860::8888 -> ETIMEDOUT: Connection timeout",
-          },
-        ],
-        title: "SMTP server not reachable",
-        tone: "error",
-      },
-      ok: false,
-    });
-  });
-});
-
-describe("dashboard recent jobs application link", () => {
-  let container: HTMLDivElement;
-  let root: ReturnType<typeof createRoot> | undefined;
-  let scrollIntoViewMock: ReturnType<typeof vi.fn>;
-  let matchMediaMock: ReturnType<typeof vi.fn>;
-
-  function mockReducedMotion(reduce: boolean): void {
-    matchMediaMock = vi.fn().mockImplementation((query: string) => ({
-      addEventListener: vi.fn(),
-      addListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-      matches: query === "(prefers-reduced-motion: reduce)" ? reduce : false,
-      media: query,
-      onchange: null,
-      removeEventListener: vi.fn(),
-      removeListener: vi.fn(),
-    }));
-    Object.defineProperty(window, "matchMedia", {
-      configurable: true,
-      value: matchMediaMock,
-      writable: true,
-    });
-  }
-
-  beforeEach(() => {
-    root = undefined;
-    vi.resetModules();
-    useActionData.mockReturnValue(undefined);
-    useRevalidator.mockReturnValue({ revalidate: vi.fn(), state: "idle" });
-    vi.mocked(requireSystemAdminUser).mockResolvedValue({
-      email: "admin@example.com",
-      groups: ["superadmin"],
-      label: "System Admin",
-      oidcSubject: "oidc-1",
-    });
-    useLoaderData.mockReturnValue({
-      admins: [
-        {
-          applications: [
-            {
-              applicationAdminId: "admin_1",
-              config: null,
-              id: "app_1",
-              label: "Mailer App",
-              tokens: [],
-            },
-          ],
-          id: "admin_1",
-          label: "Admin One",
-          tokens: [],
-        },
-        {
-          applications: [
-            {
-              applicationAdminId: "admin_2",
-              config: null,
-              id: "app_2",
-              label: "Reports App",
-              tokens: [],
-            },
-          ],
-          id: "admin_2",
-          label: "Admin Two",
-          tokens: [],
-        },
-      ],
-      jobs: [
-        {
-          applicationId: "app_2",
-          attempts: 0,
-          createdAt: new Date("2026-06-05T12:00:00Z").toISOString(),
-          errorCategory: null,
-          errorCode: null,
-          id: "job_1",
-          lastError: null,
-          status: "pending",
-          subject: "Welcome mail",
-        },
-      ],
-      user: {
-        email: "admin@example.com",
-        label: "System Admin",
-        oidcSubject: "oidc-1",
-      },
-    });
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    scrollIntoViewMock = vi.fn();
-    Object.defineProperty(Element.prototype, "scrollIntoView", {
-      configurable: true,
-      value: scrollIntoViewMock,
-      writable: true,
-    });
-    mockReducedMotion(false);
-  });
-
-  afterEach(() => {
-    act(() => {
-      root?.unmount();
-    });
-    root = undefined;
-    vi.useRealTimers();
-    document.body.innerHTML = "";
-    useActionData.mockReset();
-    useLoaderData.mockReset();
-    useRevalidator.mockReset();
-  });
-
-  function getApplicationLinkButton(label: string): HTMLButtonElement {
-    const button = Array.from(
-      container.querySelectorAll<HTMLButtonElement>("button.applicationLinkButton"),
-    ).find((node) => node.textContent === label);
-    if (!button) throw new Error(`Expected application link button for ${label}`);
-    return button;
-  }
-
-  function getApplicationCard(applicationId: string): HTMLElement {
-    const card = container.querySelector<HTMLElement>(`#application-${applicationId}`);
-    if (!card) throw new Error(`Expected application card for ${applicationId}`);
-    return card;
-  }
-
-  function getAdminSelect(): HTMLSelectElement {
-    const node = container.querySelector<HTMLSelectElement>("select:not([name])");
-    if (!node) throw new Error("Expected admin filter select");
-    return node;
-  }
-
-  function changeAdminFilter(select: HTMLSelectElement, value: string): void {
-    const descriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
-    descriptor?.set?.call(select, value);
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  }
-
-  it("renders the application name as a button with an aria-label", async () => {
-    const { default: Dashboard } = await import("./dashboard");
-    const mountedRoot = createRoot(container);
-    root = mountedRoot;
-    flushSync(() => {
-      mountedRoot.render(<Dashboard />);
-    });
-
-    const button = getApplicationLinkButton("Reports App");
-    expect(button.tagName).toBe("BUTTON");
-    expect(button.getAttribute("aria-label")).toBe("Open configuration for Reports App");
-    expect(button.type).toBe("button");
-  });
-
-  it("opens the application card, scrolls it into view smoothly and highlights it", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { default: Dashboard } = await import("./dashboard");
-    const mountedRoot = createRoot(container);
-    root = mountedRoot;
-    flushSync(() => {
-      mountedRoot.render(<Dashboard />);
-    });
-
-    expect(getApplicationCard("app_2").getAttribute("data-highlight")).toBeNull();
-
-    act(() => {
-      getApplicationLinkButton("Reports App").click();
-    });
-
-    const card = getApplicationCard("app_2");
-    expect(card.getAttribute("data-highlight")).toBe("true");
-    expect(card.getAttribute("tabindex")).toBe("-1");
-    expect(scrollIntoViewMock).toHaveBeenCalledWith({
-      behavior: "smooth",
-      block: "nearest",
-    });
-
-    const hideDetailsButton = Array.from(
-      container.querySelectorAll<HTMLButtonElement>("button"),
-    ).find((node) => node.textContent === "Hide details");
-    expect(hideDetailsButton).toBeTruthy();
-
-    act(() => {
-      vi.advanceTimersByTime(1100);
-    });
-
-    expect(getApplicationCard("app_2").getAttribute("data-highlight")).toBeNull();
-  });
-
-  it("uses behavior auto when prefers-reduced-motion is active", async () => {
-    mockReducedMotion(true);
-    const { default: Dashboard } = await import("./dashboard");
-    const mountedRoot = createRoot(container);
-    root = mountedRoot;
-    flushSync(() => {
-      mountedRoot.render(<Dashboard />);
-    });
-
-    act(() => {
-      getApplicationLinkButton("Reports App").click();
-    });
-
-    expect(scrollIntoViewMock).toHaveBeenCalledWith({
-      behavior: "auto",
-      block: "nearest",
-    });
-  });
-
-  it("clears the admin filter and shows the restore notice when the application is hidden", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { default: Dashboard } = await import("./dashboard");
-    const mountedRoot = createRoot(container);
-    root = mountedRoot;
-    flushSync(() => {
-      mountedRoot.render(<Dashboard />);
-    });
-
-    const adminSelect = getAdminSelect();
-    act(() => {
-      changeAdminFilter(adminSelect, "admin_1");
-    });
-
-    expect(container.querySelector("#application-app_2")).toBeNull();
-
-    act(() => {
-      getApplicationLinkButton("Reports App").click();
-    });
-
-    expect(getApplicationCard("app_2")).toBeTruthy();
-    const notice = container.querySelector<HTMLElement>(".filterResetNotice");
-    expect(notice?.getAttribute("role")).toBe("status");
-    expect(notice?.getAttribute("aria-live")).toBe("polite");
-    expect(notice?.textContent).toContain("Filter cleared to show Reports App.");
-
-    act(() => {
-      vi.advanceTimersByTime(6000);
-    });
-
-    expect(container.querySelector(".filterResetNotice")).toBeNull();
-  });
-
-  it("restores the previous admin filter when the restore button is clicked", async () => {
-    const { default: Dashboard } = await import("./dashboard");
-    const mountedRoot = createRoot(container);
-    root = mountedRoot;
-    flushSync(() => {
-      mountedRoot.render(<Dashboard />);
-    });
-
-    const adminSelect = getAdminSelect();
-    act(() => {
-      changeAdminFilter(adminSelect, "admin_1");
-    });
-
-    act(() => {
-      getApplicationLinkButton("Reports App").click();
-    });
-
-    const restoreButton = container.querySelector<HTMLButtonElement>(
-      "button.filterResetNoticeButton",
-    );
-    expect(restoreButton).toBeTruthy();
-
-    act(() => {
-      restoreButton?.click();
-    });
-
-    expect(container.querySelector(".filterResetNotice")).toBeNull();
-    expect(adminSelect.value).toBe("admin_1");
-    expect(container.querySelector("#application-app_2")).toBeNull();
-  });
-});
-
 describe("dashboard recent jobs reload button", () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot> | undefined;
@@ -1510,23 +922,20 @@ describe("dashboard recent jobs reload button", () => {
   });
 
   function getReloadButton(): HTMLButtonElement {
-    const button = container.querySelector<HTMLButtonElement>(".reloadButtonGroup button");
+    const button = container.querySelector<HTMLButtonElement>("header button");
     if (!button) throw new Error("Expected reload button");
     return button;
   }
 
   function getJobsPanel(): HTMLElement {
-    const heading = Array.from(container.querySelectorAll<HTMLHeadingElement>("h2")).find(
-      (node) => node.textContent === "Recent jobs",
-    );
-    const section = heading?.closest("section");
+    const section = container.querySelector<HTMLDivElement>("div[aria-busy]");
     if (!section) throw new Error("Expected recent jobs section");
     return section;
   }
 
-  it("renders the reload button with last-updated timestamp in idle state", async () => {
+  it("renders the reload button in idle state", async () => {
     useRevalidator.mockReturnValue({ revalidate: vi.fn(), state: "idle" });
-    const { default: Dashboard } = await import("./dashboard");
+    const Dashboard = JobsFixture;
     const mountedRoot = createRoot(container);
     root = mountedRoot;
     flushSync(() => {
@@ -1537,12 +946,9 @@ describe("dashboard recent jobs reload button", () => {
     expect(button.textContent).toBe("Refresh");
     expect(button.disabled).toBe(false);
     expect(getJobsPanel().getAttribute("aria-busy")).toBe("false");
-
-    const timestamp = container.querySelector(".reloadTimestamp");
-    expect(timestamp?.textContent).toBe("Last updated");
   });
 
-  it("renders job timestamps in UTC for stable server and client text", async () => {
+  it("renders job timestamps in Europe/Berlin for stable server and client text", async () => {
     useLoaderData.mockReturnValue({
       admins: [],
       jobs: [
@@ -1566,20 +972,20 @@ describe("dashboard recent jobs reload button", () => {
       },
     });
     useRevalidator.mockReturnValue({ revalidate: vi.fn(), state: "idle" });
-    const { default: Dashboard } = await import("./dashboard");
+    const Dashboard = JobsFixture;
     const mountedRoot = createRoot(container);
     root = mountedRoot;
     flushSync(() => {
       mountedRoot.render(<Dashboard />);
     });
 
-    expect(container.textContent).toContain("Jun 1, 2026, 12:00 AM");
+    expect(container.textContent).toContain("Jun 1, 2026, 2:00 AM");
   });
 
   it("calls revalidate when the reload button is clicked", async () => {
     const revalidate = vi.fn();
     useRevalidator.mockReturnValue({ revalidate, state: "idle" });
-    const { default: Dashboard } = await import("./dashboard");
+    const Dashboard = JobsFixture;
     const mountedRoot = createRoot(container);
     root = mountedRoot;
     flushSync(() => {
@@ -1595,7 +1001,7 @@ describe("dashboard recent jobs reload button", () => {
 
   it("disables the button and shows a refreshing label while loading", async () => {
     useRevalidator.mockReturnValue({ revalidate: vi.fn(), state: "loading" });
-    const { default: Dashboard } = await import("./dashboard");
+    const Dashboard = JobsFixture;
     const mountedRoot = createRoot(container);
     root = mountedRoot;
     flushSync(() => {
@@ -1606,21 +1012,18 @@ describe("dashboard recent jobs reload button", () => {
     expect(button.textContent).toBe("Refreshing…");
     expect(button.disabled).toBe(true);
     expect(getJobsPanel().getAttribute("aria-busy")).toBe("true");
-
-    const timestamp = container.querySelector(".reloadTimestamp");
-    expect(timestamp?.textContent).toBe("Refreshing…");
   });
 
   it("exposes the reload group as an aria-live polite region", async () => {
     useRevalidator.mockReturnValue({ revalidate: vi.fn(), state: "idle" });
-    const { default: Dashboard } = await import("./dashboard");
+    const Dashboard = JobsFixture;
     const mountedRoot = createRoot(container);
     root = mountedRoot;
     flushSync(() => {
       mountedRoot.render(<Dashboard />);
     });
 
-    const group = container.querySelector(".reloadButtonGroup");
+    const group = container.querySelector("header button");
     expect(group?.getAttribute("aria-live")).toBe("polite");
   });
 });
@@ -1863,20 +1266,18 @@ describe("dashboard form pending states", () => {
   }
 
   async function mountDashboard(): Promise<ReturnType<typeof createRoot>> {
-    const { default: Dashboard } = await import("./dashboard");
     const mountedRoot = createRoot(container);
     root = mountedRoot;
     flushSync(() => {
-      mountedRoot.render(<Dashboard />);
+      mountedRoot.render(<OwnersFixture />);
     });
 
     return mountedRoot;
   }
 
-  async function updateTree(root: ReturnType<typeof createRoot>): Promise<void> {
-    const { default: Dashboard } = await import("./dashboard");
+  function updateTree(root: ReturnType<typeof createRoot>): void {
     flushSync(() => {
-      root.render(<Dashboard />);
+      root.render(<OwnersFixture />);
     });
   }
 
@@ -1907,7 +1308,7 @@ describe("dashboard form pending states", () => {
     expect(button.getAttribute("aria-busy")).toBe("true");
 
     // A different form must stay in its normal (non-pending) state.
-    expect(getButtonByText("Create application")).toBeTruthy();
+    expect(getButtonByText("Manage").disabled).toBe(false);
   });
 
   it("restores the create-admin submit button once the navigation settles", async () => {
@@ -1922,44 +1323,10 @@ describe("dashboard form pending states", () => {
     expect(getButtonByText("Creating application admin…").disabled).toBe(true);
 
     useNavigation.mockReturnValue({ formData: undefined, state: "idle" });
-    await updateTree(root);
+    updateTree(root);
 
     const button = getButtonByText("Create application admin");
     expect(button.getAttribute("aria-busy")).toBe("false");
-  });
-
-  it("disables the send test email button and keeps the sibling validate button active", async () => {
-    const root = await mountDashboard();
-    await openAllPanels();
-
-    useNavigation.mockReturnValue(
-      submittingNavigation({ formKey: "config:app_1", intent: "sendTestMail" }),
-    );
-    await updateTree(root);
-
-    const sendButton = getButtonByText("Sending test email…");
-    expect(sendButton.disabled).toBe(true);
-
-    // Same formKey, different intent: validate must not be blocked.
-    const validateButton = getButtonByText("Validate config");
-    expect(validateButton.disabled).toBe(false);
-  });
-
-  it("restores the send test email button after the request settles", async () => {
-    const root = await mountDashboard();
-    await openAllPanels();
-
-    useNavigation.mockReturnValue(
-      submittingNavigation({ formKey: "config:app_1", intent: "sendTestMail" }),
-    );
-    await updateTree(root);
-    expect(getButtonByText("Sending test email…").disabled).toBe(true);
-
-    useNavigation.mockReturnValue({ formData: undefined, state: "idle" });
-    await updateTree(root);
-
-    const sendButton = getButtonByText("Send test email");
-    expect(sendButton.disabled).toBe(false);
   });
 
   it("shows a pending state on the confirmation dialog confirm and cancel buttons", async () => {
@@ -1979,7 +1346,7 @@ describe("dashboard form pending states", () => {
         tokenId: "token_1",
       }),
     );
-    await updateTree(root);
+    updateTree(root);
 
     const dialog = getOpenDialog();
     const dialogButtons = Array.from(dialog.querySelectorAll<HTMLButtonElement>("button"));
@@ -2063,12 +1430,12 @@ describe("dashboard accessibility affordances", () => {
     useRevalidator.mockReset();
   });
 
-  async function renderDashboard(): Promise<void> {
-    const DashboardModule = await import("./dashboard");
+  async function renderDashboard(showOwners = false): Promise<void> {
+    const Dashboard = showOwners ? OwnersFixture : JobsFixture;
     const mountedRoot = createRoot(container);
     root = mountedRoot;
     flushSync(() => {
-      mountedRoot.render(<DashboardModule.default />);
+      mountedRoot.render(<Dashboard />);
     });
   }
 
@@ -2083,11 +1450,12 @@ describe("dashboard accessibility affordances", () => {
     return match;
   }
 
-  it("gives the admin filter select an accessible name", async () => {
+  it("links jobs directly to their application", async () => {
     await renderDashboard();
 
-    const select = container.querySelector<HTMLSelectElement>("select:not([name])");
-    expect(select?.getAttribute("aria-label")).toBe("Filter applications by admin");
+    expect(container.querySelector('a[href="/applications/app_1"]')?.textContent).toBe(
+      "Mailer App",
+    );
   });
 
   it("marks the recent jobs column headers with scope=col", async () => {
@@ -2116,6 +1484,58 @@ describe("dashboard accessibility affordances", () => {
     expect(container.querySelector("#job-error-job_1")).toBeTruthy();
   });
 
+  it("shows a possible-delivery hint for delivery-uncertain jobs with an interrupted handoff", async () => {
+    useLoaderData.mockReturnValue({
+      admins: [baseAdmin()],
+      jobs: [
+        {
+          ...failedJob,
+          errorCategory: "unknown",
+          errorCode: "handoff_interrupted",
+          lastError: "Process interrupted after SMTP handoff started",
+          status: "delivery_uncertain",
+        },
+      ],
+      user: {
+        email: "admin@example.com",
+        label: "System Admin",
+        oidcSubject: "oidc-1",
+      },
+    });
+
+    await renderDashboard();
+
+    expect(container.textContent).toContain("Delivery uncertain");
+    expect(container.textContent).toContain(
+      "The SMTP handoff was interrupted, so this message may already have been delivered. Check delivery before you retry.",
+    );
+    expect(getButtonByText("Retry")).toBeTruthy();
+  });
+
+  it("does not show the possible-delivery hint for other error codes", async () => {
+    useLoaderData.mockReturnValue({
+      admins: [baseAdmin()],
+      jobs: [
+        failedJob,
+        {
+          ...failedJob,
+          id: "job_2",
+          status: "delivery_uncertain",
+        },
+      ],
+      user: {
+        email: "admin@example.com",
+        label: "System Admin",
+        oidcSubject: "oidc-1",
+      },
+    });
+
+    await renderDashboard();
+
+    expect(container.textContent).toContain("Delivery uncertain");
+    expect(container.textContent).not.toContain("The SMTP handoff was interrupted");
+  });
+
   it("renders an error notice as an assertive alert region", async () => {
     useActionData.mockReturnValue({
       formError: "Please fix the highlighted fields.",
@@ -2124,7 +1544,7 @@ describe("dashboard accessibility affordances", () => {
       ok: false,
     });
 
-    await renderDashboard();
+    await renderDashboard(true);
 
     const alert = Array.from(container.querySelectorAll<HTMLElement>('[role="alert"]')).find(
       (node) => node.textContent?.includes("Please fix the highlighted fields."),
@@ -2145,7 +1565,7 @@ describe("dashboard accessibility affordances", () => {
       ok: true,
     });
 
-    await renderDashboard();
+    await renderDashboard(true);
 
     const status = Array.from(container.querySelectorAll<HTMLElement>('[role="status"]')).find(
       (node) => node.textContent?.includes("Application admin created"),
@@ -2188,7 +1608,7 @@ describe("dashboard accessibility affordances", () => {
       ok: true,
     });
 
-    await renderDashboard();
+    await renderDashboard(true);
 
     await act(async () => {
       getButtonByText("Manage").click();
@@ -2283,11 +1703,11 @@ describe("dashboard job delete confirmation", () => {
   }
 
   it("asks for confirmation before submitting a job deletion", async () => {
-    const DashboardModule = await import("./dashboard");
+    const Dashboard = JobsFixture;
     const mountedRoot = createRoot(container);
     root = mountedRoot;
     flushSync(() => {
-      mountedRoot.render(<DashboardModule.default />);
+      mountedRoot.render(<Dashboard />);
     });
 
     expect(container.querySelector("dialog[open]")).toBeNull();
@@ -2404,11 +1824,11 @@ describe("dashboard client secret copy button", () => {
   }
 
   async function renderAndOpenTokens(): Promise<void> {
-    const DashboardModule = await import("./dashboard");
+    const Dashboard = OwnersFixture;
     const mountedRoot = createRoot(container);
     root = mountedRoot;
     flushSync(() => {
-      mountedRoot.render(<DashboardModule.default />);
+      mountedRoot.render(<Dashboard />);
     });
 
     const manageButton = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(

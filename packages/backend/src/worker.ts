@@ -19,7 +19,7 @@ function tickWorker(): void {
 
   tickInFlight = true;
 
-  currentTick = processDueJobs()
+  currentTick = processDueJobs(undefined, { shouldStop: () => shuttingDown })
     .catch((error: unknown) => {
       console.error("[mailer-worker]", error);
     })
@@ -74,12 +74,14 @@ function reclaimStuckJobsOnStartup(): void {
   // Single-instance mailer (SQLite, one worker): any job still marked as
   // `processing` on boot was orphaned by a previous crash or hard shutdown
   // between claim and final status update. Reclaim it before we accept ticks.
+  // Jobs whose SMTP handoff had already started are not resent automatically;
+  // they become `delivery_uncertain` and wait for a manual retry.
   try {
-    const reclaimed = reclaimStuckProcessingJobs();
+    const { requeued, uncertain } = reclaimStuckProcessingJobs();
 
-    if (reclaimed > 0) {
+    if (requeued > 0 || uncertain > 0) {
       console.warn(
-        `[mailer-worker] reclaimed ${String(reclaimed)} stuck processing job(s) on startup`,
+        `[mailer-worker] reclaimed stuck processing job(s) on startup: ${String(requeued)} requeued, ${String(uncertain)} marked delivery_uncertain (handoff interrupted)`,
       );
     }
   } catch (error: unknown) {
@@ -151,7 +153,8 @@ export async function waitForCurrentTick(timeoutMs = getShutdownTimeoutMs()): Pr
  * Initiates a graceful shutdown of the in-process worker.
  *
  * Stops the interval timers, drains the current in-flight tick (up to the
- * configured or provided timeout), closes the SQLite database, and by default
+ * configured or provided timeout; the tick finishes its claimed job but claims
+ * no new ones), closes the SQLite database, and by default
  * terminates the process with exit code 0. Pass `exit: false` in tests or
  * embedding contexts where process termination is undesirable.
  *

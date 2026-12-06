@@ -6,7 +6,7 @@ React-Router-Frontend für die Relanto-Mailer-Admin-Oberfläche.
 
 - React Router im SSR-Modus
 - vanilla-extract für Styling
-- Palamedes-Makros und Runtime für Übersetzungen
+- Palamedes 2 (Makros, kompilierte Kataloge, React-Router-Adapter) für Übersetzungen
 - DE/EN per Cookie-basierter Sprachumschaltung
 - Pocket ID für den System-Admin-Login
 
@@ -166,7 +166,7 @@ Die Verarbeitung wartender `queued`- und `retry_scheduled`-Jobs hängt damit nic
 - derselbe Workflow baut das Release-Image genau einmal als OCI-Archiv und pusht es danach nach GHCR, wenn für `packages/frontend` ein Release erzeugt wurde
 - Archiv-Checksum, Smoke-Test, Trivy-Secret-Scan und Skopeo-Publish beziehen sich auf dasselbe OCI-Archiv; der Scan belegt „keine erkannten Secrets unter den aktiven Trivy-Regeln“, nicht die absolute Abwesenheit jeglicher Secrets
 - `skopeo copy --digestfile` und frische Registry-Abfragen müssen denselben OCI-Manifest-Digest für Release-Tag, `sha-<short-sha>` und `latest` bestätigen
-- der Containerpfad nutzt `node:24-bookworm-slim` als aktuelle Runtime-Basis für Build und Betrieb
+- der Containerpfad nutzt Debian 13 (Trixie) als gemeinsame Basis für Build und Betrieb
 - das künftige vorgebaute GHCR-Image unterstützt ausschließlich `linux/amd64`
 
 ### Credential-freier lokaler Container-Start
@@ -387,9 +387,95 @@ systemctl --user start relanto.service
 
 Hinweise:
 
-- Restore überschreibt den aktuellen Inhalt des Volumes `relanto-data`.
+- Restore ersetzt den aktuellen Inhalt des Volumes `relanto-data` vollständig, aber erst nachdem das Archiv geprüft und auf dem Volume bereitgestellt wurde.
 - Gesichert werden die persistenten App-Daten im Volume, aktuell insbesondere `mailer.sqlite`.
 - Secrets, Quadlet-Dateien und andere Host-Konfigurationen sind nicht Teil dieses Backups.
+
+Das Backup schlägt fehl (Exit-Code ungleich 0, keine Zeile „Backup written to …“), wenn
+
+- das Volume nicht existiert (es wird nie angelegt; `RELANTO_VOLUME_NAME` prüfen),
+- die konfigurierte Datenbankdatei im Volume fehlt (Standard: `mailer.sqlite`, anpassbar über `RELANTO_DB_FILENAME`),
+- das Kopieren einer anderen Datei aus dem Volume scheitert oder
+- der konsistente SQLite-Snapshot scheitert, etwa weil die Datei keine SQLite-Datenbank ist.
+
+Ein leeres oder falsch benanntes Volume und ein Tippfehler im Dateinamen lassen einen geplanten Backup-Job damit nicht mehr als Erfolg erscheinen.
+Ein bereits vorhandenes Archiv am Zielpfad bleibt in jedem Fehlerfall unverändert: Das Backup schreibt zuerst in eine versteckte Temporärdatei im Zielverzeichnis und benennt sie erst nach erfolgreichem Lauf um.
+
+`RELANTO_DB_FILENAME` muss ein einfacher Dateiname direkt im Wurzelverzeichnis des Volumes sein (erlaubt sind `^[A-Za-z0-9][A-Za-z0-9._-]*$`).
+Eine Datenbank in einem Unterverzeichnis des Volumes wird nicht mehr unterstützt.
+Auch `ARCHIVE_PATH` wird vor dem Start geprüft: Er darf nicht auf `/` enden und kein Symlink oder bestehendes Verzeichnis sein.
+
+Das fertige Archiv hat den Modus `0600`, weil es personenbezogene Mailer-Daten enthält.
+Restore muss als derselbe Benutzer laufen, dessen Podman das Volume gehört – im rootless-Betrieb normalerweise der Besitzer des Archivs. Der Benutzer `root` hat einen eigenen Podman-Speicher und eignet sich nur für rootful-Deployments.
+Ist dieser Benutzer nicht der Besitzer des Archivs, muss das Archiv zuvor für ihn lesbar gemacht werden.
+Existiert das Volume (`RELANTO_VOLUME_NAME`, Standard `relanto-data`) im Podman des aufrufenden Benutzers nicht oder ist das Archiv nicht lesbar, bricht Restore mit Exit-Code 1 ab, bevor das Volume angefasst wird.
+Auf einem neuen Host muss das Volume deshalb vorher als dieser Benutzer angelegt werden, zum Beispiel mit `podman volume create relanto-data`.
+
+Nach einem harten Abbruch (SIGKILL) kann im Backup-Verzeichnis eine Datei der Form `.<name>.partial.XXXXXX` zurückbleiben.
+Sie kann personenbezogene Daten enthalten und sollte geprüft und gelöscht werden. Sie passt nie auf Rotationsmuster wie `*.tar.gz`, wird also nicht automatisch aufgeräumt.
+
+Bekannte Einschränkung auf Hosts mit SELinux im Enforcing-Modus: Der Bind-Mount `/backup` trägt kein SELinux-Label, deshalb kann das Schreiben verweigert werden; das Backup scheitert dann sauber.
+`:Z` oder `:z` wird bewusst nicht verwendet, weil es das Zielverzeichnis rekursiv umlabeln würde.
+
+Der Integrationstest `scripts/test-backup-script.sh` läuft manuell auf einem Host mit Podman, siehe [Teststrategie](../../docs/developer-guide/testing.md#backup-skript-test). Die automatisierte Restore-Suite prüft zusätzlich die Fehlerfälle mit einem Podman-Stub.
+Das Skript prüft das Archiv, bevor es den Volume-Inhalt verändert: Die Archivliste muss lesbar sein (ein abgeschnittenes Archiv scheitert hier) und genau einen Dateieintrag mit dem Namen der Datenbank enthalten (`RELANTO_DB_FILENAME`, Standard `mailer.sqlite`). Archive mit einer `..`-Pfadkomponente, einem `.restore-*`-Eintrag auf oberster Ebene oder einer `-wal`-, `-shm`- oder `-journal`-Datei der Datenbank werden abgelehnt. Danach entpackt das Skript das Archiv in ein Staging-Verzeichnis auf demselben Volume (`.restore-staging-<ts>`) und prüft, dass die Datenbank eine reguläre Datei mit SQLite-Header ist. Erst dann parkt es den bisherigen Inhalt in `.restore-previous-<ts>`, verschiebt die neuen Einträge an ihren Platz und löscht danach die geparkte Kopie.
+
+Ein erfolgreicher Restore ersetzt den Volume-Inhalt vollständig; auch alte `-wal`-, `-shm`- oder `-journal`-Dateien bleiben nicht erhalten. Scheitert ein Schritt vor Abschluss des Tauschs, stellt das Skript den ursprünglichen Inhalt wieder her und meldet den Fehler. Scheitert danach nur das Aufräumen, bleiben die wiederhergestellten Daten aktiv. Für die Reste gilt Verfahren (c). Während des Restores braucht das Volume freien Platz für etwa eine weitere Kopie seines Inhalts. Der Restore benötigt keinen Netzwerkzugriff.
+
+Nur Archive zurückspielen, die selbst mit `backup-relanto-data.sh` erstellt wurden. Abgesehen von der Datenbankdatei und den genannten Ablehnungen werden Eintragstypen (symbolische Links, Hardlinks) nicht geprüft. Ein Backup, das während eines noch ungeklärten früheren Restores erstellt wurde, wird abgelehnt.
+
+#### Wiederherstellung nach einem fehlgeschlagenen Restore
+
+Lässt sich der ursprüngliche Inhalt nicht wiederherstellen oder wurde der Restore unterbrochen, löscht das Skript nichts. Die Statusdatei `.restore-state-<ts>-<zustand>` im Volume nennt das passende Verfahren. Das Skript gibt dieses Verfahren mit dem echten Zeitstempel aus und danach den Einstiegsbefehl mit den tatsächlichen Werten von `RELANTO_VOLUME_NAME` und `RELANTO_BACKUP_IMAGE`. Solange `.restore-*`-Einträge im Volume liegen, verweigert ein neuer Restore den Start und nennt das passende Verfahren. Ohne lesbare Statusdatei gilt die oberste Ebene des Volumes als Originalinhalt (Verfahren (a)), sofern nicht sicher ist, dass der Tausch bereits begonnen hatte. Relanto erst nach der Wiederherstellung wieder starten: Fehlt `mailer.sqlite` im Volume, legt Relanto beim Start eine leere Datenbank an.
+
+Alle Verfahren beginnen mit denselben drei Schritten:
+
+1. Eine Shell im Volume öffnen. Das Volume gehört dem gemappten Container-Benutzer und lässt sich deshalb nicht direkt vom Host aus bearbeiten. Mit abweichendem `RELANTO_VOLUME_NAME` oder `RELANTO_BACKUP_IMAGE` die Werte entsprechend ersetzen:
+
+   ```sh
+   podman run --rm -it --volume "relanto-data:/volume" "docker.io/library/alpine:3.22" sh
+   ```
+
+2. Die Statusdatei erneut lesen und den Zeitstempel des Restore-Laufs setzen. `<ts>` ist der Zeitstempel aus dem Namen der Statusdatei:
+
+   ```sh
+   ls -A /volume
+   ts='<ts>'
+   ```
+
+3. Die Hilfsfunktion zum Verschieben definieren:
+
+   ```sh
+   move_all() { find "$1" -mindepth 1 -maxdepth 1 ! -name '.restore-*' > /tmp/restore-list || return 1; while IFS= read -r p; do t="$2/$(basename "$p")"; if [ -e "$t" ] || [ -L "$t" ] || ! mv -- "$p" "$t"; then echo "move failed: $p" >&2; return 1; fi; done < /tmp/restore-list; }
+   ```
+
+Danach folgen die Schritte passend zur Statusdatei:
+
+- **(a) Statusdatei `originals`:** Die oberste Ebene enthält den Originalinhalt; dort nichts löschen. Schritt 4: Die geparkten Originale (falls vorhanden) zurück auf die oberste Ebene verschieben, danach das geparkte Verzeichnis, das Staging-Verzeichnis und die Statusdatei entfernen:
+
+  ```sh
+  [ ! -e "/volume/.restore-state-$ts-placing" ] && [ ! -e "/volume/.restore-state-$ts-done" ] && if [ -d "/volume/.restore-previous-$ts" ]; then move_all "/volume/.restore-previous-$ts" /volume && rmdir "/volume/.restore-previous-$ts"; fi && rm -rf "/volume/.restore-staging-$ts" && rm -f "/volume/.restore-state-$ts-originals"
+  ```
+
+- **(b) Statusdatei `placing`:** Die oberste Ebene enthält keine oder nur einen Teil der neuen Daten, `.restore-previous-<ts>` enthält den gesamten Originalinhalt. Schritt 4: Alle Einträge der obersten Ebene außer `.restore-*` in das Staging-Verzeichnis verschieben, danach die Statusdatei in `originals` umbenennen:
+
+  ```sh
+  [ -f "/volume/.restore-state-$ts-placing" ] && move_all /volume "/volume/.restore-staging-$ts" && mv -- "/volume/.restore-state-$ts-placing" "/volume/.restore-state-$ts-originals"
+  ```
+
+  Schritt 5: Wie bei (a) fortfahren, also die geparkten Originale zurückverschieben und danach das geparkte Verzeichnis, das Staging-Verzeichnis und die Statusdatei entfernen:
+
+  ```sh
+  [ ! -e "/volume/.restore-state-$ts-placing" ] && [ ! -e "/volume/.restore-state-$ts-done" ] && if [ -d "/volume/.restore-previous-$ts" ]; then move_all "/volume/.restore-previous-$ts" /volume && rmdir "/volume/.restore-previous-$ts"; fi && rm -rf "/volume/.restore-staging-$ts" && rm -f "/volume/.restore-state-$ts-originals"
+  ```
+
+- **(c) Statusdatei `done`:** Der Tausch ist abgeschlossen, die oberste Ebene enthält die wiederhergestellten Daten. Nichts verschieben. Schritt 4: Die geparkten Originale, das Staging-Verzeichnis und die Statusdatei entfernen:
+
+  ```sh
+  [ -f "/volume/.restore-state-$ts-done" ] && rm -rf "/volume/.restore-previous-$ts" "/volume/.restore-staging-$ts" && rm -f "/volume/.restore-state-$ts-done"
+  ```
+
+Jeder Befehl prüft zuerst die Statusdatei und tut nichts, wenn sie nicht passt. Schlägt ein Befehl fehl, anhalten und das Volume prüfen. Nach einer Unterbrechung wieder bei Schritt 1 beginnen: die Statusdatei lesen und dem Verfahren für die Statusdatei folgen, die sie jetzt anzeigt (nach Schritt 4 von Verfahren (b) lautet sie `originals`).
 
 Die GHCR-Package-Sichtbarkeit selbst wird in GitHub verwaltet. Während der PR-1-Übergangsphase bleibt das Package privat; der Release-Workflow pusht nach `ghcr.io/sebastian-software/relanto`, ändert die Sichtbarkeit aber nicht.
 
@@ -399,6 +485,12 @@ Der pnpm-Workspace gibt Native-Builds bewusst nur für `better-sqlite3` frei, un
 
 - Quell-Sprache ist `en`
 - Übersetzungen liegen unter `app/locales/en.po` und `app/locales/de.po`
-- Laufzeit und Makros kommen aus Palamedes
-- Die benötigten Palamedes-Pakete sind im Workspace lokal eingebunden, damit die
-  React-Router-Integration dem aktuellen Upstream-Stand folgt, ohne direkte `@lingui/*`-Imports im App-Code.
+- Die `.po`-Dateien sind die Quelle der Wahrheit; Palamedes kompiliert sie beim Build zu Katalogen
+- Texte entstehen über die Makros `t` und `plural` aus `@palamedes/core/macro`
+- `@palamedes/react-router` übernimmt Spracherkennung (Cookie, dann `Accept-Language`), SSR und das
+  Laden des passenden Katalogs im Browser; die Konfiguration steht in `palamedes.yaml`
+- Neue oder geänderte Texte mit `pnpm i18n:extract` (`pmds extract`) in die Kataloge übernehmen und
+  die deutsche Übersetzung ergänzen. Unter Linux x64 benötigt das glibc-Binary von `pmds`
+  glibc 2.39 oder neuer. Debian 13 (Trixie) liefert glibc 2.41.
+- `app/locales/locales.test.ts` schlägt fehl, wenn ein verwendeter Text im Katalog fehlt oder eine
+  Übersetzung leer ist

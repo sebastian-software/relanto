@@ -10,8 +10,8 @@ Fokussierte Dokumentationsänderungen und kleine, klar abgegrenzte Fehlerkorrekt
 
 Verwende die im Repository festgelegten Werkzeugversionen:
 
-- Node.js `24.18.0` aus [`.nvmrc`](.nvmrc)
-- pnpm `11.10.0` aus [`package.json`](package.json)
+- Node.js `26.14.0` aus [`.nvmrc`](.nvmrc)
+- pnpm `12.26.0` aus [`package.json`](package.json)
 
 ## Lokale Entwicklungsumgebung
 
@@ -47,6 +47,7 @@ Beachte dabei die Repository-Konventionen:
 - Dokumentation und Fließtext werden auf Deutsch geschrieben.
 - Code-Bezeichner und Commit-Messages werden auf Englisch geschrieben.
 - Neue Routendateien unter `packages/frontend/app/routes/` müssen zusätzlich in `packages/frontend/app/routes.ts` registriert werden.
+- Verwende für Pull Requests, die per Squash gemergt werden, einen englischen Conventional-Commit-Titel wie `docs: document squash pull request titles`. Der Titel wird zum Betreff des Squash-Commits.
 - Release-relevante Commit-Messages verwenden die Conventional-Commit-Typen `feat:`, `fix:` oder `deps:`. Diese Typen lösen über release-please eine Veröffentlichung aus; `chore:` tut das nicht. Abhängigkeits- oder Lockfile-Änderungen, die veröffentlicht werden sollen, verwenden `fix(deps):`.
 
 ## Änderungen prüfen
