@@ -18,7 +18,7 @@ Tailwind im Frontend vollständig entfernen, Styles auf vanilla-extract umstelle
 
 | Datei                                          | Beschreibung                                                     |
 | ---------------------------------------------- | ---------------------------------------------------------------- |
-| `docs/plan/0001-initial-state.md`              | Dokumentiert den Ausgangszustand vor dem ersten Feature          |
+| `docs/plan/2026-08-25-0001-initial-state.md`   | Dokumentiert den Ausgangszustand vor dem ersten Feature          |
 | `packages/frontend/package.json`               | Tailwind entfernt, vanilla-extract-Basis ergänzt                 |
 | `packages/frontend/vite.config.ts`             | Tailwind-Vite-Plugin durch vanilla-extract-Vite-Plugin ersetzt   |
 | `packages/frontend/app/root.tsx`               | Root importiert neue globale Styles und neue Schriftarten        |

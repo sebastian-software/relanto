@@ -16,10 +16,10 @@ Eine neue `LLMs.txt` auf Root-Ebene mit den wichtigsten Informationen fuer eine 
 
 ## Betroffene Dateien
 
-| Datei                                             | Beschreibung                                   |
-| ------------------------------------------------- | ---------------------------------------------- |
-| `LLMs.txt`                                        | Neue Integrationsdoku fuer LLMs auf Root-Ebene |
-| `docs/plan/0015-llms-txt-fuer-api-integration.md` | Dokumentation dieser Doku-Erweiterung          |
+| Datei                                                        | Beschreibung                                   |
+| ------------------------------------------------------------ | ---------------------------------------------- |
+| `LLMs.txt`                                                   | Neue Integrationsdoku fuer LLMs auf Root-Ebene |
+| `docs/plan/2026-08-25-0015-llms-txt-fuer-api-integration.md` | Dokumentation dieser Doku-Erweiterung          |
 
 ## Implementierungsdetails
 

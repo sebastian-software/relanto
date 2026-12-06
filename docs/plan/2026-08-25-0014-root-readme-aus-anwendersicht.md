@@ -14,10 +14,10 @@ Eine neue Root-`README.md` fuer Relanto, geschrieben aus Sicht eines Anwenders b
 
 ## Betroffene Dateien
 
-| Datei                                             | Beschreibung                                                        |
-| ------------------------------------------------- | ------------------------------------------------------------------- |
-| `README.md`                                       | Neuer nutzerorientierter Einstieg fuer Relanto auf Repository-Ebene |
-| `docs/plan/0014-root-readme-aus-anwendersicht.md` | Dokumentation dieser Doku-Erweiterung                               |
+| Datei                                                        | Beschreibung                                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `README.md`                                                  | Neuer nutzerorientierter Einstieg fuer Relanto auf Repository-Ebene |
+| `docs/plan/2026-08-25-0014-root-readme-aus-anwendersicht.md` | Dokumentation dieser Doku-Erweiterung                               |
 
 ## Implementierungsdetails
 
