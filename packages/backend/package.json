@@ -44,11 +44,12 @@
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^26.6.11",
     "@types/nodemailer": "^8.0.0",
+    "@typescript/native": "npm:typescript@^7.0.2",
     "@vitest/coverage-v8": "^4.1.11",
     "eslint": "^10.6.0",
     "eslint-config-setup": "^0.4.0",
     "oxlint": "^1.96.0",
-    "typescript": "^6.0.3",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^4.1.11"
   }
 }
