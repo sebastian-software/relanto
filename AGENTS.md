@@ -21,31 +21,9 @@ This repo uses release-please. Only `feat:`, `fix:`, and `deps:` trigger a relea
 - Architekturüberblick (Monorepo-Layout, Worker, DB-Layer, Domänenkern, Send-Flow, Auth): [`docs/developer-guide/architecture.md`](docs/developer-guide/architecture.md)
 - Teststrategie (Vitest, Coverage-Thresholds, OpenAPI-Deckungstest, Befehle): [`docs/developer-guide/testing.md`](docs/developer-guide/testing.md)
 
----
+## Infrastruktur und generierte Dateien
 
-<!-- sebastian-software-consumer-agents:start -->
-
-# Standards-managed repo guardrails
-
-- Do not hand-edit managed files or standards-owned marker sections.
-- If `standards check` reports drift, run `standards apply` or update standards.
-- The repository's own gate may omit `standards check`; CI can still fail on it.
-
-Node repositories:
-
-- Fix or format every file reported by `oxfmt` whenever practical.
-- For generated files, prefer formatting in the generator step.
-- If formatting is not viable, use repo-local `.prettierignore`.
-- Never add repo-specific ignores to managed `.oxfmtrc.json`.
-
-Rust repositories:
-
-- Keep `cargo fmt --all --check` and
-  `cargo clippy --workspace --all-targets --all-features -- -D warnings` green.
-- Lint levels belong in `[workspace.lints]`, never in managed `rustfmt.toml`.
-- `rust-version` in `Cargo.toml` is the only MSRV; every other mention is a
-  derived copy.
-- Record a cargo-deny finding as a narrow, commented exception in `deny.toml` —
-  never by widening the org allow-list.
-
-<!-- sebastian-software-consumer-agents:end -->
+- [README.md](README.md) beschreibt das Produkt. [CONTRIBUTING.md](CONTRIBUTING.md) erklärt die Einrichtung und den Weg zum Pull Request.
+- CI führt dieselben Projektschritte wie `pnpm agent:check` aus. Die zusätzlichen CI-Prüfungen stehen in der [Teststrategie](docs/developer-guide/testing.md#befehle).
+- Ändere bei generierten Dateien die Quellen und führe den jeweiligen Generator aus. Das [README](README.md) entsteht mit `mise run readme:write` aus `README.md.src`. Die [OpenAPI-Spezifikation](packages/backend/openapi.json) entsteht mit `pnpm --filter @relanto/backend openapi:generate` aus dem Code.
+- Verwende den Skill `project-infra` für gezielte Änderungen an der Infrastruktur. Projektentscheidungen stehen in den [ADRs](docs/adr/).
