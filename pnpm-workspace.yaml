@@ -16,8 +16,11 @@ overrides:
   "express>body-parser@<2.4.0": 2.4.0
   "express>proxy-addr@<2.0.8": 2.0.8
   "@react-router/serve>compression@<1.8.2": 1.8.2
-  "tsup>postcss@^8.4.12": "8.5.26"
   "vite>postcss@^8.5.16": "8.5.26"
-  "jsdom>undici@^7.25.0": "7.29.0"
   "@react-router/dev>valibot@^1.4.1": "1.4.2"
   "source-map-js@<1.2.2": "1.2.2"
+  # TypeScript 7 liefert keine Compiler-API. eslint-plugin-sonarjs bindet
+  # typescript als direkte Abhängigkeit statt als Peer ein und landet sonst
+  # auf TypeScript 7; wie der Projekt-Alias nutzt es daher das TypeScript-6-
+  # Kompatibilitätspaket.
+  "eslint-plugin-sonarjs>typescript": "npm:@typescript/typescript6@^6.0.2"

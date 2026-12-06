@@ -71,6 +71,12 @@ Schlägt einer dieser Tests fehl, blockiert das auch den lokalen Gate `pnpm agen
 
 Führe vor einem Commit `pnpm agent:check` aus. Der Befehl prüft Linting, Formatierung, Typen, Build und Tests. CI führt dieselben Schritte mit `pnpm agent:check:ci` aus.
 
+Die Typprüfung läuft mit TypeScript 7, ESLint nutzt dagegen die Compiler-API von TypeScript 6. TypeScript 7 liefert keine solche API mehr. Beide Versionen sind wie in der [Ankündigung von TypeScript 7.0](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) beschrieben über npm-Aliase installiert:
+
+- `@typescript/native` zeigt auf `typescript@^7` und stellt das Kommando `tsc` bereit, das die `typecheck`-Skripte aufrufen.
+- `typescript` zeigt auf das Kompatibilitätspaket `@typescript/typescript6`. Werkzeuge wie typescript-eslint importieren daraus die API.
+- Ein Override in `pnpm-workspace.yaml` lenkt `eslint-plugin-sonarjs` auf dasselbe Kompatibilitätspaket. Das Plugin bindet `typescript` als direkte Abhängigkeit ein und würde sonst TypeScript 7 erhalten.
+
 CI verwendet die Node.js-Version aus [`.nvmrc`](../../.nvmrc), installiert die Abhängigkeiten mit `pnpm install --frozen-lockfile` und führt zusätzliche Prüfungen aus.
 
 - Der Job `check` prüft die Commit-SHAs aller externen GitHub Actions unter `.github/workflows`, den Container-Release-Vertrag (`pnpm test:container-release-contract`), die Asset-Grenze im Quellcode und Build, die Coverage-Schwellen und die Produktionsabhängigkeiten (`pnpm audit --prod --audit-level high`).

@@ -59,10 +59,11 @@ Haertung der Send-Mail-API gegen zu grosse Payloads:
 **Review-Ergebnisse**
 
 Zusammenfassung:
+
 | Schweregrad | Anzahl | Behoben | Offen |
-|---|---|---|---|
-| Kritisch | 0 | 0 | 0 |
-| Wichtig | 0 | 0 | 0 |
-| Hinweis | 0 | 0 | 0 |
+| ----------- | ------ | ------- | ----- |
+| Kritisch    | 0      | 0       | 0     |
+| Wichtig     | 0      | 0       | 0     |
+| Hinweis     | 0      | 0       | 0     |
 
 - Interne Review-Pruefung der geaenderten Dateien ergab keine offenen Findings.

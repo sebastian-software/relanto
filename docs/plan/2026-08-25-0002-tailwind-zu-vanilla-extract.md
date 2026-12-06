@@ -55,11 +55,12 @@ Tailwind im Frontend vollständig entfernen, Styles auf vanilla-extract umstelle
 **Review-Ergebnisse**
 
 Zusammenfassung:
+
 | Schweregrad | Anzahl | Behoben | Offen |
-|---|---|---|---|
-| Kritisch | 0 | 0 | 0 |
-| Wichtig | 0 | 0 | 0 |
-| Hinweis | 2 | 0 | 2 |
+| ----------- | ------ | ------- | ----- |
+| Kritisch    | 0      | 0       | 0     |
+| Wichtig     | 0      | 0       | 0     |
+| Hinweis     | 2      | 0       | 2     |
 
 - Hinweis: `only-export-components` in `packages/frontend/app/routes/home.tsx`
   - Problem: React-Fast-Refresh-Regel markiert das exportierte `meta`, obwohl es für React Router notwendig ist.
