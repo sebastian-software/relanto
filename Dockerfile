@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1.25
 
-FROM node:26.14.0-bookworm-slim AS context-probe
+ARG NODE_IMAGE=node:26.14.0-trixie-slim
+
+FROM ${NODE_IMAGE} AS context-probe
 
 # Die Probe kopiert bewusst den gesamten von BuildKit übertragenen Kontext. So
 # wird geprüft, dass die geheime Canary bereits vor dem ersten COPY fehlt.
@@ -10,7 +12,7 @@ RUN set -eu; \
   test ! -e packages/frontend/.env.context-canary; \
   test -f packages/frontend/.env.development.example
 
-FROM node:26.14.0-bookworm-slim AS build
+FROM ${NODE_IMAGE} AS build
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -67,7 +69,7 @@ RUN set -eu; \
   test ! -e /app/runtime/.relanto-runtime-canary; \
   test ! -e /app/runtime/packages/frontend/.relanto-runtime-canary
 
-FROM node:26.14.0-bookworm-slim AS runtime
+FROM ${NODE_IMAGE} AS runtime
 
 ENV NODE_ENV=production
 ENV PORT=3000
@@ -76,14 +78,7 @@ ENV RELANTO_GIT_SHORT_SHA=$RELANTO_GIT_SHORT_SHA
 
 WORKDIR /app
 
-# The base image still ships Debian packages with HIGH findings whose fixes are
-# only available from bookworm-security. Upgrade exactly these packages; drop
-# an entry once the Node.js bookworm-slim base ships at least the fixed version:
-# - libpcre2-8-0 >= 10.42-1+deb12u1 (CVE-2026-86145, CVE-2026-89161)
-# - libpam0g, libpam-modules, libpam-modules-bin, libpam-runtime
-#   >= 1.5.2-6+deb12u3 (CVE-2025-6020)
-# - libzstd1 >= 1.5.4+dfsg2-5+deb12u1 (CVE-2026-124851)
-# - zlib1g >= 1:1.2.13.dfsg-1+deb12u1 (CVE-2026-85091)
+# Apply available Debian updates for these packages between Node image rebuilds.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends --only-upgrade \
     libpcre2-8-0 \
@@ -91,7 +86,9 @@ RUN apt-get update \
     libpam-modules \
     libpam-modules-bin \
     libpam-runtime \
+    libssl3t64 \
     libzstd1 \
+    openssl-provider-legacy \
     zlib1g \
   && rm -rf /var/lib/apt/lists/*
 

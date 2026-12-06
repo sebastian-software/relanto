@@ -166,7 +166,7 @@ Die Verarbeitung wartender `queued`- und `retry_scheduled`-Jobs hängt damit nic
 - derselbe Workflow baut das Release-Image genau einmal als OCI-Archiv und pusht es danach nach GHCR, wenn für `packages/frontend` ein Release erzeugt wurde
 - Archiv-Checksum, Smoke-Test, Trivy-Secret-Scan und Skopeo-Publish beziehen sich auf dasselbe OCI-Archiv; der Scan belegt „keine erkannten Secrets unter den aktiven Trivy-Regeln“, nicht die absolute Abwesenheit jeglicher Secrets
 - `skopeo copy --digestfile` und frische Registry-Abfragen müssen denselben OCI-Manifest-Digest für Release-Tag, `sha-<short-sha>` und `latest` bestätigen
-- der Containerpfad nutzt `node:26.14.0-bookworm-slim` als aktuelle Runtime-Basis für Build und Betrieb
+- der Containerpfad nutzt Debian 13 (Trixie) als gemeinsame Basis für Build und Betrieb
 - das künftige vorgebaute GHCR-Image unterstützt ausschließlich `linux/amd64`
 
 ### Credential-freier lokaler Container-Start
@@ -490,7 +490,7 @@ Der pnpm-Workspace gibt Native-Builds bewusst nur für `better-sqlite3` frei, un
 - `@palamedes/react-router` übernimmt Spracherkennung (Cookie, dann `Accept-Language`), SSR und das
   Laden des passenden Katalogs im Browser; die Konfiguration steht in `palamedes.yaml`
 - Neue oder geänderte Texte mit `pnpm i18n:extract` (`pmds extract`) in die Kataloge übernehmen und
-  die deutsche Übersetzung ergänzen. Der Linux-Build von `pmds` braucht glibc 2.39 oder neuer,
-  Debian bookworm reicht dafür nicht; Build und Server laufen dort weiterhin
+  die deutsche Übersetzung ergänzen. Unter Linux x64 benötigt das glibc-Binary von `pmds`
+  glibc 2.39 oder neuer. Debian 13 (Trixie) liefert glibc 2.41.
 - `app/locales/locales.test.ts` schlägt fehl, wenn ein verwendeter Text im Katalog fehlt oder eine
   Übersetzung leer ist
