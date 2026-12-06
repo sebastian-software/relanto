@@ -25,7 +25,6 @@ Diese ADR enthält die versionierte Effective-Flow-Konfiguration dieses Projekts
 | language.workflow                 | en                         |
 | plan.dir                          | docs/plan                  |
 | delivery.baseBranch               | origin/main                |
-| delivery.branchPrefix             | firmo                      |
 | delivery.completion               | pr                         |
 | delivery.returnBranch             | auto                       |
 | delivery.prReview                 | always                     |
@@ -38,3 +37,4 @@ Diese ADR enthält die versionierte Effective-Flow-Konfiguration dieses Projekts
 | worktree.baseDir                  | .effective-flow/.worktrees |
 | tracker.mode                      | remote                     |
 | tracker.remoteToolOverride        | auto                       |
+| executionProfiles.fast.enabled    | true                       |
