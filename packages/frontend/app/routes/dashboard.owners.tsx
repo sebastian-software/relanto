@@ -35,9 +35,9 @@ export async function loader({ request }: Route.LoaderArgs) {
 export default function Owners({
   actionData,
   loaderData,
-}: {
+}: Pick<Route.ComponentProps, "loaderData"> & {
   actionData?: DashboardActionData;
-} & Pick<Route.ComponentProps, "loaderData">): React.JSX.Element {
+}): React.JSX.Element {
   const { admins, locale } = loaderData;
   const [openAdminId, setOpenAdminId] = useState<string>();
   const showCreate = actionData?.intent === "createApplicationAdmin" || admins.length === 0;

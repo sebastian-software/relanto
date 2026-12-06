@@ -17,7 +17,7 @@ vi.mock("react-router", async () => {
       children,
       to,
       ...props
-    }: { to: string } & React.ComponentPropsWithoutRef<"a">): React.JSX.Element =>
+    }: React.ComponentPropsWithoutRef<"a"> & { to: string }): React.JSX.Element =>
       React.createElement("a", { ...props, href: to }, children),
   };
 });

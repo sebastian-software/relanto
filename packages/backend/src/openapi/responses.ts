@@ -482,5 +482,5 @@ export type ResponseSchemaConformance = [
   Expect<Equal<z.infer<typeof mailerDebugAttemptSchema>, Simplify<MailerDebugAttempt>>>,
   Expect<Equal<z.infer<typeof mailerDebugInfoSchema>, Simplify<MailerDebugInfo>>>,
   Expect<Equal<z.infer<typeof mailerErrorResultSchema>, Simplify<MailerErrorResult>>>,
-  Expect<Equal<z.infer<typeof validationResultSchema>, Simplify<{ ok: true } | MailerErrorResult>>>,
+  Expect<Equal<z.infer<typeof validationResultSchema>, Simplify<MailerErrorResult | { ok: true }>>>,
 ];

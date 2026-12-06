@@ -64,10 +64,10 @@ function SendTestForm({
   recipientEmail,
   requestId,
   testConfig,
-}: {
+}: Pick<TestData, "attempt" | "recipientEmail" | "requestId" | "testConfig"> & {
   draft: TestData["setup"]["draft"];
   isPending: boolean;
-} & Pick<TestData, "attempt" | "recipientEmail" | "requestId" | "testConfig">): React.JSX.Element {
+}): React.JSX.Element {
   return (
     <WizardForm draft={draft}>
       <input name="requestId" type="hidden" value={requestId} />

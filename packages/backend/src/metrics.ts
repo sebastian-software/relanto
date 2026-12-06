@@ -111,7 +111,7 @@ export function getActivity(): {
     .prepare(
       "SELECT sent_at AS ts FROM mail_jobs WHERE status = 'sent' AND deleted_at IS NULL ORDER BY sent_at DESC LIMIT 1",
     )
-    .get() as { ts: null | string } | undefined;
+    .get() as undefined | { ts: null | string };
 
   const sentCount = database
     .prepare(
@@ -129,7 +129,7 @@ export function getActivity(): {
     .prepare(
       "SELECT created_at AS ts FROM mail_jobs WHERE status IN ('queued','paused','retry_scheduled') AND deleted_at IS NULL ORDER BY created_at ASC LIMIT 1",
     )
-    .get() as { ts: null | string } | undefined;
+    .get() as undefined | { ts: null | string };
 
   return {
     failed_last_hour: failedCount.count,

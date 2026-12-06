@@ -46,7 +46,7 @@ export type DashboardDraft = {
 type DashboardSmtpFields = Omit<UpsertSmtpConfigInput, "applicationId" | "password">;
 
 export type DashboardSetup = {
-  application: ({ externalReference: null | string } & Application) | null;
+  application: (Application & { externalReference: null | string }) | null;
   draft: DashboardDraft;
   smtpConfig: null | SmtpConfigView;
   step: DashboardSetupStep;

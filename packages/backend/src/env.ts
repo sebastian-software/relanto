@@ -1,6 +1,6 @@
 /* cspell:ignore oxlint */
 /* oxlint-disable no-magic-numbers, unicorn/numeric-separators-style, unicorn/prefer-spread -- Defaults and numeric parsing stay close to process.env handling. */
-/* eslint-disable @typescript-eslint/strict-boolean-expressions, security/detect-non-literal-fs-filename, unicorn/prevent-abbreviations -- Environment variables and configured database paths are process-boundary inputs; exported names match existing MAILER_DB terminology. */
+/* eslint-disable @typescript-eslint/strict-boolean-expressions, security/detect-non-literal-fs-filename -- Environment variables and configured database paths are process-boundary inputs; exported names match existing MAILER_DB terminology. */
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 

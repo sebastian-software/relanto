@@ -815,9 +815,9 @@ export function applyJobRetention(now = nowIso()): {
       .prepare(`SELECT COUNT(*) AS count FROM mail_jobs WHERE ${errorCondition}`)
       .get(parameters);
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- COUNT(*) AS count always yields a numeric column.
-    const redactedAttachments = (attachmentCountRow as { count?: number } | undefined)?.count ?? 0;
+    const redactedAttachments = (attachmentCountRow as undefined | { count?: number })?.count ?? 0;
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- COUNT(*) AS count always yields a numeric column.
-    const redactedErrorDetails = (errorCountRow as { count?: number } | undefined)?.count ?? 0;
+    const redactedErrorDetails = (errorCountRow as undefined | { count?: number })?.count ?? 0;
 
     // Purge before redacting so deletion decisions use the original updated_at
     // (redaction bumps updated_at, which would otherwise move non-sent jobs out of
@@ -2145,7 +2145,7 @@ function writeSmtpConfig(
  */
 export async function validateSmtpConfig(
   configId: string,
-): Promise<{ ok: true } | MailerErrorResult> {
+): Promise<MailerErrorResult | { ok: true }> {
   return verifySmtpCandidate(readConfigSecret(configId));
 }
 
@@ -2172,7 +2172,7 @@ function encryptChangedSmtpPassword(
 
 export async function validateDashboardSmtpCandidate(
   input: UpsertSmtpConfigInput,
-): Promise<{ ok: true } | MailerErrorResult> {
+): Promise<MailerErrorResult | { ok: true }> {
   const parsed = upsertSmtpConfigInputSchema.parse(input);
   const record = getApplicationConfigByApplicationId(parsed.applicationId);
   const existing = record ? mapSmtpConfigView(record) : null;
@@ -2214,7 +2214,7 @@ function reuseDashboardSmtpPassword(
 
 async function verifySmtpCandidate(
   config: SmtpConfigSecret,
-): Promise<{ ok: true } | MailerErrorResult> {
+): Promise<MailerErrorResult | { ok: true }> {
   const result = await withResolvedSmtpTargets(config, "verify", async (target) => {
     const transport = createTransportForConfig(config, target);
     try {
@@ -3357,7 +3357,7 @@ export function enqueueMail(
 
   const parsed = sendMailInputSchema.parse(input);
   const config = getSmtpConfig(authToken.configId);
-  const resolvedInput: { from: string } & SendMailInput = {
+  const resolvedInput: SendMailInput & { from: string } = {
     ...parsed,
     from: parsed.from ?? config.defaultFromAddress,
   };
@@ -3437,7 +3437,7 @@ function createMailJob(options: {
   deliveryMode: DeliveryMode;
   eventMeta: Record<string, unknown>;
   initialClaim?: string;
-  input: { from: string } & SendMailInput;
+  input: SendMailInput & { from: string };
   retentionPolicy: {
     retainAttachmentsDays: number;
     retainErrorDetailsDays: number;
@@ -3539,7 +3539,7 @@ export async function sendSystemAdminTestMail(
   actorId: string,
   configId: string,
   recipientEmail: string,
-): Promise<{ job: MailJob; ok: true } | MailerErrorResult> {
+): Promise<MailerErrorResult | { job: MailJob; ok: true }> {
   const start = getDatabase()
     .transaction(() => {
       const record = getConfigRecord(configId);
@@ -3580,7 +3580,7 @@ function createTestMailJob(
     text: "This is a Relanto test email.",
     to: recipientEmail,
   } satisfies SendMailInput);
-  const resolvedInput: { from: string } & SendMailInput = {
+  const resolvedInput: SendMailInput & { from: string } = {
     ...parsedInput,
     from: config.defaultFromAddress,
   };
@@ -3616,7 +3616,7 @@ type DashboardTestAttempt = {
 
 export function getDashboardTestConfig(
   applicationId: string,
-): { id: string; revision: number } | null {
+): null | { id: string; revision: number } {
   const row = databaseGet(
     "SELECT id, dashboard_revision FROM smtp_configs WHERE application_id = ?",
     applicationId,

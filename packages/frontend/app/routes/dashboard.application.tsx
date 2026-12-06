@@ -58,9 +58,9 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 export default function Application({
   actionData,
   loaderData,
-}: {
+}: Pick<Route.ComponentProps, "loaderData"> & {
   actionData?: DashboardActionData;
-} & Pick<Route.ComponentProps, "loaderData">): React.JSX.Element {
+}): React.JSX.Element {
   const { application, jobs, locale, ownerLabel, smtpConfigDefaults, status } = loaderData;
 
   return (
