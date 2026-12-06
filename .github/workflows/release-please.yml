@@ -5,6 +5,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Republish the container image for this existing frontend release tag (newest frontend release only, e.g. frontend-v1.2.3)
+        required: false
+        type: string
 
 jobs:
   release-please:
@@ -26,7 +31,9 @@ jobs:
 
   publish-container:
     needs: release-please
-    if: ${{ needs.release-please.outputs.frontend_release_created == 'true' }}
+    if: >-
+      ${{ needs.release-please.outputs.frontend_release_created == 'true' ||
+      (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') }}
     permissions:
       contents: read
       packages: write
@@ -36,7 +43,39 @@ jobs:
       SKOPEO_IMAGE: quay.io/skopeo/stable@sha256:4a16d57b37617a04b3d643079a477a2848efe892dffcdf0ce56df4262b65f810
 
     steps:
+      # A manual republish may only target the newest published frontend
+      # release, so the moving latest tag never goes backwards.
+      - id: requested-release
+        name: Resolve the requested release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CREATED_TAG: ${{ needs.release-please.outputs.frontend_tag_name }}
+          CREATED: ${{ needs.release-please.outputs.frontend_release_created }}
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [ "${CREATED}" = "true" ]; then
+            echo "tag=${CREATED_TAG}" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          if ! [[ "${REQUESTED_TAG}" =~ ^frontend-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::release_tag must look like frontend-v1.2.3."
+            exit 1
+          fi
+          newest_tag="$(gh release list --repo "${GITHUB_REPOSITORY}" \
+            --exclude-drafts --exclude-pre-releases --limit 100 \
+            --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("frontend-v"))] | sort_by(.createdAt) | last | .tagName')"
+          if [ "${REQUESTED_TAG}" != "${newest_tag}" ]; then
+            echo "::error::${REQUESTED_TAG} is not the newest frontend release (${newest_tag})."
+            exit 1
+          fi
+          echo "tag=${REQUESTED_TAG}" >> "${GITHUB_OUTPUT}"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', steps.requested-release.outputs.tag) || '' }}
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -50,16 +89,19 @@ jobs:
         name: Resolve immutable and moving tags
         shell: bash
         env:
-          RELEASE_TAG: ${{ needs.release-please.outputs.frontend_tag_name }}
+          RELEASE_TAG: ${{ steps.requested-release.outputs.tag }}
         run: |
           set -euo pipefail
           if ! [[ "${RELEASE_TAG}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; then
             echo "::error::Release tag is not a valid container tag."
             exit 1
           fi
-          short_sha="${GITHUB_SHA:0:7}"
+          # The released commit, which differs from GITHUB_SHA on a manual
+          # republish.
+          revision="$(git rev-parse HEAD)"
           echo "release=${RELEASE_TAG}" >> "${GITHUB_OUTPUT}"
-          echo "sha=sha-${short_sha}" >> "${GITHUB_OUTPUT}"
+          echo "revision=${revision}" >> "${GITHUB_OUTPUT}"
+          echo "sha=sha-${revision:0:7}" >> "${GITHUB_OUTPUT}"
 
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -71,7 +113,7 @@ jobs:
             org.opencontainers.image.title=Relanto
             org.opencontainers.image.source=https://github.com/sebastian-software/relanto
             org.opencontainers.image.version=${{ steps.release-tags.outputs.release }}
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.revision=${{ steps.release-tags.outputs.revision }}
             io.relanto.release-tags=${{ steps.release-tags.outputs.release }},${{ steps.release-tags.outputs.sha }},latest
 
       - name: Create and mask release-boundary canaries
@@ -90,9 +132,11 @@ jobs:
         run: docker buildx build --platform linux/amd64 --target context-probe .
 
       - name: Prove the release runtime boundary
+        env:
+          RELEASE_REVISION: ${{ steps.release-tags.outputs.revision }}
         run: |
           docker buildx build \
-            --build-arg RELANTO_GIT_SHORT_SHA="${GITHUB_SHA}" \
+            --build-arg RELANTO_GIT_SHORT_SHA="${RELEASE_REVISION}" \
             --platform linux/amd64 \
             --target runtime-probe \
             .
@@ -104,7 +148,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           build-args: |
-            RELANTO_GIT_SHORT_SHA=${{ github.sha }}
+            RELANTO_GIT_SHORT_SHA=${{ steps.release-tags.outputs.revision }}
           context: .
           file: ./Dockerfile
           labels: ${{ steps.meta.outputs.labels }}

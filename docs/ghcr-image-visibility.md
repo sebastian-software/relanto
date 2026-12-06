@@ -28,6 +28,12 @@ Checksum- und Digest-Aufzeichnung, Trivy-Positivkontrolle, Secret-Scan und ein n
 
 Fehlt ein Nachweis oder weichen Archiv-Checksum beziehungsweise Digests ab, endet der Übergang fail-closed. Die Sichtbarkeit bleibt privat.
 
+Ist die Veröffentlichung eines Releases gescheitert, startet ein Operator den Workflow `release-please` manuell mit der Eingabe `release_tag`, zum Beispiel `frontend-v1.2.3`. Erlaubt ist nur das neueste veröffentlichte Frontend-Release, damit `latest` nicht auf eine ältere Version zurückspringt. Der Lauf checkt den Release-Tag aus und durchläuft dieselben Gates wie ein regulärer Release. Scheitert die Registry-Abfrage, zeigt das Job-Log die Fehlermeldung von `skopeo inspect`.
+
+```bash
+gh workflow run release-please.yml -f release_tag=frontend-v1.2.3
+```
+
 ## 2. Paketverknüpfung und Workflow-Zugriff korrigieren
 
 Vor der Freigabe muss ein autorisierter Operator in den GitHub Package Settings:
