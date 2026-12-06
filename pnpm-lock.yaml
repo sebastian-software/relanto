@@ -268,12 +268,6 @@ importers:
       '@palamedes/core':
         specifier: ^2.2.0
         version: 2.2.0
-      '@palamedes/core-node':
-        specifier: ^2.2.0
-        version: 2.2.0
-      '@palamedes/react':
-        specifier: ^2.2.0
-        version: 2.2.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@palamedes/react-router':
         specifier: ^2.2.0
         version: 2.2.0(@react-router/node@8.5.3(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(typescript@6.0.3))(react-dom@19.2.7(react@19.2.7))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))
@@ -311,10 +305,7 @@ importers:
       '@palamedes/cli':
         specifier: ^2.2.0
         version: 2.2.0
-      '@palamedes/config':
-        specifier: ^2.2.0
-        version: 2.2.0
-      '@palamedes/transform':
+      '@palamedes/core-node':
         specifier: ^2.2.0
         version: 2.2.0
       '@palamedes/vite-plugin':
@@ -1873,13 +1864,6 @@ packages:
       react: ^19.0.0
       react-dom: ^19.0.0
       react-router: ^8.5.0
-
-  '@palamedes/react@2.2.0':
-    resolution: {integrity: sha512-r0oB63UL90GpWCi1tQ2C6kXovxP98Zaz/VBge1X+ENSPOgsy9cFnu8FYe1ggfpi6vHmOCoi7XocoH0Zs9KlUGg==}
-    engines: {node: '>=24.3.0'}
-    peerDependencies:
-      react: ^19.0.0
-      react-dom: ^19.0.0
 
   '@palamedes/runtime@2.2.0':
     resolution: {integrity: sha512-ONhVZaoW/9UmPMNm2R+VAH73QVPop+QGNol+M7sHlqErJw9JSNxswwzHwJ+T2LVoQc4IG+LSNOzxWxng9pSXdw==}
@@ -6792,13 +6776,6 @@ snapshots:
       react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
     transitivePeerDependencies:
       - vite
-
-  '@palamedes/react@2.2.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
-    dependencies:
-      '@palamedes/core': 2.2.0
-      '@palamedes/runtime': 2.2.0
-      react: 19.2.7
-      react-dom: 19.2.7(react@19.2.7)
 
   '@palamedes/runtime@2.2.0':
     dependencies:

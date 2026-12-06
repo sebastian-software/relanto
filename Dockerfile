@@ -33,7 +33,6 @@ COPY packages ./packages
 RUN pnpm install --frozen-lockfile
 RUN pnpm rebuild better-sqlite3
 RUN pnpm --filter @relanto/backend exec node -e "import('better-sqlite3').then(({default: Database}) => { const db = new Database(':memory:'); db.exec('select 1'); db.close(); console.log('better-sqlite3 ready'); }).catch((error) => { console.error(error); process.exit(1); })"
-RUN pnpm --filter @palamedes/config --filter @palamedes/core --filter @palamedes/react --filter @palamedes/transform --filter @palamedes/vite-plugin build
 RUN pnpm --filter @relanto/frontend build
 
 # The standard build is deliberately font-free. If an approved open font is
