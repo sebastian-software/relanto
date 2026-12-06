@@ -20,3 +20,4 @@ overrides:
   "vite>postcss@^8.5.16": "8.5.26"
   "jsdom>undici@^7.25.0": "7.29.0"
   "@react-router/dev>valibot@^1.4.1": "1.4.2"
+  "source-map-js@<1.2.2": "1.2.2"
