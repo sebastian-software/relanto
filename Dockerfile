@@ -86,7 +86,9 @@ RUN apt-get update \
     libpam-modules \
     libpam-modules-bin \
     libpam-runtime \
+    libssl3t64 \
     libzstd1 \
+    openssl-provider-legacy \
     zlib1g \
   && rm -rf /var/lib/apt/lists/*
 
