@@ -1,3 +1,4 @@
+import { t } from "@palamedes/core/macro";
 import {
   listApplicationAdmins,
   listApplicationAdminTokens,
@@ -10,7 +11,6 @@ import type { Route } from "./+types/dashboard.owners";
 import type { DashboardActionData } from "./dashboard.shared";
 
 import { buildPageMeta } from "../lib/i18n/meta";
-import { t } from "../lib/i18n/tag";
 import { loadDashboardContext } from "./dashboard.data.server";
 import { disclosure, heading, pageTitle, row, stack, textLink } from "./dashboard.layout.css";
 import { applicationHref } from "./dashboard.links";

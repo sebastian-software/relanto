@@ -1,11 +1,11 @@
 /* eslint-disable @typescript-eslint/strict-boolean-expressions -- Display layer tolerates optional string fields. */
 import type { ApiRequestFailure } from "@relanto/backend";
 
+import { t } from "@palamedes/core/macro";
 import { Form, Link } from "react-router";
 
 import type { Locale } from "../lib/i18n";
 
-import { t } from "../lib/i18n/tag";
 import {
   buttonRow,
   control,

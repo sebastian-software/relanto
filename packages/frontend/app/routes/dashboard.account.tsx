@@ -1,8 +1,8 @@
+import { t } from "@palamedes/core/macro";
 import { Form, useLocation, useRouteLoaderData } from "react-router";
 
 import type { loader } from "../root";
 
-import { t } from "../lib/i18n/tag";
 import { accountActions, accountButton, brand, brandMark } from "./dashboard.layout.css";
 
 export function RelantoBrand(): React.JSX.Element {

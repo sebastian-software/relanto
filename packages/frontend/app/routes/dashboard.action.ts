@@ -1,5 +1,6 @@
 /* cspell:ignore sonarjs */
 /* eslint-disable @typescript-eslint/no-base-to-string, @typescript-eslint/no-unnecessary-condition, @typescript-eslint/no-unsafe-type-assertion, @typescript-eslint/prefer-nullish-coalescing, @typescript-eslint/strict-boolean-expressions, complexity, max-lines, max-lines-per-function, max-statements, no-nested-ternary, sonarjs/cognitive-complexity, sonarjs/max-union-size -- Legacy dashboard intent handling is kept behavior-preserving while it is isolated from the route module. */
+import { t } from "@palamedes/core/macro";
 import {
   createApplication,
   createApplicationAdmin,
@@ -27,9 +28,6 @@ import {
 import type { Route } from "./+types/dashboard";
 import type { DashboardActionData, FieldErrors, FormValues, NoticeTone } from "./dashboard.shared";
 
-import { activateServerI18n } from "../lib/i18n";
-import { resolveLocaleFromRequest } from "../lib/i18n/detectLocale.server";
-import { t } from "../lib/i18n/tag";
 import { requireSystemAdminUser } from "../lib/server/auth.server";
 import { ensureRuntimeStarted } from "../lib/server/bootstrap.server";
 import { requireMethod } from "./require-method";
@@ -461,7 +459,6 @@ function getMailerDiagnostics(result: {
 export async function action({ request }: Route.ActionArgs): Promise<Response> {
   requireMethod(request, "POST");
   ensureRuntimeStarted();
-  await activateServerI18n(resolveLocaleFromRequest(request));
 
   const user = await requireSystemAdminUser(request);
   const formData = await request.formData();
@@ -921,9 +918,10 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
       }
 
       const token = updateTokenScopes(user.oidcSubject, "systemAdmin", tokenId, { scopes });
+      const scopeList = token.scopes.join(", ");
 
       return createSuccessResponse({
-        body: t`Scopes updated to: ${token.scopes.join(", ")}`,
+        body: t`Scopes updated to: ${scopeList}`,
         formKey,
         intent,
         title: t`Token scopes updated`,

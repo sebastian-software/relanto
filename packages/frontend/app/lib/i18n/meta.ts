@@ -20,11 +20,10 @@ type PageLabels = {
 /**
  * Statische Titel- und Description-Map für alle UI-Routen.
  *
- * Strategie-Begründung: `meta` ist eine synchrone Funktion, `loadMessages()`
- * ist jedoch async. `translate()` greift auf den aktiven i18n-Kontext über
- * `getI18n()` zurück, der client-seitig (vor `syncClientI18n`) nicht
- * zuverlässig gesetzt ist. Eine statische Map ist deterministisch, ohne
- * Seiteneffekte und sowohl server- als auch client-seitig korrekt.
+ * Strategie-Begründung: `meta` liest die Locale aus den Loader-Daten der
+ * Root-Route und hängt damit nicht vom aktiven Palamedes-i18n-Kontext ab.
+ * Eine statische Map ist deterministisch, ohne Seiteneffekte und sowohl
+ * server- als auch client-seitig korrekt.
  */
 const PAGE_LABELS: Record<Locale, Record<RouteMetaPage, PageLabels>> = {
   de: {

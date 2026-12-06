@@ -9,13 +9,13 @@ import type {
   listApplications,
 } from "@relanto/backend";
 
+import { plural, t } from "@palamedes/core/macro";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Form, Link, useNavigation } from "react-router";
 
 import type { Locale } from "../lib/i18n";
 import type { DashboardDetailLoaderData } from "./dashboard.details.$detailKind.$detailId";
 
-import { t } from "../lib/i18n/tag";
 import {
   isCreateAdminSubmitDisabled,
   isCreateTokenSubmitDisabled,
@@ -565,14 +565,19 @@ export function AdminCard({
   locale: Locale;
   onToggle: () => void;
 }): React.JSX.Element {
+  const activeTokenCount = admin.tokens.filter((token) => !token.revokedAt).length;
+
   return (
     <section className={configCard}>
       <div className={recordSummary}>
         <div className={recordSummaryHeader}>
           <h2 className={configName}>{admin.label}</h2>
           <p className={recordSummaryMeta}>
-            {t`${admin.applications.length} applications`} ·{" "}
-            {t`${admin.tokens.filter((token) => !token.revokedAt).length} active admin tokens`}
+            {plural(admin.applications.length, {
+              one: "# application",
+              other: "# applications",
+            })}{" "}
+            · {t`${activeTokenCount} active admin tokens`}
           </p>
         </div>
         <button
@@ -654,6 +659,8 @@ export function ApplicationSections({
     getFormKeyForApplicationTokenList(application.id),
   ];
   const activeFormKey = actionData?.formKey ?? "";
+  const lockedAt = application.config?.lockedAt;
+  const lockedSince = lockedAt ? formatTimestamp(lockedAt, locale) : "";
 
   return (
     <div className={sectionStack}>
@@ -690,9 +697,7 @@ export function ApplicationSections({
                 locked={Boolean(application.config.lockedAt)}
               />
               {application.config.lockedAt ? (
-                <span className={tokenStatus}>
-                  {t`Locked since ${formatTimestamp(application.config.lockedAt, locale)}`}
-                </span>
+                <span className={tokenStatus}>{t`Locked since ${lockedSince}`}</span>
               ) : null}
             </div>
           ) : null}

@@ -1,8 +1,8 @@
 import type { ApiFailureReason, ApiRequestFailure, ListApiFailuresFilter } from "@relanto/backend";
 
-import type { Locale } from "../lib/i18n";
+import { t } from "@palamedes/core/macro";
 
-import { t } from "../lib/i18n/tag";
+import type { Locale } from "../lib/i18n";
 
 export const REASON_VALUES = [
   "auth_missing",

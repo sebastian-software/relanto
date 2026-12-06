@@ -32,11 +32,6 @@ vi.mock("@relanto/backend", () => ({
 
 vi.mock("../lib/server/auth.server", () => ({ requireSystemAdminUser: vi.fn() }));
 vi.mock("./dashboard.data.server", () => ({ loadDashboardContext: vi.fn() }));
-vi.mock("../lib/i18n/tag", () => ({
-  t: (strings: TemplateStringsArray, ...values: Array<number | string>) =>
-    strings.reduce((message, part, index) => message + part + String(values[index] ?? ""), ""),
-}));
-
 const timestamp = "2026-12-05T12:00:00Z";
 const user = { groups: [], label: "System Admin", oidcSubject: "admin_1" };
 const owner = { createdAt: timestamp, id: "owner_1", label: "Platform", updatedAt: timestamp };

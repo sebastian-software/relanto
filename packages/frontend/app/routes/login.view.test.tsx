@@ -17,11 +17,6 @@ vi.mock("react-router", async () => {
   };
 });
 
-vi.mock("../lib/i18n/tag", () => ({
-  t: (strings: TemplateStringsArray, ...values: Array<number | string>): string =>
-    strings.reduce((message, part, index) => message + part + String(values.at(index) ?? ""), ""),
-}));
-
 vi.mock("./dashboard.account", () => ({
   AccountControls: () => null,
   RelantoBrand: () => <span>Relanto</span>,

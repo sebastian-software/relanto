@@ -1,10 +1,10 @@
 import type { ApplicationToken, CreatedApplicationToken, DashboardSetup } from "@relanto/backend";
 import type { ReactNode } from "react";
 
+import { t } from "@palamedes/core/macro";
 import { useState } from "react";
 import { Form, useNavigation } from "react-router";
 
-import { t } from "../lib/i18n/tag";
 import { buttonVariants } from "./dashboard.css";
 import { CheckboxInput, LabeledInput, LabeledSelect } from "./dashboard.form-primitives";
 import {

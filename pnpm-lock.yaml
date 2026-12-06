@@ -205,7 +205,7 @@ importers:
         version: 10.6.0(jiti@2.7.0)(supports-color@9.4.0)
       eslint-config-setup:
         specifier: ^0.4.0
-        version: 0.4.0(@types/estree@1.0.9)(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@typescript-eslint/utils@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(jsonc-eslint-parser@3.1.0)(oxlint@1.73.0)(storybook@10.6.10(@types/react@19.2.17)(react@19.2.7))(supports-color@9.4.0)(typescript@6.0.3)(vitest@4.1.11)
+        version: 0.4.0(@types/estree@1.0.9)(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@typescript-eslint/utils@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@vitest/coverage-v8@4.1.11)(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(jsonc-eslint-parser@3.1.0)(oxlint@1.73.0)(storybook@10.6.10(@types/react@19.2.17)(react@19.2.7))(supports-color@9.4.0)(typescript@6.0.3)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.0))(vitest@4.1.11)
       jiti:
         specifier: ^2.7.0
         version: 2.7.0
@@ -245,13 +245,13 @@ importers:
         version: 8.0.1
       '@vitest/coverage-v8':
         specifier: ^4.1.11
-        version: 4.1.11(vitest@4.1.11)
+        version: 4.1.11(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))(vitest@4.1.11)
       eslint:
         specifier: ^10.6.0
         version: 10.6.0(jiti@2.7.0)(supports-color@9.4.0)
       eslint-config-setup:
         specifier: ^0.4.0
-        version: 0.4.0(@types/estree@1.0.9)(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@typescript-eslint/utils@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(jsonc-eslint-parser@3.1.0)(oxlint@1.73.0)(storybook@10.6.10(@types/react@19.2.17)(react@19.2.7))(supports-color@9.4.0)(typescript@6.0.3)(vitest@4.1.11)
+        version: 0.4.0(@types/estree@1.0.9)(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@typescript-eslint/utils@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@vitest/coverage-v8@4.1.11)(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(jsonc-eslint-parser@3.1.0)(oxlint@1.73.0)(storybook@10.6.10(@types/react@19.2.17)(react@19.2.7))(supports-color@9.4.0)(typescript@6.0.3)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))(vitest@4.1.11)
       oxlint:
         specifier: ^1.73.0
         version: 1.73.0
@@ -265,17 +265,20 @@ importers:
   packages/frontend:
     dependencies:
       '@palamedes/core':
-        specifier: ^1.0.0
-        version: 1.3.0
+        specifier: ^2.2.0
+        version: 2.2.0
       '@palamedes/core-node':
-        specifier: ^1.0.0
-        version: 1.3.0
+        specifier: ^2.2.0
+        version: 2.2.0
       '@palamedes/react':
-        specifier: ^1.0.0
-        version: 1.3.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: ^2.2.0
+        version: 2.2.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@palamedes/react-router':
+        specifier: ^2.2.0
+        version: 2.2.0(@react-router/node@8.5.3(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(typescript@6.0.3))(react-dom@19.2.7(react@19.2.7))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))
       '@palamedes/runtime':
-        specifier: ^1.0.0
-        version: 1.3.0
+        specifier: ^2.2.0
+        version: 2.2.0
       '@react-router/node':
         specifier: 8.5.3
         version: 8.5.3(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(typescript@6.0.3)
@@ -305,17 +308,17 @@ importers:
         version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
     devDependencies:
       '@palamedes/cli':
-        specifier: ^1.0.0
-        version: 1.3.0
+        specifier: ^2.2.0
+        version: 2.2.0
       '@palamedes/config':
-        specifier: ^1.0.0
-        version: 1.3.0
+        specifier: ^2.2.0
+        version: 2.2.0
       '@palamedes/transform':
-        specifier: ^1.0.0
-        version: 1.3.0
+        specifier: ^2.2.0
+        version: 2.2.0
       '@palamedes/vite-plugin':
-        specifier: ^1.0.0
-        version: 1.3.0(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))
+        specifier: ^2.2.0
+        version: 2.2.0(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))
       '@react-router/dev':
         specifier: 8.5.3
         version: 8.5.3(@react-router/serve@8.5.3(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(supports-color@9.4.0)(typescript@6.0.3))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(supports-color@9.4.0)(typescript@6.0.3)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))
@@ -336,13 +339,13 @@ importers:
         version: 5.2.4(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(supports-color@9.4.0)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))(yaml@2.9.0)
       '@vitest/coverage-v8':
         specifier: ^4.1.11
-        version: 4.1.11(vitest@4.1.11)
+        version: 4.1.11(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))(vitest@4.1.11)
       eslint:
         specifier: ^10.6.0
         version: 10.6.0(jiti@2.7.0)(supports-color@9.4.0)
       eslint-config-setup:
         specifier: ^0.4.0
-        version: 0.4.0(@types/estree@1.0.9)(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@typescript-eslint/utils@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(jsonc-eslint-parser@3.1.0)(oxlint@1.73.0)(storybook@10.6.10(@types/react@19.2.17)(react@19.2.7))(supports-color@9.4.0)(typescript@6.0.3)(vitest@4.1.11)
+        version: 0.4.0(@types/estree@1.0.9)(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@typescript-eslint/utils@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@vitest/coverage-v8@4.1.11)(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(jsonc-eslint-parser@3.1.0)(oxlint@1.73.0)(storybook@10.6.10(@types/react@19.2.17)(react@19.2.7))(supports-color@9.4.0)(typescript@6.0.3)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))(vitest@4.1.11)
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1
@@ -1764,104 +1767,132 @@ packages:
   '@package-json/types@0.0.12':
     resolution: {integrity: sha512-uu43FGU34B5VM9mCNjXCwLaGHYjXdNincqKLaraaCW+7S2+SmiBg1Nv8bPnmschrIfZmfKNY9f3fC376MRrObw==}
 
-  '@palamedes/cli-darwin-arm64@1.3.0':
-    resolution: {integrity: sha512-ICMsrIRYHdQUfDlA2N1V6jgKo/JwQR245xNc1HUiuPB+/4sMx2hXwqetV7x5SECvEaylkaWJvIDK+IWE1pKcmw==}
+  '@palamedes/cli-darwin-arm64@2.2.0':
+    resolution: {integrity: sha512-DeaaWfbf7MoAyyDobu7yDv5zxyMuJT1KAo+P0b4Tzt2zY+EjEll/lzLvjVVSiEcE0RIrcLKS5rmSOzT7LDGdVA==}
     cpu: [arm64]
     os: [darwin]
-
-  '@palamedes/cli-linux-arm64-gnu@1.3.0':
-    resolution: {integrity: sha512-iFcnSdzwb9XQQu7+/dbCeQ9SZIw/E8ndIZS9inx/4TIK5eS/r+PcKsItBmlw4FnPATVqvkBfsdbhqFnpkryNxQ==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@palamedes/cli-linux-x64-gnu@1.3.0':
-    resolution: {integrity: sha512-tEVDG7ziYb5q+KkxilCYjGFAFqVRRSA1ri4JBxGEqCxEe/ujhEr/kp5a5D1X7a2R+QajtaJn9ufAiiSr1JhPTw==}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  '@palamedes/cli-linux-x64-musl@1.3.0':
-    resolution: {integrity: sha512-GDE6zHG6TqmW4aLFS87v9GcZJPC0XNIV0slGfOn9a709sJANJJ7N/XE+n/84VAFuT9pJbwjD9aTo1BhGTiUXow==}
-    cpu: [x64]
-    os: [linux]
-    libc: [musl]
-
-  '@palamedes/cli-win32-x64-msvc@1.3.0':
-    resolution: {integrity: sha512-xzsBI5ykFqeRtdbMnehVY3eiScxKBYVpYG7HPVYeOGgIkO7tjxaybSWN/R1gO8TqFlSN0KdWqcyOmRmy47y2xQ==}
-    cpu: [x64]
-    os: [win32]
-
-  '@palamedes/cli@1.3.0':
-    resolution: {integrity: sha512-uNRdS2rM/TGWx5OtXl3HQqi8jMWhKCAOwjnOOf2mGpXtw5uuvh/HP9sEoSfLmca5YfZDLq1VfhVwSZ2kHlXy3w==}
-    engines: {node: '>=22.0.0'}
     hasBin: true
 
-  '@palamedes/config@1.3.0':
-    resolution: {integrity: sha512-UStfkKKfxTzOVcf6sBwpX9bIDK1cu6PD6zcz4LiWQ0nDzvwrHyuHLVOBTXvb1PZqN5mwH0mqCY1xn5NCkDV6iQ==}
-    engines: {node: '>=22.0.0'}
+  '@palamedes/cli-linux-arm64-gnu@2.2.0':
+    resolution: {integrity: sha512-UC7daLiJhCtt/KeYBCNNuNesL1faHmfTz2DIoecUwiazg4waJNvWCyjj88eqaTxPLWVnNIjsYdUSmCHYlqx+dg==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+    hasBin: true
 
-  '@palamedes/core-node-darwin-arm64@1.3.0':
-    resolution: {integrity: sha512-CcbHYU2sv5mGM8XZGbF6sw8w5w23luoZ+Aq2zrSKtri3xDonyCimfQ0QIBimMiWAAZhmvzjUPojmEVl1Ky+9aA==}
-    engines: {node: '>=22.0.0'}
+  '@palamedes/cli-linux-arm64-musl@2.2.0':
+    resolution: {integrity: sha512-ReGYUXKUvaoSeuHhdfAm9S+riaYZcxYAOFppuKVfUnVkWBkuigioOIRQSZeeu4HFXYur6GVpLKpOQ3zE2+tfUg==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+    hasBin: true
+
+  '@palamedes/cli-linux-x64-gnu@2.2.0':
+    resolution: {integrity: sha512-/99Z4xwYa/qpqIcuUPZjvfLNt/zCCYkhWKPSSFV3gHjTGzNnD3UohPTqOIL6+2xLLPhg3ogdnanLTOgT0KVZ8Q==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+    hasBin: true
+
+  '@palamedes/cli-linux-x64-musl@2.2.0':
+    resolution: {integrity: sha512-S2WRZh96VOefXfO8BZdTFDJ6+XRkl1kmZgJCVSHVT0runMXQBGzndrac2aHoecQ/70y+ADFJjxkW2rTRWpfp3A==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+    hasBin: true
+
+  '@palamedes/cli-win32-x64-msvc@2.2.0':
+    resolution: {integrity: sha512-zRk5Jm2L2w81QklwTCMfHu4/0xU7eX2sV0ga8VDR/SF0dVxjUl2fKyrZ7ucBkqm6iobfVWDPGXWE2xFIbKCBtA==}
+    cpu: [x64]
+    os: [win32]
+    hasBin: true
+
+  '@palamedes/cli@2.2.0':
+    resolution: {integrity: sha512-g/LZIV/0HbgR/n0BGdtsHOlNTbxH3iCFeoWboMK8j2JWVLNTz2TT9V3b7XroMaPkKKyRxkx7ThcxSXhWNaMJAA==}
+    engines: {node: '>=24.3.0'}
+    hasBin: true
+
+  '@palamedes/config@2.2.0':
+    resolution: {integrity: sha512-0t46YRnaiVCEijmZLmq8lmZ8Bp/P3FLUWk82fkmCJV1aywxQMRCT/AzGqU671v3NKyoNgU/VGf4yFhinBqBeaw==}
+    engines: {node: '>=24.3.0'}
+
+  '@palamedes/core-node-darwin-arm64@2.2.0':
+    resolution: {integrity: sha512-ytVIMCDOFggmYXyahM1j9d8naXi9VI4tw+pIfhcsdcGoZKFjbzhnG5NdsLy5gNMfkwvdNqCgKQmXRpRrLog55Q==}
+    engines: {node: '>=24.3.0'}
     cpu: [arm64]
     os: [darwin]
 
-  '@palamedes/core-node-linux-arm64-gnu@1.3.0':
-    resolution: {integrity: sha512-DVAW5h7Xmgo0aK/aHQN4sB+EBZ6Tus16hBsGPR0h1HInrNqyoAk7v0sshVSyy7lYbRRKyGcugK2mc2Hm2ocyqQ==}
-    engines: {node: '>=22.0.0'}
+  '@palamedes/core-node-linux-arm64-gnu@2.2.0':
+    resolution: {integrity: sha512-lhZXQAQuF/G8r1GlSeVqurGZ3M3Tc7AIOKB5P1ysM4oFDyF1Keo/taiVGJ45bI7lANkNaUzMAiRsufvFGdcm6Q==}
+    engines: {node: '>=24.3.0'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@palamedes/core-node-linux-x64-gnu@1.3.0':
-    resolution: {integrity: sha512-WME8OMLfYJuNgn3pw059vXSxOdP/+PU7vu0kCvtlClSp9TmsYQerjjswW2JOxZsC1s9HmZXRhzbc5uFelYEAVQ==}
-    engines: {node: '>=22.0.0'}
+  '@palamedes/core-node-linux-arm64-musl@2.2.0':
+    resolution: {integrity: sha512-NxwIWjX24oHa3I/BIo9j5Fq+ppNZmevHB+Q65zyLVS2iDVzj9at1rDChCWV9sejiM1HGQiVuAEYCRq9Y+fdl1Q==}
+    engines: {node: '>=24.3.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@palamedes/core-node-linux-x64-gnu@2.2.0':
+    resolution: {integrity: sha512-Zm9j5Fe4Enuc4vM6K2+4/RIj31sU/TAHksW/sSpPJZ+F91HGZ5YXLC7mj1y8YPH6qJ+UNxc7W0MS1niCrvcgmA==}
+    engines: {node: '>=24.3.0'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@palamedes/core-node-linux-x64-musl@1.3.0':
-    resolution: {integrity: sha512-Sc8HiWYsctrT5hFpAPxVWXFK02o0g5oZU2PtYY05XqFZkAySRfL2p6XyxoCcBlinpuVh9y65aLMsJv1kBVTZ5Q==}
-    engines: {node: '>=22.0.0'}
+  '@palamedes/core-node-linux-x64-musl@2.2.0':
+    resolution: {integrity: sha512-nB4F89nkdWj4OCJ/CyTlIGdQbUYmV212v5LyZG5Vbp1lyiVvEF9MhTDhUXuOk6wL1PBqfvQrvOjME0VhJ497Bw==}
+    engines: {node: '>=24.3.0'}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@palamedes/core-node-win32-x64-msvc@1.3.0':
-    resolution: {integrity: sha512-u+GUL/9sKiyZLL2WY3OwSgroYx7LllHebENfgC/fhUdgk1Cvtwya4MlglFRc4meR8jFI9ZyEoC7gY74SoM9aMw==}
-    engines: {node: '>=22.0.0'}
+  '@palamedes/core-node-win32-x64-msvc@2.2.0':
+    resolution: {integrity: sha512-WcjC/Xl2RVBqpg8LvVHv4XPMNajq1nmku1wdi78O0sKCS6rMuostSS1T0D7jRCsRrbXnvmiAVKM8kBQc4pqSPg==}
+    engines: {node: '>=24.3.0'}
     cpu: [x64]
     os: [win32]
 
-  '@palamedes/core-node@1.3.0':
-    resolution: {integrity: sha512-wGqFSJfScC//3sAU9XvFA3q3OV23704FVAi6aCPHwvYpC3HmywNnLxrq46cOVHYmLrc5nfp+/gdVdYmWxCKwzA==}
-    engines: {node: '>=22.0.0'}
+  '@palamedes/core-node@2.2.0':
+    resolution: {integrity: sha512-mWdX+5FmHDnq73zVyrTCV4HX50Z8Lioa4IZDlKizIOsKQhQuZHjH6wPcJfiTlf893Ugq/wp9S/TQfsoTo6ZyJQ==}
+    engines: {node: '>=24.3.0'}
 
-  '@palamedes/core@1.3.0':
-    resolution: {integrity: sha512-igyif39Jw40uZss6mCZz95kQptt9gi2Le8rw4/cLScjXiXysSB8ppD+x8mgNrInlZM/vXPM3Ej4ppF+3mnOTuQ==}
-    engines: {node: '>=22.0.0'}
+  '@palamedes/core@2.2.0':
+    resolution: {integrity: sha512-/etOnJprO8u3dibi/KY3yt0M0Pnfa5cexY/vY9fn9V6yM4hsocad/EKomCwt6+KxAXh5e+sqaV+/f2Kr4mp5Tg==}
+    engines: {node: '>=24.3.0'}
 
-  '@palamedes/react@1.3.0':
-    resolution: {integrity: sha512-YoTyt7RCTFvxscCCIJZSxtJkWtE1BnqvSzc0PXiLDSGkpXwrUc/2Ut2090tDB2efZtmBJJDnnN+gv45QfSrNEg==}
-    engines: {node: '>=22.0.0'}
+  '@palamedes/react-router@2.2.0':
+    resolution: {integrity: sha512-oN9X3NF36wCElrmxak3JNZRPStV7cdULl5rjETv9qLcvhCyYgPGMgWxo+EhSYRpgz7o7ARcZVQZGQ9Q2aFjkQA==}
+    engines: {node: '>=24.3.0'}
+    peerDependencies:
+      '@react-router/node': ^8.5.0
+      react: ^19.0.0
+      react-dom: ^19.0.0
+      react-router: ^8.5.0
+
+  '@palamedes/react@2.2.0':
+    resolution: {integrity: sha512-r0oB63UL90GpWCi1tQ2C6kXovxP98Zaz/VBge1X+ENSPOgsy9cFnu8FYe1ggfpi6vHmOCoi7XocoH0Zs9KlUGg==}
+    engines: {node: '>=24.3.0'}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@palamedes/runtime@1.3.0':
-    resolution: {integrity: sha512-sYt18G9OjqSBOOc3hagbFwUyqlbupPfuiVE0gbvzzrGgko4DOgUZ/RWc8EBEPZ0dffHQ4XS7hn+u1LdWvWsQbw==}
-    engines: {node: '>=22.0.0'}
+  '@palamedes/runtime@2.2.0':
+    resolution: {integrity: sha512-ONhVZaoW/9UmPMNm2R+VAH73QVPop+QGNol+M7sHlqErJw9JSNxswwzHwJ+T2LVoQc4IG+LSNOzxWxng9pSXdw==}
+    engines: {node: '>=24.3.0'}
 
-  '@palamedes/transform@1.3.0':
-    resolution: {integrity: sha512-8ViQtA7JI6QnYeOjol6sjYrW45djuXn9mFKISvCynvClVILJzsjW6yuS7bKuFpglnktV6qGkA3GWFK5AhoGODg==}
-    engines: {node: '>=22.0.0'}
+  '@palamedes/transform@2.2.0':
+    resolution: {integrity: sha512-uod+Jhd87NtzRfY7feRZGMRMZED7reznNpZh8X3P3sMWgcdnQ1vRIb/7tOJvuqPg3T0BzkivLDKGYxB8dSQWoA==}
+    engines: {node: '>=24.3.0'}
 
-  '@palamedes/vite-plugin@1.3.0':
-    resolution: {integrity: sha512-CyfyGkyM4Uhvj5CRl2HaUW4gq35jzO6/mKOqAPG2K0+C94+BQiEerOKXPrZrAjMTnQNXjgUfN63QWOp/C/rCsQ==}
-    engines: {node: '>=22.0.0'}
+  '@palamedes/vite-plugin@2.2.0':
+    resolution: {integrity: sha512-GzJ+jrr2n4uOAWdMR4FEMdUae4wogVq5a9wtXxQtzZGZBNtuEvxsoARHusX71L6mTPSO9RsbzfYjCY4B+Y6LQw==}
+    engines: {node: '>=24.3.0'}
     peerDependencies:
-      vite: ^3 || ^4 || ^5 || ^6 || ^7 || ^8
+      vite: ^8
 
   '@pkgjs/parseargs@0.11.0':
     resolution: {integrity: sha512-+1VkjdD0QBLPodGrJUeqarH8VAIvQODIbwh9XpP5Syisf7YoQgsJKPNFoqqLQlu+VQ/tVSshMR6loPMn8U+dPg==}
@@ -3933,6 +3964,10 @@ packages:
     resolution: {integrity: sha512-PGEHtwMnKbZpeSEXW2Utx+/JWed7dp6DiH0WWg33vGSDA7RUvpUeJSVlLrVkQ1RCpvDOUc/eH9ql7VsdbBZ8pA==}
     engines: {node: '>=18'}
 
+  isbot@5.2.5:
+    resolution: {integrity: sha512-gspMa/NLiRYqjwiqbvtnUdqNTkeERrELY3L8ZmVmpqiX0k28zyu9mrMYNNQACbhUhIVaD4kVlTmoCIb0/9FUFA==}
+    engines: {node: '>=18'}
+
   isexe@2.0.0:
     resolution: {integrity: sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==}
 
@@ -4927,6 +4962,10 @@ packages:
 
   smol-toml@1.8.0:
     resolution: {integrity: sha512-kCZr2V3ch9i00x8zXRhjUNVcjG9ijES5dDudkXvUVCT5QlJNQWElSJdZqyPemffHoLNUYwOcou0Fy+ojN0uHSQ==}
+    engines: {node: '>= 18'}
+
+  smol-toml@1.9.1:
+    resolution: {integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==}
     engines: {node: '>= 18'}
 
   sort-object-keys@2.1.0:
@@ -6678,80 +6717,104 @@ snapshots:
 
   '@package-json/types@0.0.12': {}
 
-  '@palamedes/cli-darwin-arm64@1.3.0':
+  '@palamedes/cli-darwin-arm64@2.2.0':
     optional: true
 
-  '@palamedes/cli-linux-arm64-gnu@1.3.0':
+  '@palamedes/cli-linux-arm64-gnu@2.2.0':
     optional: true
 
-  '@palamedes/cli-linux-x64-gnu@1.3.0':
+  '@palamedes/cli-linux-arm64-musl@2.2.0':
     optional: true
 
-  '@palamedes/cli-linux-x64-musl@1.3.0':
+  '@palamedes/cli-linux-x64-gnu@2.2.0':
     optional: true
 
-  '@palamedes/cli-win32-x64-msvc@1.3.0':
+  '@palamedes/cli-linux-x64-musl@2.2.0':
     optional: true
 
-  '@palamedes/cli@1.3.0':
+  '@palamedes/cli-win32-x64-msvc@2.2.0':
+    optional: true
+
+  '@palamedes/cli@2.2.0':
     optionalDependencies:
-      '@palamedes/cli-darwin-arm64': 1.3.0
-      '@palamedes/cli-linux-arm64-gnu': 1.3.0
-      '@palamedes/cli-linux-x64-gnu': 1.3.0
-      '@palamedes/cli-linux-x64-musl': 1.3.0
-      '@palamedes/cli-win32-x64-msvc': 1.3.0
+      '@palamedes/cli-darwin-arm64': 2.2.0
+      '@palamedes/cli-linux-arm64-gnu': 2.2.0
+      '@palamedes/cli-linux-arm64-musl': 2.2.0
+      '@palamedes/cli-linux-x64-gnu': 2.2.0
+      '@palamedes/cli-linux-x64-musl': 2.2.0
+      '@palamedes/cli-win32-x64-msvc': 2.2.0
 
-  '@palamedes/config@1.3.0':
+  '@palamedes/config@2.2.0':
     dependencies:
       jiti: 2.7.0
-      smol-toml: 1.8.0
+      picomatch: 4.0.7
+      smol-toml: 1.9.1
       yaml: 2.9.0
 
-  '@palamedes/core-node-darwin-arm64@1.3.0':
+  '@palamedes/core-node-darwin-arm64@2.2.0':
     optional: true
 
-  '@palamedes/core-node-linux-arm64-gnu@1.3.0':
+  '@palamedes/core-node-linux-arm64-gnu@2.2.0':
     optional: true
 
-  '@palamedes/core-node-linux-x64-gnu@1.3.0':
+  '@palamedes/core-node-linux-arm64-musl@2.2.0':
     optional: true
 
-  '@palamedes/core-node-linux-x64-musl@1.3.0':
+  '@palamedes/core-node-linux-x64-gnu@2.2.0':
     optional: true
 
-  '@palamedes/core-node-win32-x64-msvc@1.3.0':
+  '@palamedes/core-node-linux-x64-musl@2.2.0':
     optional: true
 
-  '@palamedes/core-node@1.3.0':
+  '@palamedes/core-node-win32-x64-msvc@2.2.0':
+    optional: true
+
+  '@palamedes/core-node@2.2.0':
     optionalDependencies:
-      '@palamedes/core-node-darwin-arm64': 1.3.0
-      '@palamedes/core-node-linux-arm64-gnu': 1.3.0
-      '@palamedes/core-node-linux-x64-gnu': 1.3.0
-      '@palamedes/core-node-linux-x64-musl': 1.3.0
-      '@palamedes/core-node-win32-x64-msvc': 1.3.0
+      '@palamedes/core-node-darwin-arm64': 2.2.0
+      '@palamedes/core-node-linux-arm64-gnu': 2.2.0
+      '@palamedes/core-node-linux-arm64-musl': 2.2.0
+      '@palamedes/core-node-linux-x64-gnu': 2.2.0
+      '@palamedes/core-node-linux-x64-musl': 2.2.0
+      '@palamedes/core-node-win32-x64-msvc': 2.2.0
 
-  '@palamedes/core@1.3.0': {}
+  '@palamedes/core@2.2.0': {}
 
-  '@palamedes/react@1.3.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
+  '@palamedes/react-router@2.2.0(@react-router/node@8.5.3(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(typescript@6.0.3))(react-dom@19.2.7(react@19.2.7))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))':
     dependencies:
-      '@palamedes/core': 1.3.0
-      '@palamedes/runtime': 1.3.0
+      '@palamedes/runtime': 2.2.0
+      '@palamedes/vite-plugin': 2.2.0(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))
+      '@react-router/node': 8.5.3(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(typescript@6.0.3)
+      isbot: 5.2.5
+      react: 19.2.7
+      react-dom: 19.2.7(react@19.2.7)
+      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+    transitivePeerDependencies:
+      - vite
+
+  '@palamedes/react@2.2.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
+    dependencies:
+      '@palamedes/core': 2.2.0
+      '@palamedes/runtime': 2.2.0
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
 
-  '@palamedes/runtime@1.3.0': {}
-
-  '@palamedes/transform@1.3.0':
+  '@palamedes/runtime@2.2.0':
     dependencies:
-      '@palamedes/core-node': 1.3.0
-      '@palamedes/runtime': 1.3.0
+      '@palamedes/core': 2.2.0
 
-  '@palamedes/vite-plugin@1.3.0(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))':
+  '@palamedes/transform@2.2.0':
     dependencies:
-      '@palamedes/config': 1.3.0
-      '@palamedes/core-node': 1.3.0
-      '@palamedes/runtime': 1.3.0
-      '@palamedes/transform': 1.3.0
+      '@palamedes/core-node': 2.2.0
+      '@palamedes/runtime': 2.2.0
+
+  '@palamedes/vite-plugin@2.2.0(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))':
+    dependencies:
+      '@palamedes/config': 2.2.0
+      '@palamedes/core': 2.2.0
+      '@palamedes/core-node': 2.2.0
+      '@palamedes/runtime': 2.2.0
+      '@palamedes/transform': 2.2.0
       vite: 8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0)
 
   '@pkgjs/parseargs@0.11.0':
@@ -7315,7 +7378,24 @@ snapshots:
       - tsx
       - yaml
 
-  '@vitest/coverage-v8@4.1.11(vitest@4.1.11)':
+  '@vitest/coverage-v8@4.1.11(vite@8.1.6(@types/node@26.6.11)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.0))(vitest@4.1.11)':
+    dependencies:
+      '@bcoe/v8-coverage': 1.0.2
+      '@vitest/utils': 4.1.11
+      ast-v8-to-istanbul: 1.0.6
+      istanbul-lib-coverage: 3.2.2
+      istanbul-lib-report: 3.0.1
+      istanbul-reports: 3.2.0
+      magicast: 0.5.5
+      obug: 2.2.1
+      std-env: 4.2.0
+      tinyrainbow: 3.1.1
+      vitest: 4.1.11(@types/node@26.6.11)(@vitest/coverage-v8@4.1.11)(jsdom@29.1.1)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.0))
+    transitivePeerDependencies:
+      - vite
+    optional: true
+
+  '@vitest/coverage-v8@4.1.11(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))(vitest@4.1.11)':
     dependencies:
       '@bcoe/v8-coverage': 1.0.2
       '@vitest/utils': 4.1.11
@@ -7328,8 +7408,24 @@ snapshots:
       std-env: 4.2.0
       tinyrainbow: 3.1.1
       vitest: 4.1.11(@types/node@26.6.11)(@vitest/coverage-v8@4.1.11)(jsdom@29.1.1)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))
+    transitivePeerDependencies:
+      - vite
 
-  '@vitest/eslint-plugin@1.6.19(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3)(vitest@4.1.11)':
+  '@vitest/eslint-plugin@1.6.19(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@vitest/coverage-v8@4.1.11)(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.0))(vitest@4.1.11)':
+    dependencies:
+      '@typescript-eslint/scope-manager': 8.60.0
+      '@typescript-eslint/utils': 8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3)
+      eslint: 10.6.0(jiti@2.7.0)(supports-color@9.4.0)
+    optionalDependencies:
+      '@typescript-eslint/eslint-plugin': 8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3)
+      typescript: 6.0.3
+      vitest: 4.1.11(@types/node@26.6.11)(@vitest/coverage-v8@4.1.11)(jsdom@29.1.1)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.0))
+    transitivePeerDependencies:
+      - '@vitest/coverage-v8'
+      - supports-color
+      - vite
+
+  '@vitest/eslint-plugin@1.6.19(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@vitest/coverage-v8@4.1.11)(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))(vitest@4.1.11)':
     dependencies:
       '@typescript-eslint/scope-manager': 8.60.0
       '@typescript-eslint/utils': 8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3)
@@ -7339,7 +7435,9 @@ snapshots:
       typescript: 6.0.3
       vitest: 4.1.11(@types/node@26.6.11)(@vitest/coverage-v8@4.1.11)(jsdom@29.1.1)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))
     transitivePeerDependencies:
+      - '@vitest/coverage-v8'
       - supports-color
+      - vite
 
   '@vitest/expect@3.2.4':
     dependencies:
@@ -7357,6 +7455,15 @@ snapshots:
       '@vitest/utils': 4.1.11
       chai: 6.2.2
       tinyrainbow: 3.1.1
+
+  '@vitest/mocker@4.1.11(vite@8.1.6(@types/node@26.6.11)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.0))':
+    dependencies:
+      '@vitest/spy': 4.1.11
+      estree-walker: 3.0.3
+      magic-string: 0.30.21
+    optionalDependencies:
+      vite: 8.1.6(@types/node@26.6.11)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.0)
+    optional: true
 
   '@vitest/mocker@4.1.11(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))':
     dependencies:
@@ -8145,14 +8252,14 @@ snapshots:
     dependencies:
       eslint: 10.6.0(jiti@2.7.0)(supports-color@9.4.0)
 
-  eslint-config-setup@0.4.0(@types/estree@1.0.9)(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@typescript-eslint/utils@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(jsonc-eslint-parser@3.1.0)(oxlint@1.73.0)(storybook@10.6.10(@types/react@19.2.17)(react@19.2.7))(supports-color@9.4.0)(typescript@6.0.3)(vitest@4.1.11):
+  eslint-config-setup@0.4.0(@types/estree@1.0.9)(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@typescript-eslint/utils@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@vitest/coverage-v8@4.1.11)(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(jsonc-eslint-parser@3.1.0)(oxlint@1.73.0)(storybook@10.6.10(@types/react@19.2.17)(react@19.2.7))(supports-color@9.4.0)(typescript@6.0.3)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.0))(vitest@4.1.11):
     dependencies:
       '@cspell/eslint-plugin': 10.0.1(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
       '@eslint-react/eslint-plugin': 4.2.3(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3)
       '@eslint/js': 10.0.1(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
       '@eslint/json': 1.2.0
       '@stylistic/eslint-plugin': 5.10.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
-      '@vitest/eslint-plugin': 1.6.19(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3)(vitest@4.1.11)
+      '@vitest/eslint-plugin': 1.6.19(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@vitest/coverage-v8@4.1.11)(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.0))(vitest@4.1.11)
       eslint: 10.6.0(jiti@2.7.0)(supports-color@9.4.0)
       eslint-config-prettier: 10.1.8(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
       eslint-plugin-compat: 7.0.2(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
@@ -8183,6 +8290,7 @@ snapshots:
       - '@types/estree'
       - '@typescript-eslint/eslint-plugin'
       - '@typescript-eslint/utils'
+      - '@vitest/coverage-v8'
       - bluebird
       - eslint-import-resolver-node
       - jsonc-eslint-parser
@@ -8190,6 +8298,56 @@ snapshots:
       - remark-lint-file-extension
       - storybook
       - supports-color
+      - vite
+      - vitest
+
+  eslint-config-setup@0.4.0(@types/estree@1.0.9)(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@typescript-eslint/utils@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@vitest/coverage-v8@4.1.11)(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(jsonc-eslint-parser@3.1.0)(oxlint@1.73.0)(storybook@10.6.10(@types/react@19.2.17)(react@19.2.7))(supports-color@9.4.0)(typescript@6.0.3)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))(vitest@4.1.11):
+    dependencies:
+      '@cspell/eslint-plugin': 10.0.1(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
+      '@eslint-react/eslint-plugin': 4.2.3(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3)
+      '@eslint/js': 10.0.1(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
+      '@eslint/json': 1.2.0
+      '@stylistic/eslint-plugin': 5.10.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
+      '@vitest/eslint-plugin': 1.6.19(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(@vitest/coverage-v8@4.1.11)(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))(vitest@4.1.11)
+      eslint: 10.6.0(jiti@2.7.0)(supports-color@9.4.0)
+      eslint-config-prettier: 10.1.8(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
+      eslint-plugin-compat: 7.0.2(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
+      eslint-plugin-de-morgan: 2.1.2(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
+      eslint-plugin-import-x: 4.16.2(@typescript-eslint/utils@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)
+      eslint-plugin-jsdoc: 62.9.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)
+      eslint-plugin-jsx-a11y: 6.10.2(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
+      eslint-plugin-mdx: 3.8.1(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)
+      eslint-plugin-n: 17.24.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(typescript@6.0.3)
+      eslint-plugin-oxlint: 1.67.0(oxlint@1.73.0)
+      eslint-plugin-package-json: 0.91.2(@types/estree@1.0.9)(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(jsonc-eslint-parser@3.1.0)
+      eslint-plugin-perfectionist: 5.9.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3)
+      eslint-plugin-playwright: 2.10.4(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
+      eslint-plugin-react-hooks: 7.1.1(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)
+      eslint-plugin-react-refresh: 0.5.2(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
+      eslint-plugin-react-you-might-not-need-an-effect: 0.9.3(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
+      eslint-plugin-regexp: 3.1.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
+      eslint-plugin-security: 4.0.0
+      eslint-plugin-sonarjs: 4.0.3(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
+      eslint-plugin-storybook: 10.4.1(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(storybook@10.6.10(@types/react@19.2.17)(react@19.2.7))(supports-color@9.4.0)(typescript@6.0.3)
+      eslint-plugin-testing-library: 7.16.2(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3)
+      eslint-plugin-unicorn: 64.0.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
+      eslint-plugin-unused-imports: 4.4.1(@typescript-eslint/eslint-plugin@8.60.0(@typescript-eslint/parser@8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3))(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))
+      globals: 17.6.0
+      typescript: 6.0.3
+      typescript-eslint: 8.60.0(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0))(supports-color@9.4.0)(typescript@6.0.3)
+    transitivePeerDependencies:
+      - '@types/estree'
+      - '@typescript-eslint/eslint-plugin'
+      - '@typescript-eslint/utils'
+      - '@vitest/coverage-v8'
+      - bluebird
+      - eslint-import-resolver-node
+      - jsonc-eslint-parser
+      - oxlint
+      - remark-lint-file-extension
+      - storybook
+      - supports-color
+      - vite
       - vitest
 
   eslint-fix-utils@0.4.2(@types/estree@1.0.9)(eslint@10.6.0(jiti@2.7.0)(supports-color@9.4.0)):
@@ -9097,6 +9255,8 @@ snapshots:
   isarray@2.0.5: {}
 
   isbot@5.1.44: {}
+
+  isbot@5.2.5: {}
 
   isexe@2.0.0: {}
 
@@ -10386,6 +10546,8 @@ snapshots:
 
   smol-toml@1.8.0: {}
 
+  smol-toml@1.9.1: {}
+
   sort-object-keys@2.1.0: {}
 
   sort-package-json@3.6.1:
@@ -10932,6 +11094,21 @@ snapshots:
       - tsx
       - yaml
 
+  vite@8.1.6(@types/node@26.6.11)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.0):
+    dependencies:
+      lightningcss: 1.32.0
+      picomatch: 4.0.7
+      postcss: 8.5.26
+      rolldown: 1.1.5
+      tinyglobby: 0.2.17
+    optionalDependencies:
+      '@types/node': 26.6.11
+      esbuild: 0.27.7
+      fsevents: 2.3.3
+      jiti: 2.7.0
+      yaml: 2.9.0
+    optional: true
+
   vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0):
     dependencies:
       lightningcss: 1.32.0
@@ -10945,6 +11122,36 @@ snapshots:
       fsevents: 2.3.3
       jiti: 2.7.0
       yaml: 2.9.0
+
+  vitest@4.1.11(@types/node@26.6.11)(@vitest/coverage-v8@4.1.11)(jsdom@29.1.1)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.0)):
+    dependencies:
+      '@vitest/expect': 4.1.11
+      '@vitest/mocker': 4.1.11(vite@8.1.6(@types/node@26.6.11)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.0))
+      '@vitest/pretty-format': 4.1.11
+      '@vitest/runner': 4.1.11
+      '@vitest/snapshot': 4.1.11
+      '@vitest/spy': 4.1.11
+      '@vitest/utils': 4.1.11
+      es-module-lexer: 2.3.2
+      expect-type: 1.4.0
+      magic-string: 0.30.21
+      obug: 2.2.1
+      pathe: 2.0.3
+      picomatch: 4.0.7
+      std-env: 4.2.0
+      tinybench: 2.9.0
+      tinyexec: 1.3.1
+      tinyglobby: 0.2.17
+      tinyrainbow: 3.1.1
+      vite: 8.1.6(@types/node@26.6.11)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.0)
+      why-is-node-running: 2.3.0
+    optionalDependencies:
+      '@types/node': 26.6.11
+      '@vitest/coverage-v8': 4.1.11(vite@8.1.6(@types/node@26.6.11)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.0))(vitest@4.1.11)
+      jsdom: 29.1.1
+    transitivePeerDependencies:
+      - msw
+    optional: true
 
   vitest@4.1.11(@types/node@26.6.11)(@vitest/coverage-v8@4.1.11)(jsdom@29.1.1)(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0)):
     dependencies:
@@ -10970,7 +11177,7 @@ snapshots:
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 26.6.11
-      '@vitest/coverage-v8': 4.1.11(vitest@4.1.11)
+      '@vitest/coverage-v8': 4.1.11(vite@8.1.6(@types/node@26.6.11)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0))(vitest@4.1.11)
       jsdom: 29.1.1
     transitivePeerDependencies:
       - msw

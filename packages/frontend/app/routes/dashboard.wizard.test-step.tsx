@@ -1,8 +1,8 @@
+import { t } from "@palamedes/core/macro";
 import { Link, useNavigation, useRevalidator } from "react-router";
 
 import type { Route } from "./+types/dashboard.wizard";
 
-import { t } from "../lib/i18n/tag";
 import { buttonVariants, control, field, fieldLabel } from "./dashboard.css";
 import { Submit, WizardForm } from "./dashboard.wizard.fields";
 

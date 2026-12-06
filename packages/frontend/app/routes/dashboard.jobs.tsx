@@ -1,3 +1,4 @@
+import { t } from "@palamedes/core/macro";
 import { listApplications, listDashboardJobs } from "@relanto/backend";
 import { Form, Link, useRevalidator } from "react-router";
 
@@ -5,7 +6,6 @@ import type { Route } from "./+types/dashboard.jobs";
 import type { DashboardActionData } from "./dashboard.shared";
 
 import { buildPageMeta } from "../lib/i18n/meta";
-import { t } from "../lib/i18n/tag";
 import { buttonVariants, selectControl } from "./dashboard.css";
 import { loadDashboardContext } from "./dashboard.data.server";
 import { card, heading, pageTitle, row, textLink } from "./dashboard.layout.css";

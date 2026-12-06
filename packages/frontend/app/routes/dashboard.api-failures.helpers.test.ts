@@ -1,13 +1,8 @@
 import type { ApiRequestFailure } from "@relanto/backend";
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { formatDetails } from "./dashboard.api-failures.helpers";
-
-vi.mock("../lib/i18n/tag", () => ({
-  t: (strings: TemplateStringsArray, ...values: Array<number | string>) =>
-    strings.reduce((message, part, index) => message + part + String(values.at(index) ?? ""), ""),
-}));
 
 function createFailure(overrides: Partial<ApiRequestFailure> = {}): ApiRequestFailure {
   return {

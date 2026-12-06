@@ -1,10 +1,10 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/only-throw-error, @typescript-eslint/strict-boolean-expressions -- Auth callback bridges external request/session data; Response throws are React Router control flow. */
+import { t } from "@palamedes/core/macro";
 import { redirect } from "react-router";
 
 import type { Route } from "./+types/auth.callback";
 
 import { buildPageMeta } from "../lib/i18n/meta";
-import { t } from "../lib/i18n/tag";
 import { createSystemAdminSession } from "../lib/server/auth.server";
 import { exchangeAuthorizationCode } from "../lib/server/oidc.server";
 import { commitSession, getSession } from "../lib/server/session.server";
