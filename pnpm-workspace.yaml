@@ -16,7 +16,6 @@ overrides:
   "express>body-parser@<2.4.0": 2.4.0
   "express>proxy-addr@<2.0.8": 2.0.8
   "@react-router/serve>compression@<1.8.2": 1.8.2
-  "tsup>postcss@^8.4.12": "8.5.26"
   "vite>postcss@^8.5.16": "8.5.26"
   "@react-router/dev>valibot@^1.4.1": "1.4.2"
   "source-map-js@<1.2.2": "1.2.2"
