@@ -23,10 +23,10 @@
     "agent:check:ci": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm build && pnpm test"
   },
   "devDependencies": {
-    "@cspell/dict-de-de": "^4.1.2",
+    "@cspell/dict-de-de": "^4.1.4",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "dotenv-cli": "^11.0.0",
-    "eslint": "^10.6.0",
+    "dotenv-cli": "^11.1.0",
+    "eslint": "^10.16.0",
     "eslint-config-setup": "^0.4.0",
     "jiti": "^2.7.0",
     "oxfmt": "^0.81.0",
