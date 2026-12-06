@@ -1,6 +1,19 @@
-import { describe, expect, it } from "vitest";
+import type { EntryContext, RouterContextProvider } from "react-router";
 
-import { applySecurityHeaders, contentSecurityPolicy } from "./entry.server";
+import { describe, expect, it, vi } from "vitest";
+
+import handleRequest, { applySecurityHeaders, contentSecurityPolicy } from "./entry.server";
+
+// The adapter builds the document response from the headers it receives.
+vi.mock("./lib/i18n/i18n.server", () => ({
+  i18n: {
+    handleRequest: vi.fn(
+      (_request: Request, status: number, headers: Headers) =>
+        new Response(null, { headers, status }),
+    ),
+  },
+  STREAM_TIMEOUT_MS: 5000,
+}));
 
 describe("security headers", () => {
   it("sets clickjacking, MIME-sniffing, referrer, permissions, and CSP headers", () => {
@@ -22,5 +35,20 @@ describe("security headers", () => {
     expect(productionHeaders.get("Strict-Transport-Security")).toBe(
       "max-age=31536000; includeSubDomains",
     );
+  });
+
+  it("applies the headers to the response the server entry returns", async () => {
+    const response = await handleRequest(
+      new Request("https://relanto.test/", { method: "HEAD" }),
+      200,
+      new Headers(),
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The mocked adapter does not read the router context.
+      {} as EntryContext,
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The mocked adapter does not read the load context.
+      {} as RouterContextProvider,
+    );
+
+    expect(response.headers.get("Content-Security-Policy")).toBe(contentSecurityPolicy);
+    expect(response.headers.get("X-Frame-Options")).toBe("DENY");
   });
 });

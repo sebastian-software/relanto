@@ -60,15 +60,29 @@ function compiledIdFor(message: string): string {
  */
 describe("catalog parity with the Palamedes 1 output", () => {
   const i18n: PalamedesI18n = createI18n();
+  const catalogIds = new Map<string, string[]>();
 
   beforeAll(async () => {
     for (const locale of LOCALES) {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The generated module exports branded compiled catalog messages.
-      i18n.load(
+      const messages = await loadCompiledCatalog(locale);
+      catalogIds.set(
         locale,
-        (await loadCompiledCatalog(locale)) as Parameters<PalamedesI18n["load"]>[1],
+        Object.keys(messages as Record<string, unknown>).sort((left, right) =>
+          left.localeCompare(right),
+        ),
       );
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The generated module exports branded compiled catalog messages.
+      i18n.load(locale, messages as Parameters<PalamedesI18n["load"]>[1]);
     }
+  });
+
+  it.each(LOCALES)("covers every catalog message in %s", (locale) => {
+    // Plural messages appear once per sample count, so compare unique IDs.
+    const fixtureIds = [
+      ...new Set((legacyOutputs as LegacyOutput[]).map((entry) => compiledIdFor(entry.message))),
+    ].sort((left, right) => left.localeCompare(right));
+
+    expect(fixtureIds).toEqual(catalogIds.get(locale));
   });
 
   it.each(LOCALES)("renders every legacy message identically in %s", (locale) => {

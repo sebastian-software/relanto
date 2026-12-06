@@ -20,7 +20,15 @@ export function readLocaleFromCookie(cookieHeader: null | string): Locale | null
     return null;
   }
 
-  const value = decodeURIComponent(cookie.slice(LOCALE_COOKIE_NAME.length + 1));
+  // The locale middleware runs for every route, including API and health
+  // routes, so a malformed cookie must fall back instead of failing the request.
+  let value: string;
+  try {
+    value = decodeURIComponent(cookie.slice(LOCALE_COOKIE_NAME.length + 1));
+  } catch {
+    return null;
+  }
+
   return isLocale(value) ? value : null;
 }
 
