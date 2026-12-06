@@ -130,7 +130,7 @@ export function formatTimestamp(value: string, locale: Locale): string {
   return new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeStyle: "medium",
-    timeZone: "UTC",
+    timeZone: "Europe/Berlin",
   }).format(new Date(value));
 }
 

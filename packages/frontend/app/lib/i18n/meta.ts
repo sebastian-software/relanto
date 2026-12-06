@@ -3,7 +3,14 @@ import type { MetaDescriptor } from "react-router";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "./config";
 
 /** Seiten-ID für die statische Label-Map. */
-export type RouteMetaPage = "api-failures" | "auth-callback" | "dashboard" | "login";
+export type RouteMetaPage =
+  | "api-failures"
+  | "applications"
+  | "auth-callback"
+  | "dashboard"
+  | "jobs"
+  | "login"
+  | "owners";
 
 type PageLabels = {
   description?: string;
@@ -24,31 +31,37 @@ const PAGE_LABELS: Record<Locale, Record<RouteMetaPage, PageLabels>> = {
     "api-failures": {
       title: "API-Fehler — Relanto",
     },
+    applications: { title: "Anwendungen — Relanto" },
     "auth-callback": {
       title: "Wird angemeldet … — Relanto",
     },
     dashboard: {
       title: "Verwaltung — Relanto",
     },
+    jobs: { title: "Jobs — Relanto" },
     login: {
       description: "Melde dich mit Pocket ID an, um die Relanto-Mailer-Verwaltung zu nutzen.",
       title: "Anmeldung — Relanto",
     },
+    owners: { title: "Verantwortliche — Relanto" },
   },
   en: {
     "api-failures": {
       title: "API Failures — Relanto",
     },
+    applications: { title: "Applications — Relanto" },
     "auth-callback": {
       title: "Signing in … — Relanto",
     },
     dashboard: {
       title: "Administration — Relanto",
     },
+    jobs: { title: "Jobs — Relanto" },
     login: {
       description: "Sign in with Pocket ID to manage Relanto mailer administration.",
       title: "Sign In — Relanto",
     },
+    owners: { title: "Owners — Relanto" },
   },
 };
 

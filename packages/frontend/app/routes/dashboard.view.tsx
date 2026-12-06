@@ -1,56 +1,41 @@
 /* cspell:ignore behaviour Revalidator revalidator sonarjs */
-/* eslint-disable @typescript-eslint/no-confusing-void-expression, @typescript-eslint/no-unnecessary-condition, @typescript-eslint/no-unsafe-type-assertion, @typescript-eslint/prefer-nullish-coalescing, @typescript-eslint/strict-boolean-expressions, complexity, max-lines, max-lines-per-function, max-statements, no-nested-ternary, react/ref-name, react/set-state-in-effect, sonarjs/cognitive-complexity -- Legacy dashboard view state and forms are isolated from the route module for a behavior-preserving refactor. */
+/* eslint-disable @typescript-eslint/no-unnecessary-condition, @typescript-eslint/no-unsafe-type-assertion, @typescript-eslint/prefer-nullish-coalescing, @typescript-eslint/strict-boolean-expressions, complexity, max-lines, max-lines-per-function, no-nested-ternary, react/ref-name, react/set-state-in-effect, sonarjs/cognitive-complexity -- Legacy dashboard view state and forms are isolated from the route module for a behavior-preserving refactor. */
 import type {
   ApplicationAdminToken,
   ApplicationToken,
+  DashboardJob,
   getSmtpConfigByApplicationId,
+  listApplicationAdmins,
+  listApplications,
 } from "@relanto/backend";
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Form,
-  Link,
-  useActionData,
-  useFetcher,
-  useLoaderData,
-  useNavigation,
-  useRevalidator,
-  useRouteLoaderData,
-} from "react-router";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { Form, Link, useNavigation } from "react-router";
 
 import type { Locale } from "../lib/i18n";
-import type { loader as rootLoader } from "../root";
-import type { action, loader, LoaderData } from "./dashboard";
 import type { DashboardDetailLoaderData } from "./dashboard.details.$detailKind.$detailId";
 
 import { t } from "../lib/i18n/tag";
 import {
   isCreateAdminSubmitDisabled,
-  isCreateApplicationSubmitDisabled,
   isCreateTokenSubmitDisabled,
   isRenameSubmitDisabled,
 } from "./dashboard-form-state";
 import {
   actionRow,
-  appIdBadge,
   applicationLinkButton,
   buttonVariants,
   checkboxCard,
   checkboxInput,
   checkboxRow,
   configCard,
-  configCardHighlight,
-  configGrid,
   configName,
   emptyState,
-  eyebrow,
   feedbackTitle,
   fieldError,
   fieldHint,
   fieldLabel,
   fieldsetReset,
-  filterResetNotice,
-  filterResetNoticeButton,
   formGrid,
   formNotice,
   formNoticeBody,
@@ -60,53 +45,20 @@ import {
   formNoticeDiagnosticValue,
   formNoticeTitle,
   formNoticeVariants,
-  hero,
-  heroBody,
-  heroCopy,
-  heroLogo,
-  heroLogoPanel,
-  heroLogoWrap,
-  heroMeta,
-  heroTitle,
-  heroVisual,
-  heroVisualGlow,
-  heroWordmark,
   inlineSplit,
   jobsTable,
   jobsWrap,
-  metaBadge,
   modalActions,
   modalBody,
   modalCard,
   modalTitle,
-  panel,
-  panelBody,
-  panelBodyDense,
-  panelHeader,
-  panelKicker,
-  panelTitle,
-  principalInfo,
-  principalItem,
-  principalLabel,
-  principalList,
-  principalMeta,
   recordSummary,
   recordSummaryHeader,
   recordSummaryMeta,
-  reloadButtonGroup,
-  reloadTimestamp,
   secretCopy,
   secretCopyFeedback,
   sectionStack,
-  selectControl,
-  shell,
-  statCard,
-  statGrid,
-  statHint,
-  statLabel,
   statusPill,
-  statValue,
-  subGrid,
   subPanel,
   subTitle,
   tableCell,
@@ -121,7 +73,6 @@ import {
   tokenSecret,
   tokenSecretValue,
   tokenStatus,
-  twinGrid,
 } from "./dashboard.css";
 import {
   CheckboxInput,
@@ -129,9 +80,10 @@ import {
   LabeledSelect,
   PrimaryButton,
 } from "./dashboard.form-primitives";
+import { disclosure } from "./dashboard.layout.css";
+import { applicationHref, jobsHref } from "./dashboard.links";
 import {
   CREATE_ADMIN_FORM_KEY,
-  CREATE_APPLICATION_FORM_KEY,
   type DashboardActionData,
   DEFAULT_CONNECTION_TIMEOUT_MS,
   DEFAULT_PORT,
@@ -149,12 +101,12 @@ import {
 type DashboardApplicationSummary = {
   config?: ReturnType<typeof getSmtpConfigByApplicationId>;
   tokens?: ApplicationToken[];
-} & LoaderData["admins"][number]["applications"][number];
+} & ReturnType<typeof listApplications>[number];
 
 type DashboardAdminSummary = {
   applications: DashboardApplicationSummary[];
-  tokens?: ApplicationAdminToken[];
-} & Omit<LoaderData["admins"][number], "applications">;
+  tokens: ApplicationAdminToken[];
+} & ReturnType<typeof listApplicationAdmins>[number];
 
 type AdminDetailData = Extract<DashboardDetailLoaderData, { kind: "admin" }>["admin"];
 type ApplicationDetailData = Extract<
@@ -202,11 +154,11 @@ function getJobStatusLabel(status: string): string {
   }
 }
 
-function formatTimestamp(value: string, locale: Locale): string {
+export function formatTimestamp(value: string, locale: Locale): string {
   return new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeStyle: "short",
-    timeZone: "UTC",
+    timeZone: "Europe/Berlin",
   }).format(new Date(value));
 }
 
@@ -402,551 +354,205 @@ function useFormSubmitting(match: {
   return true;
 }
 
-export default function Dashboard(): React.JSX.Element {
-  const {
-    admins,
-    jobs,
-    locale,
-    smtpConfigDefaults = { sendRateLimitPerMinute: 60 },
-    user,
-  } = useLoaderData<typeof loader>();
-  const rootData = useRouteLoaderData<typeof rootLoader>("root");
-  const operatorLogoHref = rootData?.operatorAssets.logoHref;
-  const actionData = useActionData<typeof action>() as DashboardActionData | undefined;
-  const dashboardAdmins = admins as DashboardAdminSummary[];
-  const applications = dashboardAdmins.flatMap((admin) => admin.applications);
-
+export function CreateOwnerForm({
+  actionData,
+}: {
+  actionData: DashboardActionData | undefined;
+}): React.JSX.Element {
   const createAdminState = getFormState(actionData, CREATE_ADMIN_FORM_KEY);
-  const createApplicationState = getFormState(actionData, CREATE_APPLICATION_FORM_KEY);
-  const jobsState = getFormState(actionData, JOBS_FORM_KEY);
   const [createAdminLabel, setCreateAdminLabel] = useState(
     getFirstValue(createAdminState.values, "label") ?? "",
   );
-  const [createApplicationLabel, setCreateApplicationLabel] = useState(
-    getFirstValue(createApplicationState.values, "label") ?? "",
-  );
-  const [createApplicationAdminId, setCreateApplicationAdminId] = useState(
-    getFirstValue(createApplicationState.values, "applicationAdminId") ?? "",
-  );
-  const [openAdminId, setOpenAdminId] = useState<null | string>(null);
-  const [openApplicationId, setOpenApplicationId] = useState<null | string>(null);
-  const [expandedErrorJobIds, setExpandedErrorJobIds] = useState(new Set<string>());
-  const [selectedAdminId, setSelectedAdminId] = useState<null | string>(null);
-  const [highlightedApplicationId, setHighlightedApplicationId] = useState<null | string>(null);
-  const [recentFilterReset, setRecentFilterReset] = useState<{
-    applicationLabel: string;
-    previousAdminId: string;
-  } | null>(null);
-  const revalidator = useRevalidator();
-  const isRefreshing = revalidator.state !== "idle";
-  const [lastRefreshedAt, setLastRefreshedAt] = useState<Date | null>(null);
-  const previousRevalidatorStateReference = useRef(revalidator.state);
-  const filteredApplications = selectedAdminId
-    ? applications.filter((app) => app.applicationAdminId === selectedAdminId)
-    : applications;
-  const applicationsById = useMemo(
-    () => new Map(applications.map((application) => [application.id, application])),
-    [applications],
-  );
-
-  function focusApplication(applicationId: string): void {
-    const target = applicationsById.get(applicationId);
-    if (!target) return;
-
-    if (selectedAdminId && selectedAdminId !== target.applicationAdminId) {
-      setRecentFilterReset({
-        applicationLabel: target.label,
-        previousAdminId: selectedAdminId,
-      });
-      setSelectedAdminId(null);
-    }
-    setOpenApplicationId(applicationId);
-    setHighlightedApplicationId(applicationId);
-  }
-
-  useEffect(() => {
-    if (!highlightedApplicationId) return undefined;
-
-    const node = document.getElementById(`application-${highlightedApplicationId}`);
-    if (!node) return undefined;
-
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    node.scrollIntoView({
-      behavior: prefersReducedMotion ? "auto" : "smooth",
-      block: "nearest",
-    });
-    node.focus({ preventScroll: true });
-
-    const timer = window.setTimeout(() => setHighlightedApplicationId(null), 1100);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [highlightedApplicationId]);
-
-  useEffect(() => {
-    if (!recentFilterReset) return undefined;
-    const timer = window.setTimeout(() => setRecentFilterReset(null), 6000);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [recentFilterReset]);
-
-  useEffect(() => {
-    if (previousRevalidatorStateReference.current === "loading" && revalidator.state === "idle") {
-      setLastRefreshedAt(new Date());
-    }
-    previousRevalidatorStateReference.current = revalidator.state;
-  }, [revalidator.state]);
-
-  useEffect(() => {
-    setCreateAdminLabel(getFirstValue(createAdminState.values, "label") ?? "");
-  }, [createAdminState.values]);
-
-  useEffect(() => {
-    setCreateApplicationLabel(getFirstValue(createApplicationState.values, "label") ?? "");
-    setCreateApplicationAdminId(
-      getFirstValue(createApplicationState.values, "applicationAdminId") ?? "",
-    );
-  }, [createApplicationState.values]);
-
   const isCreateAdminDisabled = isCreateAdminSubmitDisabled(createAdminLabel);
-  const isCreateApplicationDisabled = isCreateApplicationSubmitDisabled({
-    adminCount: dashboardAdmins.length,
-    applicationAdminId: createApplicationAdminId,
-    label: createApplicationLabel,
-  });
   const isCreateAdminSubmitting = useFormSubmitting({
     formKey: CREATE_ADMIN_FORM_KEY,
     intent: "createApplicationAdmin",
   });
-  const isCreateApplicationSubmitting = useFormSubmitting({
-    formKey: CREATE_APPLICATION_FORM_KEY,
-    intent: "createApplication",
-  });
 
   return (
-    <main className={shell}>
-      <section className={hero}>
-        <div className={heroCopy}>
-          <div>
-            <p className={eyebrow}>{t`Relanto`}</p>
-            <h1 className={heroTitle}>{t`External mailer control plane`}</h1>
-          </div>
-          <p className={heroBody}>
-            {t`Signed in as ${user.label}. Manage application admins, applications, SMTP infrastructure and mail tokens from one operational surface.`}
-          </p>
-          <div className={heroMeta}>
-            <div className={metaBadge}>{t`System-admin only operational console`}</div>
-            <div className={metaBadge}>{t`Application admins manage multiple applications`}</div>
-            <Link className={metaBadge} to="/api-failures">
-              {t`API failures`}
-            </Link>
-          </div>
-        </div>
-        <div className={heroVisual}>
-          <div className={heroVisualGlow} />
-          <div className={heroLogoWrap}>
-            <div className={heroLogoPanel}>
-              {operatorLogoHref ? (
-                <img alt="Sebastian Software" className={heroLogo} src={operatorLogoHref} />
-              ) : (
-                <p aria-hidden="true" className={heroWordmark}>
-                  Relanto
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className={statGrid}>
-        <article className={statCard}>
-          <p className={statLabel}>{t`Application admins`}</p>
-          <p className={statValue}>{dashboardAdmins.length}</p>
-          <p
-            className={statHint}
-          >{t`Technical admin roles that manage one or more applications.`}</p>
-        </article>
-        <article className={statCard}>
-          <p className={statLabel}>{t`Applications`}</p>
-          <p className={statValue}>{applications.length}</p>
-          <p className={statHint}>{t`Each application owns exactly one SMTP configuration.`}</p>
-        </article>
-        <article className={statCard}>
-          <p className={statLabel}>{t`Recent jobs`}</p>
-          <p className={statValue}>{jobs.length}</p>
-          <p className={statHint}>{t`Queue activity is capped in the initial dashboard load.`}</p>
-        </article>
-      </section>
-
-      <section className={twinGrid}>
-        <section className={panel}>
-          <div className={panelHeader}>
-            <div>
-              <p className={panelKicker}>{t`Administration`}</p>
-              <h2 className={panelTitle}>{t`Create application admin`}</h2>
-            </div>
-          </div>
-          <div className={panelBody}>
-            <p className={heroBody}>
-              {t`Application admins are technical roles. They manage SMTP settings and tokens for their assigned applications.`}
-            </p>
-            <Form className={formGrid} method="post">
-              <input name="intent" type="hidden" value="createApplicationAdmin" />
-              <input name="formKey" type="hidden" value={CREATE_ADMIN_FORM_KEY} />
-              <LabeledInput
-                error={createAdminState.fieldErrors.label}
-                label={t`Label`}
-                name="label"
-                onChange={setCreateAdminLabel}
-                value={createAdminLabel}
-              />
-              <PrimaryButton
-                disabled={isCreateAdminDisabled}
-                label={t`Create application admin`}
-                pending={isCreateAdminSubmitting}
-                pendingLabel={t`Creating application admin…`}
-              />
-            </Form>
-            <FormNotice
-              formError={createAdminState.formError}
-              notice={createAdminState.notice}
-              tone={createAdminState.notice?.tone}
-            />
-          </div>
-        </section>
-
-        <section className={panel}>
-          <div className={panelHeader}>
-            <div>
-              <p className={panelKicker}>{t`Applications`}</p>
-              <h2 className={panelTitle}>{t`Create application`}</h2>
-            </div>
-          </div>
-          <div className={panelBody}>
-            <p className={heroBody}>
-              {t`Every application belongs to exactly one application admin and gets one SMTP configuration.`}
-            </p>
-            {dashboardAdmins.length === 0 ? (
-              <div className={emptyState}>
-                {t`Create an application admin first. Applications can only be assigned after that.`}
-              </div>
-            ) : null}
-            <Form className={formGrid} method="post">
-              <input name="intent" type="hidden" value="createApplication" />
-              <input name="formKey" type="hidden" value={CREATE_APPLICATION_FORM_KEY} />
-              <LabeledInput
-                error={createApplicationState.fieldErrors.label}
-                label={t`Label`}
-                name="label"
-                onChange={setCreateApplicationLabel}
-                value={createApplicationLabel}
-              />
-              <LabeledSelect
-                disabled={dashboardAdmins.length === 0}
-                error={createApplicationState.fieldErrors.applicationAdminId}
-                label={t`Application admin`}
-                name="applicationAdminId"
-                onChange={setCreateApplicationAdminId}
-                options={dashboardAdmins.map((admin) => ({
-                  label: admin.label,
-                  value: admin.id,
-                }))}
-                placeholder={t`Select application admin`}
-                value={createApplicationAdminId}
-              />
-              <PrimaryButton
-                disabled={isCreateApplicationDisabled}
-                label={t`Create application`}
-                pending={isCreateApplicationSubmitting}
-                pendingLabel={t`Creating application…`}
-              />
-            </Form>
-            <FormNotice
-              formError={createApplicationState.formError}
-              notice={createApplicationState.notice}
-              tone={createApplicationState.notice?.tone}
-            />
-          </div>
-        </section>
-      </section>
-
-      <section className={panel}>
-        <div className={panelHeader}>
-          <div>
-            <p className={panelKicker}>{t`Administration`}</p>
-            <h2 className={panelTitle}>{t`Application admins`}</h2>
-          </div>
-        </div>
-        <div className={panelBodyDense}>
-          {dashboardAdmins.length > 0 ? (
-            <div className={configGrid}>
-              {dashboardAdmins.map((admin) => (
-                <AdminCard
-                  actionData={actionData}
-                  admin={admin}
-                  isOpen={openAdminId === admin.id}
-                  key={admin.id}
-                  locale={locale}
-                  onToggle={() => {
-                    setOpenAdminId((current) => (current === admin.id ? null : admin.id));
-                  }}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className={emptyState}>
-              {t`No application admins yet. Create the first technical admin role above to start assigning applications.`}
-            </div>
-          )}
-        </div>
-      </section>
-
-      <section className={panel}>
-        <div className={panelHeader}>
-          <div>
-            <p className={panelKicker}>{t`Infrastructure`}</p>
-            <h2 className={panelTitle}>{t`Applications`}</h2>
-          </div>
-          {dashboardAdmins.length > 0 ? (
-            <select
-              aria-label={t`Filter applications by admin`}
-              className={selectControl}
-              onChange={(event) => {
-                setSelectedAdminId(event.target.value || null);
-                setRecentFilterReset(null);
-              }}
-              value={selectedAdminId ?? ""}
-            >
-              <option value="">{t`All admins`}</option>
-              {dashboardAdmins.map((admin) => (
-                <option key={admin.id} value={admin.id}>
-                  {admin.label}
-                </option>
-              ))}
-            </select>
-          ) : null}
-        </div>
-        <div className={panelBodyDense}>
-          {recentFilterReset ? (
-            <div aria-live="polite" className={filterResetNotice} role="status">
-              <span>{t`Filter cleared to show ${recentFilterReset.applicationLabel}.`}</span>
-              <button
-                className={filterResetNoticeButton}
-                onClick={() => {
-                  setSelectedAdminId(recentFilterReset.previousAdminId);
-                  setRecentFilterReset(null);
-                }}
-                type="button"
-              >
-                {t`Restore filter`}
-              </button>
-            </div>
-          ) : null}
-          {filteredApplications.length > 0 ? (
-            <div className={configGrid}>
-              {filteredApplications.map((application) => (
-                <ApplicationCard
-                  actionData={actionData}
-                  adminLabel={
-                    dashboardAdmins.find((admin) => admin.id === application.applicationAdminId)
-                      ?.label
-                  }
-                  application={application}
-                  isHighlighted={highlightedApplicationId === application.id}
-                  isOpen={openApplicationId === application.id}
-                  key={application.id}
-                  locale={locale}
-                  onToggle={() => {
-                    setOpenApplicationId((current) =>
-                      current === application.id ? null : application.id,
-                    );
-                  }}
-                  smtpConfigDefaults={smtpConfigDefaults}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className={emptyState}>
-              {selectedAdminId
-                ? t`No applications for this admin.`
-                : t`No applications yet. Create an application above to add SMTP settings and tokens.`}
-            </div>
-          )}
-        </div>
-      </section>
-
-      <section aria-busy={isRefreshing} className={panel}>
-        <div className={panelHeader}>
-          <div>
-            <p className={panelKicker}>{t`Operations`}</p>
-            <h2 className={panelTitle}>{t`Recent jobs`}</h2>
-          </div>
-          <div aria-live="polite" className={reloadButtonGroup}>
-            <span className={reloadTimestamp}>
-              {isRefreshing
-                ? t`Refreshing…`
-                : lastRefreshedAt
-                  ? t`Last updated ${lastRefreshedAt.toLocaleTimeString(locale)}`
-                  : t`Last updated`}
-            </span>
-            <button
-              className={buttonVariants.secondary}
-              disabled={isRefreshing}
-              onClick={() => {
-                void revalidator.revalidate();
-              }}
-              type="button"
-            >
-              {isRefreshing ? t`Refreshing…` : t`Refresh`}
-            </button>
-          </div>
-        </div>
-        <div className={panelBodyDense}>
-          <p className={heroBody}>
-            {t`Recent queue activity with the actions that are currently available for each job.`}
-          </p>
-          <FormNotice
-            formError={jobsState.formError}
-            notice={jobsState.notice}
-            tone={jobsState.notice?.tone}
-          />
-          {jobs.length > 0 ? (
-            <div className={jobsWrap}>
-              <table className={jobsTable}>
-                <thead>
-                  <tr className={tableHead}>
-                    <TableHeader>{t`Application`}</TableHeader>
-                    <TableHeader>{t`Subject`}</TableHeader>
-                    <TableHeader>{t`Status`}</TableHeader>
-                    <TableHeader>{t`Created`}</TableHeader>
-                    <TableHeader>{t`Actions`}</TableHeader>
-                  </tr>
-                </thead>
-                <tbody>
-                  {jobs.map((job) => {
-                    const hasError =
-                      (job.status === "failed" || job.status === "delivery_uncertain") &&
-                      job.lastError;
-                    // The SMTP relay may already have accepted an interrupted handoff, so
-                    // the operator should check delivery before using "Retry".
-                    const isHandoffInterrupted =
-                      job.status === "delivery_uncertain" &&
-                      job.errorCode === "handoff_interrupted";
-                    const isErrorExpanded = expandedErrorJobIds.has(job.id);
-                    const linkedApplication = applicationsById.get(job.applicationId);
-
-                    return (
-                      <Fragment key={job.id}>
-                        <tr className={tableRow}>
-                          <TableCell>
-                            {linkedApplication ? (
-                              <button
-                                aria-label={t`Open configuration for ${linkedApplication.label}`}
-                                className={applicationLinkButton}
-                                onClick={() => focusApplication(linkedApplication.id)}
-                                type="button"
-                              >
-                                {linkedApplication.label}
-                              </button>
-                            ) : null}
-                          </TableCell>
-                          <TableCell>{job.subject}</TableCell>
-                          <TableCell>
-                            <span className={statusPill}>{getJobStatusLabel(job.status)}</span>
-                            {hasError ? (
-                              <button
-                                aria-controls={`job-error-${job.id}`}
-                                aria-expanded={isErrorExpanded}
-                                className={buttonVariants.subtle}
-                                onClick={() => {
-                                  setExpandedErrorJobIds((current) => {
-                                    const next = new Set(current);
-                                    if (next.has(job.id)) {
-                                      next.delete(job.id);
-                                    } else {
-                                      next.add(job.id);
-                                    }
-                                    return next;
-                                  });
-                                }}
-                                type="button"
-                              >
-                                {isErrorExpanded ? t`Hide error` : t`Show error`}
-                              </button>
-                            ) : null}
-                            {isHandoffInterrupted ? (
-                              <p className={fieldHint}>
-                                {t`The SMTP handoff was interrupted, so this message may already have been delivered. Check delivery before you retry.`}
-                              </p>
-                            ) : null}
-                          </TableCell>
-                          <TableCell>{formatTimestamp(job.createdAt, locale)}</TableCell>
-                          <TableCell>
-                            <div className={actionRow}>
-                              {getJobActions(job.status).map((jobAction) => (
-                                <InlineJobForm
-                                  confirmationMessage={
-                                    jobAction.intent === "deleteJob"
-                                      ? t`Do you really want to delete this job? This action cannot be undone.`
-                                      : undefined
-                                  }
-                                  formKey={JOBS_FORM_KEY}
-                                  intent={jobAction.intent}
-                                  jobId={job.id}
-                                  key={`${job.id}:${jobAction.intent}`}
-                                  label={jobAction.label}
-                                />
-                              ))}
-                            </div>
-                          </TableCell>
-                        </tr>
-                        {hasError && isErrorExpanded ? (
-                          <tr className={tableRow}>
-                            <td colSpan={5} id={`job-error-${job.id}`}>
-                              <dl className={formNoticeDiagnostics}>
-                                <div className={formNoticeDiagnosticRow}>
-                                  <dt className={formNoticeDiagnosticLabel}>{t`Error`}</dt>
-                                  <dd className={formNoticeDiagnosticValue}>{job.lastError}</dd>
-                                </div>
-                                {job.errorCategory ? (
-                                  <div className={formNoticeDiagnosticRow}>
-                                    <dt className={formNoticeDiagnosticLabel}>{t`Category`}</dt>
-                                    <dd className={formNoticeDiagnosticValue}>
-                                      {job.errorCategory}
-                                    </dd>
-                                  </div>
-                                ) : null}
-                                {job.errorCode ? (
-                                  <div className={formNoticeDiagnosticRow}>
-                                    <dt className={formNoticeDiagnosticLabel}>{t`Code`}</dt>
-                                    <dd className={formNoticeDiagnosticValue}>{job.errorCode}</dd>
-                                  </div>
-                                ) : null}
-                              </dl>
-                            </td>
-                          </tr>
-                        ) : null}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className={emptyState}>
-              {t`No jobs yet. Jobs will appear here after an application starts sending mail.`}
-            </div>
-          )}
-        </div>
-      </section>
-    </main>
+    <>
+      <Form className={formGrid} method="post">
+        <input name="intent" type="hidden" value="createApplicationAdmin" />
+        <input name="formKey" type="hidden" value={CREATE_ADMIN_FORM_KEY} />
+        <LabeledInput
+          error={createAdminState.fieldErrors.label}
+          label={t`Label`}
+          name="label"
+          onChange={setCreateAdminLabel}
+          value={createAdminLabel}
+        />
+        <PrimaryButton
+          disabled={isCreateAdminDisabled}
+          label={t`Create application admin`}
+          pending={isCreateAdminSubmitting}
+          pendingLabel={t`Creating application admin…`}
+        />
+      </Form>
+      <FormNotice
+        formError={createAdminState.formError}
+        notice={createAdminState.notice}
+        tone={createAdminState.notice?.tone}
+      />
+    </>
   );
 }
 
-function AdminCard({
+export function JobTable({
+  actionData,
+  applications,
+  jobs,
+  locale,
+}: {
+  actionData: DashboardActionData | undefined;
+  applications: { id: string; label: string }[];
+  jobs: DashboardJob[];
+  locale: Locale;
+}): React.JSX.Element {
+  const jobsState = getFormState(actionData, JOBS_FORM_KEY);
+  const [expandedErrorJobIds, setExpandedErrorJobIds] = useState(new Set<string>());
+  return (
+    <>
+      <FormNotice
+        formError={jobsState.formError}
+        notice={jobsState.notice}
+        tone={jobsState.notice?.tone}
+      />
+      {jobs.length > 0 ? (
+        <div className={jobsWrap}>
+          <table className={jobsTable}>
+            <thead>
+              <tr className={tableHead}>
+                <TableHeader>{t`Application`}</TableHeader>
+                <TableHeader>{t`Subject`}</TableHeader>
+                <TableHeader>{t`Status`}</TableHeader>
+                <TableHeader>{t`Created`}</TableHeader>
+                <TableHeader>{t`Actions`}</TableHeader>
+              </tr>
+            </thead>
+            <tbody>
+              {jobs.map((job) => {
+                const hasError =
+                  (job.status === "failed" || job.status === "delivery_uncertain") && job.lastError;
+                // The SMTP relay may already have accepted an interrupted handoff, so
+                // the operator should check delivery before using "Retry".
+                const isHandoffInterrupted =
+                  job.status === "delivery_uncertain" && job.errorCode === "handoff_interrupted";
+                const isErrorExpanded = expandedErrorJobIds.has(job.id);
+                const linkedApplication = applications.find(
+                  (application) => application.id === job.applicationId,
+                );
+
+                return (
+                  <Fragment key={job.id}>
+                    <tr className={tableRow} id={`job-${job.id}`}>
+                      <TableCell>
+                        {linkedApplication ? (
+                          <Link
+                            className={applicationLinkButton}
+                            to={applicationHref(linkedApplication.id)}
+                          >
+                            {linkedApplication.label}
+                          </Link>
+                        ) : null}
+                      </TableCell>
+                      <TableCell>
+                        {job.subject}
+                        {job.purpose === "admin_test" ? (
+                          <div className={fieldHint}>{t`Test mail`}</div>
+                        ) : null}
+                      </TableCell>
+                      <TableCell>
+                        <span className={statusPill}>{getJobStatusLabel(job.status)}</span>
+                        {hasError ? (
+                          <button
+                            aria-controls={`job-error-${job.id}`}
+                            aria-expanded={isErrorExpanded}
+                            className={buttonVariants.subtle}
+                            onClick={() => {
+                              setExpandedErrorJobIds((current) => {
+                                const next = new Set(current);
+                                if (next.has(job.id)) {
+                                  next.delete(job.id);
+                                } else {
+                                  next.add(job.id);
+                                }
+                                return next;
+                              });
+                            }}
+                            type="button"
+                          >
+                            {isErrorExpanded ? t`Hide error` : t`Show error`}
+                          </button>
+                        ) : null}
+                        {isHandoffInterrupted ? (
+                          <p className={fieldHint}>
+                            {t`The SMTP handoff was interrupted, so this message may already have been delivered. Check delivery before you retry.`}
+                          </p>
+                        ) : null}
+                      </TableCell>
+                      <TableCell>{formatTimestamp(job.createdAt, locale)}</TableCell>
+                      <TableCell>
+                        <div className={actionRow}>
+                          {getJobActions(job.status)
+                            .filter(
+                              ({ intent }) =>
+                                job.purpose !== "admin_test" || intent === "deleteJob",
+                            )
+                            .map((jobAction) => (
+                              <InlineJobForm
+                                confirmationMessage={
+                                  jobAction.intent === "deleteJob"
+                                    ? t`Do you really want to delete this job? This action cannot be undone.`
+                                    : undefined
+                                }
+                                formKey={JOBS_FORM_KEY}
+                                intent={jobAction.intent}
+                                jobId={job.id}
+                                key={`${job.id}:${jobAction.intent}`}
+                                label={jobAction.label}
+                              />
+                            ))}
+                        </div>
+                      </TableCell>
+                    </tr>
+                    {hasError && isErrorExpanded ? (
+                      <tr className={tableRow}>
+                        <td colSpan={5} id={`job-error-${job.id}`}>
+                          <dl className={formNoticeDiagnostics}>
+                            <div className={formNoticeDiagnosticRow}>
+                              <dt className={formNoticeDiagnosticLabel}>{t`Error`}</dt>
+                              <dd className={formNoticeDiagnosticValue}>{job.lastError}</dd>
+                            </div>
+                            {job.errorCategory ? (
+                              <div className={formNoticeDiagnosticRow}>
+                                <dt className={formNoticeDiagnosticLabel}>{t`Category`}</dt>
+                                <dd className={formNoticeDiagnosticValue}>{job.errorCategory}</dd>
+                              </div>
+                            ) : null}
+                            {job.errorCode ? (
+                              <div className={formNoticeDiagnosticRow}>
+                                <dt className={formNoticeDiagnosticLabel}>{t`Code`}</dt>
+                                <dd className={formNoticeDiagnosticValue}>{job.errorCode}</dd>
+                              </div>
+                            ) : null}
+                          </dl>
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className={emptyState}>{t`No jobs match these filters.`}</div>
+      )}
+    </>
+  );
+}
+
+export function AdminCard({
   actionData,
   admin,
   isOpen,
@@ -959,270 +565,191 @@ function AdminCard({
   locale: Locale;
   onToggle: () => void;
 }): React.JSX.Element {
-  const fetcher = useFetcher<DashboardDetailLoaderData>();
-  const fallbackDetail =
-    admin.tokens === undefined
-      ? undefined
-      : {
-          applications: admin.applications.map((application) => ({
-            ...application,
-            config: application.config ?? null,
-          })),
-          tokens: admin.tokens,
-        };
-  const detail = fetcher.data?.kind === "admin" ? fetcher.data.admin : fallbackDetail;
-
-  useEffect(() => {
-    if (isOpen && !detail && fetcher.state === "idle") {
-      void fetcher.load(`/dashboard/details/admin/${encodeURIComponent(admin.id)}`);
-    }
-  }, [admin.id, detail, fetcher, isOpen]);
-
   return (
     <section className={configCard}>
       <div className={recordSummary}>
         <div className={recordSummaryHeader}>
-          <h3 className={configName}>{admin.label}</h3>
+          <h2 className={configName}>{admin.label}</h2>
           <p className={recordSummaryMeta}>
             {t`${admin.applications.length} applications`} ·{" "}
-            {detail ? t`${detail.tokens.length} admin tokens` : t`Token details load on demand`}
+            {t`${admin.tokens.filter((token) => !token.revokedAt).length} active admin tokens`}
           </p>
         </div>
-        <button className={buttonVariants.secondary} onClick={onToggle} type="button">
+        <button
+          aria-expanded={isOpen}
+          className={buttonVariants.secondary}
+          onClick={onToggle}
+          type="button"
+        >
           {isOpen ? t`Hide details` : t`Manage`}
         </button>
       </div>
 
       {isOpen ? (
-        detail ? (
-          <>
-            <div className={sectionStack}>
-              <h4 className={subTitle}>{t`Rename`}</h4>
-              <RenameForm
+        <>
+          <div className={sectionStack}>
+            <h3 className={subTitle}>{t`Rename`}</h3>
+            <RenameForm
+              actionData={actionData}
+              currentLabel={admin.label}
+              formKey={getFormKeyForRenameAdmin(admin.id)}
+              hiddenInputName="applicationAdminId"
+              hiddenInputValue={admin.id}
+              intent="renameApplicationAdmin"
+              key={`${getFormResetKey(actionData, getFormKeyForRenameAdmin(admin.id))}|${admin.label}`}
+            />
+          </div>
+          <div className={sectionStack}>
+            <div className={subPanel}>
+              <h3 className={subTitle}>{t`Issue admin token`}</h3>
+              <p className={fieldHint}>
+                {t`Use admin tokens for configuration work across the assigned applications.`}
+              </p>
+              <TokenForm
                 actionData={actionData}
-                currentLabel={admin.label}
-                formKey={getFormKeyForRenameAdmin(admin.id)}
-                hiddenInputName="applicationAdminId"
-                hiddenInputValue={admin.id}
-                intent="renameApplicationAdmin"
-                key={`${getFormResetKey(actionData, getFormKeyForRenameAdmin(admin.id))}|${admin.label}`}
+                formKey={getFormKeyForAdminTokenForm(admin.id)}
+                intent="createApplicationAdminToken"
+                key={getFormResetKey(actionData, getFormKeyForAdminTokenForm(admin.id))}
+                ownerFieldName="applicationAdminId"
+                ownerId={admin.id}
+                scopes={["manageApplications", "manageTokens", "readStatus", "validate"]}
               />
             </div>
-            <div className={subGrid}>
-              <div className={subPanel}>
-                <h4 className={subTitle}>{t`Issue admin token`}</h4>
-                <p className={fieldHint}>
-                  {t`Use admin tokens for configuration work across the assigned applications.`}
-                </p>
-                <TokenForm
-                  actionData={actionData}
-                  formKey={getFormKeyForAdminTokenForm(admin.id)}
-                  intent="createApplicationAdminToken"
-                  key={getFormResetKey(actionData, getFormKeyForAdminTokenForm(admin.id))}
-                  ownerFieldName="applicationAdminId"
-                  ownerId={admin.id}
-                  scopes={["manageApplications", "manageTokens", "readStatus", "validate"]}
-                />
-              </div>
-              <div className={subPanel}>
-                <h4 className={subTitle}>{t`Assigned applications`}</h4>
-                {detail.applications.length > 0 ? (
-                  <ul className={principalList}>
-                    {detail.applications.map((application) => (
-                      <li className={principalItem} key={application.id}>
-                        <div className={principalInfo}>
-                          <div className={principalLabel}>{application.label}</div>
-                          <div className={principalMeta}>
-                            {application.config
-                              ? t`SMTP ready on ${application.config.host}:${String(application.config.port)}`
-                              : t`No SMTP config yet`}
-                          </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <div className={emptyState}>
-                    {t`No applications are assigned yet. Create an application and assign it to this admin.`}
-                  </div>
-                )}
-              </div>
-            </div>
+          </div>
 
-            <div className={sectionStack}>
-              <h4 className={subTitle}>{t`Admin tokens`}</h4>
-              <TokenList
-                actionData={actionData}
-                allowedScopes={["manageApplications", "manageTokens", "readStatus", "validate"]}
-                formKey={getFormKeyForAdminTokenList(admin.id)}
-                locale={locale}
-                tokens={detail.tokens}
-              />
-            </div>
-          </>
-        ) : (
-          <div className={emptyState}>{t`Loading details…`}</div>
-        )
+          <div className={sectionStack}>
+            <h3 className={subTitle}>{t`Admin tokens`}</h3>
+            <TokenList
+              actionData={actionData}
+              allowedScopes={["manageApplications", "manageTokens", "readStatus", "validate"]}
+              formKey={getFormKeyForAdminTokenList(admin.id)}
+              locale={locale}
+              tokens={admin.tokens}
+            />
+          </div>
+        </>
       ) : null}
     </section>
   );
 }
 
-function ApplicationCard({
+export function ApplicationSections({
   actionData,
-  adminLabel,
   application,
-  isHighlighted,
-  isOpen,
+  jobs,
   locale,
-  onToggle,
   smtpConfigDefaults,
 }: {
   actionData: DashboardActionData | undefined;
-  adminLabel?: string;
-  application: DashboardApplicationSummary;
-  isHighlighted: boolean;
-  isOpen: boolean;
+  application: { externalReference: null | string } & ApplicationDetailData &
+    DashboardApplicationSummary;
+  jobs: Parameters<typeof JobTable>[0]["jobs"];
   locale: Locale;
-  onToggle: () => void;
   smtpConfigDefaults: { sendRateLimitPerMinute: number };
 }): React.JSX.Element {
-  const fetcher = useFetcher<DashboardDetailLoaderData>();
-  const fallbackDetail =
-    application.config === undefined && application.tokens === undefined
-      ? undefined
-      : {
-          config: application.config ?? null,
-          tokens: application.tokens ?? [],
-        };
-  const detail = fetcher.data?.kind === "application" ? fetcher.data.application : fallbackDetail;
-  const configStatus = detail
-    ? detail.config
-      ? detail.config.lockedAt
-        ? t`SMTP configuration (locked)`
-        : t`SMTP configuration`
-      : t`No SMTP config yet`
-    : t`Details load on demand`;
-  const tokenStatusText = detail
-    ? t`${detail.tokens.length} application tokens`
-    : t`Tokens load on demand`;
-
-  useEffect(() => {
-    if (isOpen && !detail && fetcher.state === "idle") {
-      void fetcher.load(`/dashboard/details/application/${encodeURIComponent(application.id)}`);
-    }
-  }, [application.id, detail, fetcher, isOpen]);
+  const profileKey = getFormKeyForRenameApplication(application.id);
+  const smtpKey = getFormKeyForConfig(application.id);
+  const tokenKeys = [
+    getFormKeyForApplicationTokenForm(application.id),
+    getFormKeyForApplicationTokenList(application.id),
+  ];
+  const activeFormKey = actionData?.formKey ?? "";
 
   return (
-    <section
-      className={`${configCard} ${configCardHighlight}`}
-      data-highlight={isHighlighted ? "true" : undefined}
-      id={`application-${application.id}`}
-      tabIndex={-1}
-    >
-      <div className={recordSummary}>
-        <div className={recordSummaryHeader}>
-          <h3 className={configName}>{application.label}</h3>
-          <div className={appIdBadge}>{t`App ID ${application.id}`}</div>
-          <p className={recordSummaryMeta}>
-            {adminLabel} · {configStatus} · {tokenStatusText}
-          </p>
+    <div className={sectionStack}>
+      <details className={disclosure} open={activeFormKey === profileKey || undefined}>
+        <summary>{t`Profile`}</summary>
+        <div>
+          <RenameForm
+            actionData={actionData}
+            currentLabel={application.label}
+            externalReference={application.externalReference ?? ""}
+            formKey={getFormKeyForRenameApplication(application.id)}
+            hiddenInputName="applicationId"
+            hiddenInputValue={application.id}
+            intent="renameApplication"
+            key={`${getFormResetKey(actionData, getFormKeyForRenameApplication(application.id))}|${application.label}`}
+          />
         </div>
-        <button className={buttonVariants.secondary} onClick={onToggle} type="button">
-          {isOpen ? t`Hide details` : t`Manage`}
-        </button>
-      </div>
-
-      {isOpen ? (
-        detail ? (
-          <>
-            <div className={sectionStack}>
-              <h4 className={subTitle}>{t`Rename`}</h4>
-              <RenameForm
-                actionData={actionData}
-                currentLabel={application.label}
-                formKey={getFormKeyForRenameApplication(application.id)}
-                hiddenInputName="applicationId"
-                hiddenInputValue={application.id}
-                intent="renameApplication"
-                key={`${getFormResetKey(actionData, getFormKeyForRenameApplication(application.id))}|${application.label}`}
+      </details>
+      <details className={disclosure} open={activeFormKey === smtpKey || undefined}>
+        <summary>
+          {t`SMTP`}
+          {application.config ? (
+            <span>
+              {application.config.host}:{application.config.port}
+            </span>
+          ) : null}
+        </summary>
+        <div>
+          {application.config ? (
+            <div className={actionRow}>
+              <LockConfigForm
+                configId={application.config.id}
+                formKey={getFormKeyForConfig(application.id)}
+                locked={Boolean(application.config.lockedAt)}
               />
+              {application.config.lockedAt ? (
+                <span className={tokenStatus}>
+                  {t`Locked since ${formatTimestamp(application.config.lockedAt, locale)}`}
+                </span>
+              ) : null}
             </div>
-            {detail.config ? (
-              <div className={actionRow}>
-                <LockConfigForm
-                  configId={detail.config.id}
-                  formKey={getFormKeyForConfig(application.id)}
-                  locked={Boolean(detail.config.lockedAt)}
-                />
-                {detail.config.lockedAt ? (
-                  <span className={tokenStatus}>
-                    {t`Locked since ${formatTimestamp(detail.config.lockedAt, locale)}`}
-                  </span>
-                ) : null}
-              </div>
-            ) : null}
-            <div className={subGrid}>
-              <div className={subPanel}>
-                <h4 className={subTitle}>
-                  {detail.config ? t`Update SMTP config` : t`Create SMTP config`}
-                </h4>
-                <p className={fieldHint}>
-                  {detail.config?.lockedAt
-                    ? t`This SMTP configuration is locked. Unlock it to make changes.`
-                    : t`Define credentials, TLS posture and timeout behavior for outbound delivery.`}
-                </p>
-                {detail.config?.lockedAt ? null : (
-                  <ConfigForm
-                    actionData={actionData}
-                    applicationId={application.id}
-                    config={detail.config}
-                    smtpConfigDefaults={smtpConfigDefaults}
-                  />
-                )}
-              </div>
-              <div className={subPanel}>
-                <h4 className={subTitle}>{t`Issue application token`}</h4>
-                <p className={fieldHint}>
-                  {t`Application tokens are used by the application itself for delivery and status checks.`}
-                </p>
-                <TokenForm
-                  actionData={actionData}
-                  disabled={!detail.config || Boolean(detail.config.lockedAt)}
-                  disabledMessage={
-                    detail.config?.lockedAt
-                      ? t`Token creation is blocked while the SMTP configuration is locked.`
-                      : t`Create and save the SMTP configuration before issuing an application token.`
-                  }
-                  formKey={getFormKeyForApplicationTokenForm(application.id)}
-                  intent="createApplicationToken"
-                  key={getFormResetKey(
-                    actionData,
-                    getFormKeyForApplicationTokenForm(application.id),
-                  )}
-                  ownerFieldName="applicationId"
-                  ownerId={application.id}
-                  scopes={["send", "readStatus", "readConfig", "validate"]}
-                />
-              </div>
-            </div>
+          ) : null}
 
-            <div className={sectionStack}>
-              <h4 className={subTitle}>{t`Application tokens`}</h4>
-              <TokenList
-                actionData={actionData}
-                allowedScopes={["send", "readStatus", "readConfig", "validate"]}
-                formKey={getFormKeyForApplicationTokenList(application.id)}
-                locale={locale}
-                tokens={detail.tokens}
-              />
-            </div>
-          </>
-        ) : (
-          <div className={emptyState}>{t`Loading details…`}</div>
-        )
-      ) : null}
-    </section>
+          {application.config?.lockedAt ? null : (
+            <ConfigForm
+              actionData={actionData}
+              applicationId={application.id}
+              config={application.config}
+              smtpConfigDefaults={smtpConfigDefaults}
+            />
+          )}
+          {application.config?.lockedAt ? (
+            <FormNotice {...getFormState(actionData, smtpKey)} tone={actionData?.notice?.tone} />
+          ) : null}
+        </div>
+      </details>
+      <details className={disclosure} open={tokenKeys.includes(activeFormKey) || undefined}>
+        <summary>{t`Tokens`}</summary>
+        <div className={sectionStack}>
+          <TokenForm
+            actionData={actionData}
+            disabled={!application.config || Boolean(application.config.lockedAt)}
+            disabledMessage={
+              application.config?.lockedAt
+                ? t`Token creation is blocked while the SMTP configuration is locked.`
+                : t`Create and save the SMTP configuration before issuing an application token.`
+            }
+            formKey={getFormKeyForApplicationTokenForm(application.id)}
+            intent="createApplicationToken"
+            key={getFormResetKey(actionData, getFormKeyForApplicationTokenForm(application.id))}
+            ownerFieldName="applicationId"
+            ownerId={application.id}
+            scopes={["send", "readStatus", "readConfig", "validate"]}
+          />
+          <TokenList
+            actionData={actionData}
+            allowedScopes={["send", "readStatus", "readConfig", "validate"]}
+            formKey={getFormKeyForApplicationTokenList(application.id)}
+            locale={locale}
+            tokens={application.tokens}
+          />
+        </div>
+      </details>
+      <details className={disclosure} open={activeFormKey === JOBS_FORM_KEY || undefined}>
+        <summary>{t`Recent jobs`}</summary>
+        <div className={sectionStack}>
+          <Link to={jobsHref({ applicationId: application.id })}>{t`Open in Jobs`}</Link>
+          <JobTable
+            actionData={actionData}
+            applications={[application]}
+            jobs={jobs}
+            locale={locale}
+          />
+        </div>
+      </details>
+    </div>
   );
 }
 
@@ -1272,7 +799,6 @@ function ConfigForm({
   const defaults = getConfigDefaults(state.values, config, smtpConfigDefaults);
   const saveIntent = config ? "updateConfig" : "createConfig";
   const isValidating = useFormSubmitting({ formKey, intent: "validateConfig" });
-  const isSendingTestMail = useFormSubmitting({ formKey, intent: "sendTestMail" });
   const isSavingConfig = useFormSubmitting({ formKey, intent: saveIntent });
 
   return (
@@ -1290,19 +816,6 @@ function ConfigForm({
               type="submit"
             >
               {isValidating ? t`Validating config…` : t`Validate config`}
-            </button>
-          </Form>
-          <Form method="post">
-            <input name="configId" type="hidden" value={config.id} />
-            <input name="formKey" type="hidden" value={formKey} />
-            <input name="intent" type="hidden" value="sendTestMail" />
-            <button
-              aria-busy={isSendingTestMail}
-              className={buttonVariants.secondary}
-              disabled={isSendingTestMail}
-              type="submit"
-            >
-              {isSendingTestMail ? t`Sending test email…` : t`Send test email`}
             </button>
           </Form>
         </div>
@@ -1414,6 +927,7 @@ function ConfigForm({
 function RenameForm({
   actionData,
   currentLabel,
+  externalReference,
   formKey,
   hiddenInputName,
   hiddenInputValue,
@@ -1421,6 +935,7 @@ function RenameForm({
 }: {
   actionData: DashboardActionData | undefined;
   currentLabel: string;
+  externalReference?: string;
   formKey: string;
   hiddenInputName: "applicationAdminId" | "applicationId";
   hiddenInputValue: string;
@@ -1445,8 +960,17 @@ function RenameForm({
           onChange={setDraftLabel}
           value={draftLabel}
         />
+        {externalReference === undefined ? null : (
+          <LabeledInput
+            label={t`External reference`}
+            name="externalReference"
+            value={getFirstValue(state.values, "externalReference") ?? externalReference}
+          />
+        )}
         <PrimaryButton
-          disabled={isRenameSubmitDisabled(currentLabel, draftLabel)}
+          disabled={
+            externalReference === undefined && isRenameSubmitDisabled(currentLabel, draftLabel)
+          }
           label={t`Rename`}
           pending={isSubmitting}
           pendingLabel={t`Renaming…`}
@@ -1683,6 +1207,10 @@ function TokenList({
               <div className={tokenStatus}>
                 {token.revokedAt ? t`Revoked` : t`Active`} · {t`Created`}{" "}
                 {formatTimestamp(token.createdAt, locale)}
+              </div>
+              <div className={tokenStatus}>
+                {t`Last used`} ·{" "}
+                {token.lastUsedAt ? formatTimestamp(token.lastUsedAt, locale) : t`Never`}
               </div>
             </div>
             {editingScopeTokenId === token.id ? (

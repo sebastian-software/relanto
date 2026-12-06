@@ -202,6 +202,9 @@ msgstr "Sebastian Software"
 msgid "Send"
 msgstr "Senden"
 
+msgid "Sign in"
+msgstr "Anmelden"
+
 msgid "Sign in with Pocket ID."
 msgstr "Mit Pocket ID anmelden."
 
@@ -272,3 +275,327 @@ msgstr "Validieren"
 
 msgid "Validate config"
 msgstr "Konfiguration validieren"
+
+msgid "Active tokens"
+msgstr "Aktive Token"
+
+msgid "Add owner"
+msgstr "Verantwortliche hinzufügen"
+
+msgid "Advanced settings"
+msgstr "Erweiterte Einstellungen"
+
+msgid "All applications"
+msgstr "Alle Anwendungen"
+
+msgid "All owners"
+msgstr "Alle Verantwortlichen"
+
+msgid "All statuses"
+msgstr "Alle Status"
+
+msgid "Application ID"
+msgstr "Anwendungs-ID"
+
+msgid "Back"
+msgstr "Zurück"
+
+msgid "Check the required fields and allowed values before continuing."
+msgstr "Prüfe die Pflichtfelder und die zulässigen Werte."
+
+msgid "Client ID"
+msgstr "Client-ID"
+
+msgid "Client secret"
+msgstr "Client-Secret"
+
+msgid "Close"
+msgstr "Schließen"
+
+msgid "Complete the remaining setup steps first."
+msgstr "Schließe zuerst die vorherigen Schritte ab."
+
+msgid "Continue"
+msgstr "Weiter"
+
+msgid "Continue to test mail"
+msgstr "Weiter zur Testmail"
+
+msgid "Copy secret"
+msgstr "Secret kopieren"
+
+msgid "Copy the secret now. You can only see it once."
+msgstr "Kopiere das Secret jetzt. Es wird nur einmal angezeigt."
+
+msgid "Could not save this step. Check the entries and try again."
+msgstr "Der Schritt konnte nicht gespeichert werden. Prüfe die Eingaben und versuche es erneut."
+
+msgid "Create an owner"
+msgstr "Verantwortliche anlegen"
+
+msgid "Create and continue"
+msgstr "Anlegen und weiter"
+
+msgid "Create application access"
+msgstr "Anwendungszugang anlegen"
+
+msgid "Delivery is uncertain. Check your inbox before sending again."
+msgstr "Der Versand ist ungewiss. Prüfe vor einem neuen Versuch den Posteingang."
+
+msgid "Discard setup draft"
+msgstr "Entwurf verwerfen"
+
+msgid "Does sending work?"
+msgstr "Funktioniert der Versand?"
+
+msgid "External reference (optional)"
+msgstr "Externe Referenz (optional)"
+
+msgid "Finish setup"
+msgstr "Einrichtung abschließen"
+
+msgid "How does the application send mail?"
+msgstr "Womit versendet die Anwendung?"
+
+msgid "I saved the secret"
+msgstr "Ich habe das Secret gespeichert"
+
+msgid "If you no longer have the secret, you can rotate it. Rotation invalidates the previous credentials."
+msgstr "Bei Verlust kannst du das Token rotieren. Die bisherigen Zugangsdaten werden dabei ungültig."
+
+msgid "Implicit TLS"
+msgstr "Implizites TLS"
+
+msgid "In setup"
+msgstr "In Einrichtung"
+
+msgid "Job pages"
+msgstr "Jobseiten"
+
+msgid "Jobs"
+msgstr "Jobs"
+
+msgid "Last sent"
+msgstr "Letzter Versand"
+
+msgid "Last used"
+msgstr "Zuletzt genutzt"
+
+msgid "Loading details…"
+msgstr "Details werden geladen…"
+
+msgid "Minimum TLS version"
+msgstr "Minimale TLS-Version"
+
+msgid "Needs attention"
+msgstr "Handlungsbedarf"
+
+msgid "Never"
+msgstr "Nie"
+
+msgid "Never used"
+msgstr "Keine Nutzung erfasst"
+
+msgid "New application"
+msgstr "Neue Anwendung"
+
+msgid "Newest jobs"
+msgstr "Neueste Jobs"
+
+msgid "No applications match these filters."
+msgstr "Keine Anwendungen entsprechen den Filtern."
+
+msgid "No details saved yet."
+msgstr "Noch keine Angaben gespeichert."
+
+msgid "No jobs match these filters."
+msgstr "Keine Jobs entsprechen den Filtern."
+
+msgid "Nothing needs attention."
+msgstr "Kein Handlungsbedarf."
+
+msgid "Older jobs"
+msgstr "Ältere Jobs"
+
+msgid "Open"
+msgstr "Öffnen"
+
+msgid "Open in Jobs"
+msgstr "In Jobs öffnen"
+
+msgid "Overview"
+msgstr "Übersicht"
+
+msgid "Owner"
+msgstr "Verantwortliche Rolle"
+
+msgid "Owners"
+msgstr "Verantwortliche"
+
+msgid "Partial coverage for the last 7 days"
+msgstr "Noch keine vollständigen Daten für sieben Tage"
+
+msgid "Permissions"
+msgstr "Berechtigungen"
+
+msgid "Profile"
+msgstr "Stammdaten"
+
+msgid "Queue depth"
+msgstr "Warteschlange"
+
+msgid "Re-enter the password if the SMTP endpoint, TLS settings or username changed."
+msgstr "Gib das Passwort erneut ein, wenn sich SMTP-Adresse, TLS-Einstellungen oder Benutzername geändert haben."
+
+msgid "Read config"
+msgstr "Konfiguration lesen"
+
+msgid "Ready"
+msgstr "Bereit"
+
+msgid "Refresh status"
+msgstr "Status aktualisieren"
+
+msgid "Resume setup"
+msgstr "Einrichtung fortsetzen"
+
+msgid "Retention"
+msgstr "Aufbewahrung"
+
+msgid "Rotate token"
+msgstr "Token rotieren"
+
+msgid "SMTP"
+msgstr "SMTP"
+
+msgid "SMTP missing"
+msgstr "SMTP fehlt"
+
+msgid "SMTP settings are locked. Unlock them in the application details to continue."
+msgstr "Die SMTP-Einstellungen sind gesperrt. Entsperre sie in den Anwendungsdetails."
+
+msgid "SMTP verification failed. Check the settings and enter the password again if needed."
+msgstr "Die SMTP-Prüfung ist fehlgeschlagen. Prüfe die Einstellungen und gib das Passwort bei Bedarf erneut ein."
+
+msgid "SMTP verification pending"
+msgstr "SMTP-Prüfung offen"
+
+msgid "Saved owners, applications and credentials are kept."
+msgstr "Gespeicherte Verantwortliche, Anwendungen und Zugangsdaten bleiben erhalten."
+
+msgid "Secret copied"
+msgstr "Secret kopiert"
+
+msgid "Select and copy the secret manually."
+msgstr "Markiere und kopiere das Secret von Hand."
+
+msgid "Send again"
+msgstr "Erneut senden"
+
+msgid "Send test mail"
+msgstr "Testmail senden"
+
+msgid "Send token missing"
+msgstr "Token mit Sendeberechtigung fehlt"
+
+msgid "Sending test mail…"
+msgstr "Testmail wird gesendet…"
+
+msgid "Sent · 7 days"
+msgstr "Versendet · 7 Tage"
+
+msgid "Sent. The SMTP server accepted the test mail."
+msgstr "Versendet. Der SMTP-Server hat die Testmail angenommen."
+
+msgid "Set up an application"
+msgstr "Anwendung einrichten"
+
+msgid "Set up application"
+msgstr "Anwendung einrichten"
+
+msgid "Setup"
+msgstr "Einrichten"
+
+msgid "Setup drafts"
+msgstr "Entwürfe"
+
+msgid "Setup steps"
+msgstr "Einrichtungsschritte"
+
+msgid "Skip test mail"
+msgstr "Testmail überspringen"
+
+msgid "So far"
+msgstr "Bisher"
+
+msgid "Test email pending"
+msgstr "Testmail offen"
+
+msgid "Test mail"
+msgstr "Testmail"
+
+msgid "The test job is no longer available."
+msgstr "Der Testjob ist nicht mehr verfügbar."
+
+msgid "The test mail failed. Check the job for details."
+msgstr "Die Testmail ist fehlgeschlagen. Details stehen beim Job."
+
+msgid "This request must come from the dashboard."
+msgstr "Die Anfrage muss aus der Verwaltungsoberfläche kommen."
+
+msgid "This setup changed in another request. Review the current step and try again."
+msgstr "Die Einrichtung wurde parallel geändert. Prüfe den aktuellen Schritt und versuche es erneut."
+
+msgid "Token"
+msgstr "Token"
+
+msgid "Token created"
+msgstr "Token angelegt"
+
+msgid "Tokens"
+msgstr "Token"
+
+msgid "Use 0 to disable the limit."
+msgstr "Mit 0 schaltest du das Limit ab."
+
+msgid "Validate SMTP"
+msgstr "SMTP prüfen"
+
+msgid "Verify and continue"
+msgstr "Prüfen und weiter"
+
+msgid "View API failures"
+msgstr "API-Fehler ansehen"
+
+msgid "View job"
+msgstr "Job ansehen"
+
+msgid "Waiting"
+msgstr "Wartend"
+
+msgid "What is the application called?"
+msgstr "Wie heißt die Anwendung?"
+
+msgid "Who owns the application?"
+msgstr "Wer verantwortet die Anwendung?"
+
+msgid "Your session has no usable email address. You can skip the test."
+msgstr "Deine Sitzung enthält keine gültige E-Mail-Adresse. Du kannst den Test überspringen."
+
+msgid "{value0} active admin tokens"
+msgstr "Aktive Admin-Token: {value0}"
+
+msgid "{value0} failed jobs on record"
+msgstr "Erfasste fehlgeschlagene Jobs: {value0}"
+
+msgid "{value0} ready, {value1} in setup"
+msgstr "{value0} bereit, {value1} in Einrichtung"
+
+msgid "Applications"
+msgstr "Anwendungen"
+
+msgid "Default from address"
+msgstr "Standard-Absenderadresse"
+
+msgid "Enter the SMTP password to verify these settings."
+msgstr "Gib das SMTP-Passwort ein, um diese Einstellungen zu prüfen."

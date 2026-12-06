@@ -3,6 +3,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-type-assertion, max-lines, max-lines-per-function, unicorn/prevent-abbreviations -- Legacy SQLite schema and migrations stay together; better-sqlite3 returns untyped rows at the database boundary. */
 import BetterSqlite3 from "better-sqlite3";
 
+import { migrateDashboardDelivery } from "./dashboard-delivery-schema.js";
 import { getMailerDbPath as getMailerDatabasePath, getSendRateLimitPerMinute } from "./env.js";
 
 type DatabaseSync = InstanceType<typeof BetterSqlite3>;
@@ -1090,6 +1091,69 @@ function configureConnection(databaseInstance: DatabaseSync): void {
   databaseInstance.pragma("synchronous = NORMAL");
 }
 
+function migrateDashboardSetupSchema(databaseInstance: DatabaseSync): void {
+  databaseInstance
+    .transaction(() => {
+      if (!hasColumn(databaseInstance, "applications", "external_reference")) {
+        execute(databaseInstance, "ALTER TABLE applications ADD COLUMN external_reference TEXT");
+      }
+      if (!hasColumn(databaseInstance, "applications", "dashboard_smtp_required")) {
+        execute(
+          databaseInstance,
+          "ALTER TABLE applications ADD COLUMN dashboard_smtp_required INTEGER NOT NULL DEFAULT 0",
+        );
+      }
+      if (!hasColumn(databaseInstance, "smtp_configs", "dashboard_revision")) {
+        execute(
+          databaseInstance,
+          "ALTER TABLE smtp_configs ADD COLUMN dashboard_revision INTEGER NOT NULL DEFAULT 0",
+        );
+      }
+
+      execute(
+        databaseInstance,
+        `
+        CREATE TABLE IF NOT EXISTS dashboard_setup_drafts (
+          id TEXT PRIMARY KEY NOT NULL,
+          subject TEXT NOT NULL,
+          application_admin_id TEXT REFERENCES application_admins(id),
+          application_id TEXT UNIQUE REFERENCES applications(id) ON DELETE CASCADE,
+          revision INTEGER NOT NULL DEFAULT 0,
+          smtp_input_json TEXT,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS dashboard_setup_drafts_subject_updated_at
+          ON dashboard_setup_drafts(subject, updated_at) WHERE application_id IS NULL;
+
+        CREATE TABLE IF NOT EXISTS dashboard_test_success (
+          application_id TEXT PRIMARY KEY NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+          config_id TEXT NOT NULL,
+          config_revision INTEGER NOT NULL
+        );
+
+        CREATE TRIGGER IF NOT EXISTS smtp_configs_dashboard_revision
+        AFTER UPDATE ON smtp_configs
+        WHEN OLD.host IS NOT NEW.host OR OLD.port IS NOT NEW.port
+          OR OLD.username IS NOT NEW.username
+          OR OLD.password_encrypted IS NOT NEW.password_encrypted
+          OR OLD.secure IS NOT NEW.secure OR OLD.require_tls IS NOT NEW.require_tls
+          OR OLD.min_tls_version IS NOT NEW.min_tls_version
+          OR OLD.default_from_address IS NOT NEW.default_from_address
+          OR OLD.connection_timeout_ms IS NOT NEW.connection_timeout_ms
+          OR OLD.greeting_timeout_ms IS NOT NEW.greeting_timeout_ms
+          OR OLD.socket_timeout_ms IS NOT NEW.socket_timeout_ms
+          OR OLD.send_rate_limit_per_minute IS NOT NEW.send_rate_limit_per_minute
+          OR OLD.disabled_at IS NOT NEW.disabled_at
+        BEGIN
+          UPDATE smtp_configs SET dashboard_revision = OLD.dashboard_revision + 1
+          WHERE id = NEW.id;
+        END;
+      `,
+      );
+    })
+    .immediate();
+}
+
 function migrateDatabase(databaseInstance: DatabaseSync): void {
   migrateLegacySchema(databaseInstance);
   initializeSchema(databaseInstance);
@@ -1104,6 +1168,8 @@ function migrateDatabase(databaseInstance: DatabaseSync): void {
   migrateLegacyTokenScopesSchema(databaseInstance);
   migrateLegacyTlsVersionSchema(databaseInstance);
   migrateHandoffMarkerSchema(databaseInstance);
+  migrateDashboardSetupSchema(databaseInstance);
+  migrateDashboardDelivery(databaseInstance);
 }
 
 export function getDatabase(): DatabaseSync {

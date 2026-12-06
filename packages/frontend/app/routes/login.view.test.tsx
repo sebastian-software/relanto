@@ -22,13 +22,17 @@ vi.mock("../lib/i18n/tag", () => ({
     strings.reduce((message, part, index) => message + part + String(values.at(index) ?? ""), ""),
 }));
 
+vi.mock("./dashboard.account", () => ({
+  AccountControls: () => null,
+  RelantoBrand: () => <span>Relanto</span>,
+}));
+
 vi.mock("./login.css", () => ({
   card: "card",
   errorText: "errorText",
-  eyebrow: "eyebrow",
+  footer: "footer",
   lead: "lead",
   page: "page",
-  pitch: "pitch",
   submit: "submit",
   title: "title",
 }));
@@ -88,17 +92,11 @@ describe("login view", () => {
     expect(getSubmit().disabled).toBe(false);
   });
 
-  it("shows the Relanto Mailer eyebrow", async () => {
+  it("shows the Relanto identity, sign-in heading and access requirement", async () => {
     await render({ issuerConfigured: true });
 
-    const eyebrowEl = container.querySelector(".eyebrow");
-    expect(eyebrowEl?.textContent).toBe("Relanto Mailer");
-  });
-
-  it("shows the product pitch sentence below the heading", async () => {
-    await render({ issuerConfigured: true });
-
-    const pitchEl = container.querySelector(".pitch");
-    expect(pitchEl?.textContent).toBe("Self-hosted email delivery for your applications.");
+    expect(container.textContent).toContain("Relanto");
+    expect(container.querySelector("h1")?.textContent).toBe("Sign in");
+    expect(container.textContent).toContain("superadmin");
   });
 });

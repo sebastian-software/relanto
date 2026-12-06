@@ -94,6 +94,7 @@ describe("api.jobs readStatus redaction", () => {
       configId: undefined,
       createdAfter: undefined,
       createdBefore: undefined,
+      excludeDashboardTests: true,
       messageId: undefined,
       status: undefined,
     });

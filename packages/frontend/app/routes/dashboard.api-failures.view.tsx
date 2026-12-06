@@ -33,6 +33,7 @@ import {
   type RawFilters,
   REASON_VALUES,
 } from "./dashboard.api-failures.helpers";
+import { applicationHref } from "./dashboard.links";
 
 export function FailureFilters({ filters }: { filters: RawFilters }): React.JSX.Element {
   return (
@@ -130,13 +131,17 @@ function FailureClientCell({ failure }: { failure: ApiRequestFailure }): React.J
     return (
       <>
         <div>{failure.clientId}</div>
-        {failure.applicationId ? <div className={meta}>{failure.applicationId}</div> : null}
+        {failure.applicationId ? (
+          <Link className={meta} to={applicationHref(failure.applicationId)}>
+            {failure.applicationId}
+          </Link>
+        ) : null}
       </>
     );
   }
 
   if (failure.applicationId) {
-    return <div>{failure.applicationId}</div>;
+    return <Link to={applicationHref(failure.applicationId)}>{failure.applicationId}</Link>;
   }
 
   return <div className={meta}>{t`Anonymous`}</div>;
@@ -154,8 +159,7 @@ function FailureRow({
   return (
     <tr className={tableRow}>
       <td className={tableCell}>
-        <div>{formatTimestamp(failure.createdAt, locale)}</div>
-        <div className={meta}>{failure.createdAt}</div>
+        <time dateTime={failure.createdAt}>{formatTimestamp(failure.createdAt, locale)}</time>
       </td>
       <td className={tableCell}>{failure.requestMethod}</td>
       <td className={tableCell}>{failure.requestPath}</td>

@@ -16,9 +16,9 @@ import {
   retryJob,
   revokeToken,
   rotateToken,
-  sendSystemAdminTestMail,
   type TokenScope,
   unlockSmtpConfig,
+  updateDashboardApplication,
   updateTokenScopes,
   upsertSmtpConfig,
   validateSmtpConfig,
@@ -254,7 +254,6 @@ function mapActionError(intent: string, error: unknown): string {
           "createApplicationAdminToken",
           "createApplicationToken",
           "createConfig",
-          "sendTestMail",
           "updateConfig",
           "validateConfig",
         ].includes(intent)
@@ -300,26 +299,6 @@ function getValidationNotice(result: Awaited<ReturnType<typeof validateSmtpConfi
   return getMailerFailureNotice(result, {
     body: t`The connection test failed. Please review the SMTP settings and try again.`,
     title: t`SMTP validation failed`,
-  });
-}
-
-function getTestMailNotice(result: Awaited<ReturnType<typeof sendSystemAdminTestMail>>): {
-  body: string;
-  diagnostics?: Array<{ label: string; value: string }>;
-  title: string;
-  tone: NoticeTone;
-} {
-  if (result.ok) {
-    return {
-      body: "",
-      title: t`Test email sent`,
-      tone: "success",
-    };
-  }
-
-  return getMailerFailureNotice(result, {
-    body: t`The test email could not be sent. Please review the SMTP settings and try again.`,
-    title: t`Test email failed`,
   });
 }
 
@@ -588,10 +567,12 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
         return createInvalidResponse({ fieldErrors, formKey, intent, values });
       }
 
-      const application = renameApplication(user.oidcSubject, "systemAdmin", {
-        applicationId: applicationId.value,
-        label: label.value,
-      });
+      const externalReference = formData.get("externalReference");
+      const input = { applicationId: applicationId.value, label: label.value };
+      const application =
+        typeof externalReference === "string"
+          ? updateDashboardApplication(user.oidcSubject, { ...input, externalReference })
+          : renameApplication(user.oidcSubject, "systemAdmin", input);
       return createSuccessResponse({
         body: t`Renamed to ${application.label}.`,
         formKey,
@@ -731,40 +712,6 @@ export async function action({ request }: Route.ActionArgs): Promise<Response> {
         intent,
         notice,
         ok: result.ok,
-      });
-    }
-
-    if (intent === "sendTestMail") {
-      const configId = requireText(formData, { label: t`SMTP configuration`, name: "configId" });
-      if (configId.error) {
-        return createActionResponse({
-          formError: configId.error,
-          formKey,
-          intent,
-          ok: false,
-          values,
-        });
-      }
-
-      if (!user.email) {
-        throw new Error("System admin email address missing");
-      }
-
-      const result = await sendSystemAdminTestMail(user.oidcSubject, configId.value, user.email);
-      if (result.ok) {
-        return createSuccessResponse({
-          body: t`A test email was sent to ${user.email}.`,
-          formKey,
-          intent,
-          title: t`Test email sent`,
-        });
-      }
-
-      return createActionResponse({
-        formKey,
-        intent,
-        notice: getTestMailNotice(result),
-        ok: false,
       });
     }
 

@@ -27,6 +27,7 @@ function readJobFilters(auth: AdminOrScopeAuth, url: URL) {
     configId: query("configId"),
     createdAfter: query("createdAfter"),
     createdBefore: query("createdBefore"),
+    ...(token ? { excludeDashboardTests: true } : {}),
     messageId: query("messageId"),
     status: query("status"),
   };
