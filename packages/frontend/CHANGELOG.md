@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.20.0](https://github.com/sebastian-software/relanto/compare/frontend-v0.19.9...frontend-v0.20.0) (2026-12-06)
+
+
+### Features
+
+* Relanto-Dashboard und Anwendungseinrichtung überarbeiten ([#49](https://github.com/sebastian-software/relanto/issues/49)) ([3212c11](https://github.com/sebastian-software/relanto/commit/3212c1179043a95f648ddef365b8fdf8f42a928e))
+
+
+### Bug Fixes
+
+* **backend:** stop recovery paths from resending interrupted SMTP handoffs ([#48](https://github.com/sebastian-software/relanto/issues/48)) ([581b68b](https://github.com/sebastian-software/relanto/commit/581b68b59894ad3260fa1ea1babfe7451bb3b439)), closes [#33](https://github.com/sebastian-software/relanto/issues/33)
+* **deploy:** fail backups when the configured database is missing ([#46](https://github.com/sebastian-software/relanto/issues/46)) ([dc2aabb](https://github.com/sebastian-software/relanto/commit/dc2aabbbe4357ab30038ea9e071a82033afd5f57))
+* **deploy:** preserve the existing volume during restore failures ([#47](https://github.com/sebastian-software/relanto/issues/47)) ([01d4b27](https://github.com/sebastian-software/relanto/commit/01d4b27b347bfe096a0b425d44a4ef791a4cfb38))
+* **deps:** apply remaining dependency dashboard updates ([#62](https://github.com/sebastian-software/relanto/issues/62)) ([1aaf5e0](https://github.com/sebastian-software/relanto/commit/1aaf5e0d8bcd96d03b2f9130a5bb2d869e07bf68))
+* **deps:** update typescript, react, vite, oxc and jsdom; remove tsup ([#58](https://github.com/sebastian-software/relanto/issues/58)) ([35505b9](https://github.com/sebastian-software/relanto/commit/35505b925201146a6542a7f6e5582320df029ec0))
+* **deps:** upgrade container base to Debian Trixie ([#56](https://github.com/sebastian-software/relanto/issues/56)) ([f6d2b06](https://github.com/sebastian-software/relanto/commit/f6d2b062e37f8029813672a7ba3dcbf143048d54))
+* **deps:** upgrade Node.js to 26 LTS ([#53](https://github.com/sebastian-software/relanto/issues/53)) ([812e410](https://github.com/sebastian-software/relanto/commit/812e410bf85405dc35bae7ff841e87116b5b434c))
+* **deps:** upgrade palamedes to v2 ([#54](https://github.com/sebastian-software/relanto/issues/54)) ([f5b1a2d](https://github.com/sebastian-software/relanto/commit/f5b1a2dacf696ef9ff94f6490b4e4df95471a547))
+* keep oversized API failure details as bounded valid JSON ([#44](https://github.com/sebastian-software/relanto/issues/44)) ([3ea2902](https://github.com/sebastian-software/relanto/commit/3ea2902b4be4ebf50d0af1b48fc9b8525e4d7069)), closes [#32](https://github.com/sebastian-software/relanto/issues/32)
+* resolve HIGH Trivy findings (Debian packages, react-router) ([#42](https://github.com/sebastian-software/relanto/issues/42)) ([cd1fe1a](https://github.com/sebastian-software/relanto/commit/cd1fe1aff1d748df7a98745f6d59f55fe738c861))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @relanto/backend bumped to 0.20.0
+
 ## [0.19.9](https://github.com/sebastian-software/relanto/compare/frontend-v0.19.8...frontend-v0.19.9) (2026-09-13)
 
 

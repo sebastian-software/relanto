@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.20.0](https://github.com/sebastian-software/relanto/compare/backend-v0.19.9...backend-v0.20.0) (2026-12-06)
+
+
+### Features
+
+* Relanto-Dashboard und Anwendungseinrichtung überarbeiten ([#49](https://github.com/sebastian-software/relanto/issues/49)) ([3212c11](https://github.com/sebastian-software/relanto/commit/3212c1179043a95f648ddef365b8fdf8f42a928e))
+
+
+### Bug Fixes
+
+* **backend:** stop claiming mail jobs after graceful shutdown begins ([#43](https://github.com/sebastian-software/relanto/issues/43)) ([40bd1fb](https://github.com/sebastian-software/relanto/commit/40bd1fb3d827e26d1d0562e5fddb11db04112cfa))
+* **backend:** stop recovery paths from resending interrupted SMTP handoffs ([#48](https://github.com/sebastian-software/relanto/issues/48)) ([581b68b](https://github.com/sebastian-software/relanto/commit/581b68b59894ad3260fa1ea1babfe7451bb3b439)), closes [#33](https://github.com/sebastian-software/relanto/issues/33)
+* **deploy:** preserve the existing volume during restore failures ([#47](https://github.com/sebastian-software/relanto/issues/47)) ([01d4b27](https://github.com/sebastian-software/relanto/commit/01d4b27b347bfe096a0b425d44a4ef791a4cfb38))
+* **deps:** apply remaining dependency dashboard updates ([#62](https://github.com/sebastian-software/relanto/issues/62)) ([1aaf5e0](https://github.com/sebastian-software/relanto/commit/1aaf5e0d8bcd96d03b2f9130a5bb2d869e07bf68))
+* **deps:** update typescript, react, vite, oxc and jsdom; remove tsup ([#58](https://github.com/sebastian-software/relanto/issues/58)) ([35505b9](https://github.com/sebastian-software/relanto/commit/35505b925201146a6542a7f6e5582320df029ec0))
+* **deps:** upgrade Node.js to 26 LTS ([#53](https://github.com/sebastian-software/relanto/issues/53)) ([812e410](https://github.com/sebastian-software/relanto/commit/812e410bf85405dc35bae7ff841e87116b5b434c))
+* keep oversized API failure details as bounded valid JSON ([#44](https://github.com/sebastian-software/relanto/issues/44)) ([3ea2902](https://github.com/sebastian-software/relanto/commit/3ea2902b4be4ebf50d0af1b48fc9b8525e4d7069)), closes [#32](https://github.com/sebastian-software/relanto/issues/32)
+
 ## [0.19.9](https://github.com/sebastian-software/relanto/compare/backend-v0.19.8...backend-v0.19.9) (2026-09-13)
 
 
