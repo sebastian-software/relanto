@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getDashboardStats } from "./dashboard-queries.ts";
 import { getDatabase, resetDatabase } from "./db.ts";
 import {
   authenticateAccessToken,
@@ -14,6 +15,8 @@ import {
   createApplicationToken,
   getApplicationAdminById,
   getApplicationById,
+  getDashboardTestAttempt,
+  getDashboardTestConfig,
   getJobDeliveryStatus,
   getJobDeliveryStatusForToken,
   getJob,
@@ -25,12 +28,15 @@ import {
   listJobDeliveryStatusesForToken,
   listJobStatusViews,
   listSmtpConfigs,
+  processDueJobs,
   processJob,
+  reclaimStuckProcessingJobs,
   renameApplication,
   renameApplicationAdmin,
   resetSmtpTestDependencies,
   resumeJob,
   retryJob,
+  runDashboardTestMail,
   sendSystemAdminTestMail,
   setSmtpTestDependencies,
   upsertSmtpConfig,
@@ -113,6 +119,93 @@ describe("delivery status polling view", () => {
     delete process.env.MAILER_DB_PATH;
     delete process.env.MAILER_SECRET_KEY;
     rmSync(tempDir, { force: true, recursive: true });
+  });
+
+  it("keeps test sends private and idempotent and counts production sends separately", async () => {
+    const { application, authToken } = createSendContext();
+    const sendMail = vi.fn().mockResolvedValue({ messageId: "provider-message" });
+    setSmtpTestDependencies({
+      createMailerTransport: () => ({ close: vi.fn(), sendMail, verify: vi.fn() }),
+      lookupSmtpHost: vi.fn().mockResolvedValue([{ address: "203.0.114.42", family: 4 }]),
+    });
+
+    const input = {
+      actorId: "system-admin-1",
+      applicationId: application.id,
+      expectedConfig: getDashboardTestConfig(application.id),
+      recipientEmail: "admin@example.com",
+      requestId: "first-test",
+    };
+    const first = await runDashboardTestMail(input);
+    expect(first.status).toBe("sent");
+    expect(await runDashboardTestMail(input)).toEqual(first);
+    expect(getDashboardTestAttempt(application.id)).toEqual(first);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(canTokenAccessJob(authToken, first.jobId)).toBe(false);
+    expect(
+      listJobStatusViews({ applicationId: application.id, excludeDashboardTests: true }),
+    ).toEqual([]);
+    expect(getDashboardStats().sent).toBe(0);
+
+    const productionJob = enqueueTestMail(authToken, "dashboard-production");
+    await processJob(productionJob.id);
+    expect(getDashboardStats()).toMatchObject({ partial: true, sent: 1 });
+    getDatabase().prepare("DELETE FROM mail_jobs WHERE id = ?").run(productionJob.id);
+    expect(getDashboardStats().sent).toBe(1);
+  });
+
+  it("keeps an uncertain test visible after SMTP changes and refuses stale submissions", async () => {
+    const { admin, application, config } = createSendContext();
+    let signalStarted;
+    const started = new Promise((resolve) => {
+      signalStarted = resolve;
+    });
+    let finishSend;
+    const sendOutcome = new Promise((resolve) => {
+      finishSend = resolve;
+    });
+    const sendMail = vi.fn(() => {
+      signalStarted();
+      return sendOutcome;
+    });
+    setSmtpTestDependencies({
+      createMailerTransport: () => ({ close: vi.fn(), sendMail, verify: vi.fn() }),
+      lookupSmtpHost: vi.fn().mockResolvedValue([{ address: "203.0.114.42", family: 4 }]),
+    });
+    const input = {
+      actorId: "system-admin-1",
+      applicationId: application.id,
+      expectedConfig: getDashboardTestConfig(application.id),
+      recipientEmail: "admin@example.com",
+      requestId: "in-flight-test",
+    };
+
+    const pending = runDashboardTestMail(input);
+    await started;
+    const processing = getDashboardTestAttempt(application.id);
+    expect(processing.status).toBe("processing");
+    await processDueJobs();
+    expect(sendMail).toHaveBeenCalledTimes(1);
+
+    upsertSmtpConfig(admin.id, "applicationAdmin", {
+      ...config,
+      host: "smtp-new.example.com",
+      password: "new-password",
+    });
+    expect(getDashboardTestAttempt(application.id)).toEqual(processing);
+    expect(reclaimStuckProcessingJobs()).toMatchObject({ requeued: 0, uncertain: 1 });
+    expect(getDashboardTestAttempt(application.id)).toMatchObject({
+      jobId: processing.jobId,
+      status: "delivery_uncertain",
+    });
+    await expect(runDashboardTestMail({ ...input, requestId: "new-request" })).rejects.toThrow(
+      "SMTP config changed before testing",
+    );
+    expect(await runDashboardTestMail(input)).toMatchObject({ status: "delivery_uncertain" });
+
+    finishSend({ messageId: "late-provider-response" });
+    await expect(pending).resolves.toMatchObject({ status: "sent" });
+    expect(getDatabase().prepare("SELECT * FROM dashboard_test_success").all()).toEqual([]);
   });
 
   it("maps queued, delivered and unknown jobs to client-facing delivery status results", async () => {

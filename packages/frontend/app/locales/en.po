@@ -200,6 +200,9 @@ msgstr "Sebastian Software"
 msgid "Send"
 msgstr "Send"
 
+msgid "Sign in"
+msgstr "Sign in"
+
 msgid "Sign in with Pocket ID."
 msgstr "Sign in with Pocket ID."
 
@@ -266,3 +269,327 @@ msgstr "Validate"
 
 msgid "Validate config"
 msgstr "Validate config"
+
+msgid "Advanced settings"
+msgstr "Advanced settings"
+
+msgid "Application ID"
+msgstr "Application ID"
+
+msgid "Applications"
+msgstr "Applications"
+
+msgid "Back"
+msgstr "Back"
+
+msgid "Check the required fields and allowed values before continuing."
+msgstr "Check the required fields and allowed values before continuing."
+
+msgid "Client ID"
+msgstr "Client ID"
+
+msgid "Client secret"
+msgstr "Client secret"
+
+msgid "Close"
+msgstr "Close"
+
+msgid "Complete the remaining setup steps first."
+msgstr "Complete the remaining setup steps first."
+
+msgid "Continue"
+msgstr "Continue"
+
+msgid "Continue to test mail"
+msgstr "Continue to test mail"
+
+msgid "Copy secret"
+msgstr "Copy secret"
+
+msgid "Copy the secret now. You can only see it once."
+msgstr "Copy the secret now. You can only see it once."
+
+msgid "Could not save this step. Check the entries and try again."
+msgstr "Could not save this step. Check the entries and try again."
+
+msgid "Create an owner"
+msgstr "Create an owner"
+
+msgid "Create and continue"
+msgstr "Create and continue"
+
+msgid "Create application access"
+msgstr "Create application access"
+
+msgid "Default from address"
+msgstr "Default from address"
+
+msgid "Delivery is uncertain. Check your inbox before sending again."
+msgstr "Delivery is uncertain. Check your inbox before sending again."
+
+msgid "Discard setup draft"
+msgstr "Discard setup draft"
+
+msgid "Does sending work?"
+msgstr "Does sending work?"
+
+msgid "Enter the SMTP password to verify these settings."
+msgstr "Enter the SMTP password to verify these settings."
+
+msgid "External reference (optional)"
+msgstr "External reference (optional)"
+
+msgid "Finish setup"
+msgstr "Finish setup"
+
+msgid "How does the application send mail?"
+msgstr "How does the application send mail?"
+
+msgid "I saved the secret"
+msgstr "I saved the secret"
+
+msgid "If you no longer have the secret, you can rotate it. Rotation invalidates the previous credentials."
+msgstr "If you no longer have the secret, you can rotate it. Rotation invalidates the previous credentials."
+
+msgid "Implicit TLS"
+msgstr "Implicit TLS"
+
+msgid "Last used"
+msgstr "Last used"
+
+msgid "Minimum TLS version"
+msgstr "Minimum TLS version"
+
+msgid "Never used"
+msgstr "Never used"
+
+msgid "No details saved yet."
+msgstr "No details saved yet."
+
+msgid "Owner"
+msgstr "Owner"
+
+msgid "Owners"
+msgstr "Owners"
+
+msgid "Permissions"
+msgstr "Permissions"
+
+msgid "Re-enter the password if the SMTP endpoint, TLS settings or username changed."
+msgstr "Re-enter the password if the SMTP endpoint, TLS settings or username changed."
+
+msgid "Read config"
+msgstr "Read config"
+
+msgid "Refresh status"
+msgstr "Refresh status"
+
+msgid "Retention"
+msgstr "Retention"
+
+msgid "Rotate token"
+msgstr "Rotate token"
+
+msgid "SMTP settings are locked. Unlock them in the application details to continue."
+msgstr "SMTP settings are locked. Unlock them in the application details to continue."
+
+msgid "SMTP verification failed. Check the settings and enter the password again if needed."
+msgstr "SMTP verification failed. Check the settings and enter the password again if needed."
+
+msgid "Saved owners, applications and credentials are kept."
+msgstr "Saved owners, applications and credentials are kept."
+
+msgid "Secret copied"
+msgstr "Secret copied"
+
+msgid "Select and copy the secret manually."
+msgstr "Select and copy the secret manually."
+
+msgid "Send again"
+msgstr "Send again"
+
+msgid "Send test mail"
+msgstr "Send test mail"
+
+msgid "Sending test mail…"
+msgstr "Sending test mail…"
+
+msgid "Sent. The SMTP server accepted the test mail."
+msgstr "Sent. The SMTP server accepted the test mail."
+
+msgid "Set up an application"
+msgstr "Set up an application"
+
+msgid "Setup steps"
+msgstr "Setup steps"
+
+msgid "Skip test mail"
+msgstr "Skip test mail"
+
+msgid "So far"
+msgstr "So far"
+
+msgid "Test mail"
+msgstr "Test mail"
+
+msgid "The test job is no longer available."
+msgstr "The test job is no longer available."
+
+msgid "The test mail failed. Check the job for details."
+msgstr "The test mail failed. Check the job for details."
+
+msgid "This request must come from the dashboard."
+msgstr "This request must come from the dashboard."
+
+msgid "This setup changed in another request. Review the current step and try again."
+msgstr "This setup changed in another request. Review the current step and try again."
+
+msgid "Token"
+msgstr "Token"
+
+msgid "Token created"
+msgstr "Token created"
+
+msgid "Use 0 to disable the limit."
+msgstr "Use 0 to disable the limit."
+
+msgid "Validate SMTP"
+msgstr "Validate SMTP"
+
+msgid "Verify and continue"
+msgstr "Verify and continue"
+
+msgid "View job"
+msgstr "View job"
+
+msgid "What is the application called?"
+msgstr "What is the application called?"
+
+msgid "Who owns the application?"
+msgstr "Who owns the application?"
+
+msgid "Your session has no usable email address. You can skip the test."
+msgstr "Your session has no usable email address. You can skip the test."
+
+msgid "Active tokens"
+msgstr "Active tokens"
+
+msgid "Add owner"
+msgstr "Add owner"
+
+msgid "All applications"
+msgstr "All applications"
+
+msgid "All owners"
+msgstr "All owners"
+
+msgid "All statuses"
+msgstr "All statuses"
+
+msgid "In setup"
+msgstr "In setup"
+
+msgid "Job pages"
+msgstr "Job pages"
+
+msgid "Jobs"
+msgstr "Jobs"
+
+msgid "Last sent"
+msgstr "Last sent"
+
+msgid "Loading details…"
+msgstr "Loading details…"
+
+msgid "Needs attention"
+msgstr "Needs attention"
+
+msgid "Never"
+msgstr "Never"
+
+msgid "New application"
+msgstr "New application"
+
+msgid "Newest jobs"
+msgstr "Newest jobs"
+
+msgid "No applications match these filters."
+msgstr "No applications match these filters."
+
+msgid "No jobs match these filters."
+msgstr "No jobs match these filters."
+
+msgid "Nothing needs attention."
+msgstr "Nothing needs attention."
+
+msgid "Older jobs"
+msgstr "Older jobs"
+
+msgid "Open"
+msgstr "Open"
+
+msgid "Open in Jobs"
+msgstr "Open in Jobs"
+
+msgid "Overview"
+msgstr "Overview"
+
+msgid "Partial coverage for the last 7 days"
+msgstr "Partial coverage for the last 7 days"
+
+msgid "Profile"
+msgstr "Profile"
+
+msgid "Queue depth"
+msgstr "Queue depth"
+
+msgid "Ready"
+msgstr "Ready"
+
+msgid "Resume setup"
+msgstr "Resume setup"
+
+msgid "SMTP"
+msgstr "SMTP"
+
+msgid "SMTP missing"
+msgstr "SMTP missing"
+
+msgid "SMTP verification pending"
+msgstr "SMTP verification pending"
+
+msgid "Send token missing"
+msgstr "Send token missing"
+
+msgid "Sent · 7 days"
+msgstr "Sent · 7 days"
+
+msgid "Set up application"
+msgstr "Set up application"
+
+msgid "Setup"
+msgstr "Setup"
+
+msgid "Setup drafts"
+msgstr "Setup drafts"
+
+msgid "Test email pending"
+msgstr "Test email pending"
+
+msgid "Tokens"
+msgstr "Tokens"
+
+msgid "View API failures"
+msgstr "View API failures"
+
+msgid "Waiting"
+msgstr "Waiting"
+
+msgid "{value0} active admin tokens"
+msgstr "{value0} active admin tokens"
+
+msgid "{value0} failed jobs on record"
+msgstr "{value0} failed jobs on record"
+
+msgid "{value0} ready, {value1} in setup"
+msgstr "{value0} ready, {value1} in setup"

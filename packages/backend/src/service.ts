@@ -5,6 +5,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { createTransport } from "nodemailer";
 
+import { dashboardSendCutoff } from "./dashboard-queries.js";
 import { getDatabase } from "./db.js";
 import {
   getApiFailureRetentionDays,
@@ -598,10 +599,18 @@ function mapJobDeliveryStatus(job: MailJobStatusView): DeliveryStatusResult {
   };
 }
 
+function isDashboardTestJob(jobId: string): boolean {
+  return databaseGet("SELECT 1 FROM dashboard_test_attempts WHERE job_id = ?", jobId) !== undefined;
+}
+
 function canTokenAccessJobStatusView(
   authToken: AuthenticatedToken,
   job: MailJobStatusView,
 ): boolean {
+  if (isDashboardTestJob(job.id)) {
+    return false;
+  }
+
   if (authToken.kind === "application") {
     return job.applicationId === authToken.applicationId;
   }
@@ -1312,6 +1321,7 @@ function getConfigRecord(configId: string): DatabaseRecord {
       smtp_configs.socket_timeout_ms,
       smtp_configs.send_rate_limit_per_minute,
       smtp_configs.disabled_at,
+      smtp_configs.dashboard_revision,
       smtp_configs.locked_at,
       smtp_configs.created_at,
       smtp_configs.updated_at,
@@ -1496,6 +1506,7 @@ class HandoffAbortedError extends Error {
  * @param config - SMTP host and TLS settings used for resolution and debug output.
  * @param phase - Debug phase recorded for each target attempt.
  * @param operation - The verify or send operation to run against one resolved target.
+ * @param allowFallback - Whether a failed network attempt can try another target.
  * @returns The operation's value with debug info, or the last error with debug info.
  * @throws {HandoffAbortedError} If `operation` reports that the attempt no longer owns its job.
  */
@@ -1503,6 +1514,7 @@ async function withResolvedSmtpTargets<T>(
   config: Pick<SmtpConfigSecret, "host" | "minTlsVersion" | "port" | "requireTls" | "secure">,
   phase: MailerDebugAttempt["phase"],
   operation: (target: SmtpResolvedTarget) => Promise<T>,
+  allowFallback = true,
 ): Promise<
   | { debug: MailerDebugInfo; ok: true; value: T }
   | { debug?: MailerDebugInfo; error: unknown; ok: false }
@@ -1552,7 +1564,7 @@ async function withResolvedSmtpTargets<T>(
         phase,
       });
 
-      if (classified.category !== "network" || index === targets.length - 1) {
+      if (!allowFallback || classified.category !== "network" || index === targets.length - 1) {
         return { debug, error, ok: false };
       }
     }
@@ -1987,6 +1999,17 @@ export function upsertSmtpConfig(
   configId?: string,
 ): SmtpConfigView {
   const parsed = upsertSmtpConfigInputSchema.parse(input);
+  return getDatabase()
+    .transaction(() => writeSmtpConfig(actorId, actorType, parsed, configId))
+    .immediate();
+}
+
+function writeSmtpConfig(
+  actorId: string,
+  actorType: "systemAdmin" | ActorType,
+  parsed: UpsertSmtpConfigInput,
+  configId?: string,
+): SmtpConfigView {
   assertApplicationExists(parsed.applicationId);
 
   if (actorType === "applicationAdmin") {
@@ -2033,7 +2056,7 @@ export function upsertSmtpConfig(
       parsed.port,
       parsed.username,
       parsed.defaultFromAddress,
-      parsed.password ? encryptSecret(parsed.password) : null,
+      encryptChangedSmtpPassword(parsed.password, existing.password_encrypted),
       parsed.secure ? 1 : 0,
       parsed.requireTls ? 1 : 0,
       parsed.minTlsVersion,
@@ -2055,7 +2078,7 @@ export function upsertSmtpConfig(
   const existingForApplication = getApplicationConfigByApplicationId(parsed.applicationId);
 
   if (existingForApplication) {
-    return upsertSmtpConfig(actorId, actorType, parsed, String(existingForApplication.id));
+    return writeSmtpConfig(actorId, actorType, parsed, String(existingForApplication.id));
   }
 
   const id = createId("cfg");
@@ -2123,7 +2146,75 @@ export function upsertSmtpConfig(
 export async function validateSmtpConfig(
   configId: string,
 ): Promise<{ ok: true } | MailerErrorResult> {
-  const config = readConfigSecret(configId);
+  return verifySmtpCandidate(readConfigSecret(configId));
+}
+
+function encryptChangedSmtpPassword(
+  password: string | undefined,
+  existing: unknown,
+): null | string {
+  if (!password) {
+    return null;
+  }
+
+  if (typeof existing === "string") {
+    try {
+      if (decryptSecret(existing) === password) {
+        return null;
+      }
+    } catch {
+      // Allow an administrator to replace an unreadable stored credential.
+    }
+  }
+
+  return encryptSecret(password);
+}
+
+export async function validateDashboardSmtpCandidate(
+  input: UpsertSmtpConfigInput,
+): Promise<{ ok: true } | MailerErrorResult> {
+  const parsed = upsertSmtpConfigInputSchema.parse(input);
+  const record = getApplicationConfigByApplicationId(parsed.applicationId);
+  const existing = record ? mapSmtpConfigView(record) : null;
+  if (existing?.lockedAt) {
+    throw new Error("SMTP config is locked");
+  }
+
+  const password =
+    parsed.password ?? reuseDashboardSmtpPassword(parsed, existing, record?.password_encrypted);
+  return verifySmtpCandidate({
+    ...parsed,
+    createdAt: existing?.createdAt ?? nowIso(),
+    id: existing?.id ?? "",
+    password,
+    updatedAt: nowIso(),
+  });
+}
+
+function reuseDashboardSmtpPassword(
+  next: UpsertSmtpConfigInput,
+  existing: null | SmtpConfigView,
+  passwordEncrypted: unknown,
+): string {
+  if (
+    !existing ||
+    typeof passwordEncrypted !== "string" ||
+    existing.host.toLowerCase() !== next.host.toLowerCase() ||
+    existing.port !== next.port ||
+    existing.secure !== next.secure ||
+    existing.requireTls !== next.requireTls ||
+    existing.minTlsVersion !== next.minTlsVersion ||
+    existing.username !== next.username
+  ) {
+    throw new Error("Re-enter the SMTP password to verify this configuration");
+  }
+
+  return decryptSecret(passwordEncrypted);
+}
+
+async function verifySmtpCandidate(
+  config: SmtpConfigSecret,
+): Promise<{ ok: true } | MailerErrorResult> {
   const result = await withResolvedSmtpTargets(config, "verify", async (target) => {
     const transport = createTransportForConfig(config, target);
     try {
@@ -2934,6 +3025,10 @@ export function canTokenAccessToken(authToken: AuthenticatedToken, tokenId: stri
  * @returns `true` if the token may access the job, `false` otherwise.
  */
 export function canTokenAccessJob(authToken: AuthenticatedToken, jobId: string): boolean {
+  if (isDashboardTestJob(jobId)) {
+    return false;
+  }
+
   const job = getJob(jobId);
 
   if (authToken.kind === "application") {
@@ -3040,12 +3135,17 @@ export function listJobStatusViews(
     configId?: string;
     createdAfter?: string;
     createdBefore?: string;
+    excludeDashboardTests?: boolean;
     messageId?: string;
     status?: string;
   } = {},
 ): MailJobStatusView[] {
   const clauses = appendNotDeletedClause(["1 = 1"]);
   const values: Array<null | number | string> = [];
+
+  if (filters.excludeDashboardTests) {
+    clauses.push("NOT EXISTS (SELECT 1 FROM dashboard_test_attempts WHERE job_id = mail_jobs.id)");
+  }
 
   if (filters.applicationId) {
     clauses.push("application_id = ?");
@@ -3336,6 +3436,7 @@ function createMailJob(options: {
   configId: string;
   deliveryMode: DeliveryMode;
   eventMeta: Record<string, unknown>;
+  initialClaim?: string;
   input: { from: string } & SendMailInput;
   retentionPolicy: {
     retainAttachmentsDays: number;
@@ -3375,8 +3476,9 @@ function createMailJob(options: {
       retry_count,
       created_at,
       updated_at,
-      accepted_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      accepted_at,
+      processing_started_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       jobId,
       options.applicationId,
       options.configId,
@@ -3395,15 +3497,19 @@ function createMailJob(options: {
       options.retentionPolicy.retainFailedJobsDays,
       options.retentionPolicy.retainAttachmentsDays,
       options.retentionPolicy.retainErrorDetailsDays,
-      "queued",
+      options.initialClaim ? "processing" : "queued",
       options.deliveryMode,
       0,
       timestamp,
       timestamp,
       timestamp,
+      options.initialClaim ?? null,
     );
 
     writeJobEvent(jobId, "queued", options.eventMeta);
+    if (options.initialClaim) {
+      writeJobEvent(jobId, "processing", {});
+    }
     logAudit(
       options.auditActorType,
       options.auditActorId,
@@ -3434,45 +3540,13 @@ export async function sendSystemAdminTestMail(
   configId: string,
   recipientEmail: string,
 ): Promise<{ job: MailJob; ok: true } | MailerErrorResult> {
-  const config = readConfigSecret(configId);
-  const parsedInput = sendMailInputSchema.parse({
-    attachments: [],
-    from: config.defaultFromAddress,
-    headers: {},
-    html: "<p>This is a Relanto test email.</p>",
-    messageId: `<${createId("testmail")}@relanto.local>`,
-    subject: "Relanto SMTP test email",
-    text: "This is a Relanto test email.",
-    to: recipientEmail,
-  } satisfies SendMailInput);
-  const resolvedInput: { from: string } & SendMailInput = {
-    ...parsedInput,
-    from: config.defaultFromAddress,
-  };
-  const job = createMailJob({
-    applicationId: config.applicationId,
-    auditActorId: actorId,
-    auditActorType: "systemAdmin",
-    auditMeta: {
-      applicationId: config.applicationId,
-      configId: config.id,
-      testMail: true,
-    },
-    configId: config.id,
-    deliveryMode: "direct",
-    eventMeta: { deliveryMode: "direct", testMail: true },
-    input: resolvedInput,
-    retentionPolicy: {
-      retainAttachmentsDays: 30,
-      retainErrorDetailsDays: 30,
-      retainFailedJobsDays: 30,
-      retainSentJobsDays: 30,
-    },
-    tokenId: null,
-    tokenKind: null,
-  });
-
-  const result = await processJobDetailed(job.id);
+  const start = getDatabase()
+    .transaction(() => {
+      const record = getConfigRecord(configId);
+      return createDashboardTestClaim(actorId, recipientEmail, createId("testreq"), record);
+    })
+    .immediate();
+  const result = await processClaimedJobDetailed(start.job, start);
   const finalJob = result.job;
 
   if (finalJob.status === "sent") {
@@ -3488,6 +3562,170 @@ export async function sendSystemAdminTestMail(
     permanent: finalJob.errorPermanent ?? finalJob.status === "failed",
     providerResponseCode: finalJob.providerResponseCode,
   };
+}
+
+function createTestMailJob(
+  actorId: string,
+  config: SmtpConfigSecret,
+  recipientEmail: string,
+  initialClaim?: string,
+): MailJob {
+  const parsedInput = sendMailInputSchema.parse({
+    attachments: [],
+    from: config.defaultFromAddress,
+    headers: {},
+    html: "<p>This is a Relanto test email.</p>",
+    messageId: `<${createId("testmail")}@relanto.local>`,
+    subject: "Relanto SMTP test email",
+    text: "This is a Relanto test email.",
+    to: recipientEmail,
+  } satisfies SendMailInput);
+  const resolvedInput: { from: string } & SendMailInput = {
+    ...parsedInput,
+    from: config.defaultFromAddress,
+  };
+  return createMailJob({
+    applicationId: config.applicationId,
+    auditActorId: actorId,
+    auditActorType: "systemAdmin",
+    auditMeta: {
+      applicationId: config.applicationId,
+      configId: config.id,
+      testMail: true,
+    },
+    configId: config.id,
+    deliveryMode: "direct",
+    eventMeta: { deliveryMode: "direct", testMail: true },
+    initialClaim,
+    input: resolvedInput,
+    retentionPolicy: {
+      retainAttachmentsDays: 30,
+      retainErrorDetailsDays: 30,
+      retainFailedJobsDays: 30,
+      retainSentJobsDays: 30,
+    },
+    tokenId: null,
+    tokenKind: null,
+  });
+}
+
+type DashboardTestAttempt = {
+  jobId: string;
+  status: "expired" | MailJob["status"];
+};
+
+export function getDashboardTestConfig(
+  applicationId: string,
+): { id: string; revision: number } | null {
+  const row = databaseGet(
+    "SELECT id, dashboard_revision FROM smtp_configs WHERE application_id = ?",
+    applicationId,
+  );
+  return row ? { id: String(row.id), revision: Number(row.dashboard_revision) } : null;
+}
+
+export function getDashboardTestAttempt(applicationId: string): DashboardTestAttempt | null {
+  const row = databaseGet(
+    `SELECT attempts.job_id, jobs.status
+    FROM dashboard_test_attempts attempts
+    LEFT JOIN mail_jobs jobs ON jobs.id = attempts.job_id AND jobs.deleted_at IS NULL
+    LEFT JOIN smtp_configs config ON config.application_id = attempts.application_id
+    WHERE attempts.application_id = ?
+      AND (
+        jobs.status IN ('processing', 'delivery_uncertain')
+        OR (config.dashboard_revision = attempts.config_revision
+          AND (jobs.id IS NULL OR config.id = jobs.config_id))
+      )
+    ORDER BY jobs.status IS 'processing' DESC, attempts.created_at DESC, attempts.rowid DESC LIMIT 1`,
+    applicationId,
+  );
+  return row ? mapDashboardTestAttempt(row) : null;
+}
+
+function mapDashboardTestAttempt(row: DatabaseRecord): DashboardTestAttempt {
+  return {
+    jobId: String(row.job_id),
+    status: row.status === null ? "expired" : mailJobStatusSchema.parse(row.status),
+  };
+}
+
+export async function runDashboardTestMail({
+  actorId,
+  applicationId,
+  expectedConfig,
+  recipientEmail,
+  requestId,
+}: {
+  actorId: string;
+  applicationId: string;
+  expectedConfig: { id: string; revision: number };
+  recipientEmail: string;
+  requestId: string;
+}): Promise<DashboardTestAttempt> {
+  const start = getDatabase()
+    .transaction(() => {
+      const existing = databaseGet(
+        `SELECT attempts.job_id, jobs.status FROM dashboard_test_attempts attempts
+      LEFT JOIN mail_jobs jobs ON jobs.id = attempts.job_id AND jobs.deleted_at IS NULL
+      WHERE attempts.application_id = ? AND attempts.request_id = ?`,
+        applicationId,
+        requestId,
+      );
+      if (existing) {
+        return { attempt: mapDashboardTestAttempt(existing) };
+      }
+
+      const record = databaseGet(
+        "SELECT id, dashboard_revision FROM smtp_configs WHERE application_id = ?",
+        applicationId,
+      );
+      if (!record) {
+        throw new Error("SMTP config not found");
+      }
+
+      if (
+        record.id !== expectedConfig.id ||
+        record.dashboard_revision !== expectedConfig.revision
+      ) {
+        throw new Error("SMTP config changed before testing");
+      }
+      const active = getDashboardTestAttempt(applicationId);
+      if (active?.status === "processing") {
+        return { attempt: active };
+      }
+      return createDashboardTestClaim(actorId, recipientEmail, requestId, record);
+    })
+    .immediate();
+
+  if ("attempt" in start) {
+    return start.attempt;
+  }
+  const { job } = await processClaimedJobDetailed(start.job, {
+    config: start.config,
+    revision: start.revision,
+  });
+  return { jobId: job.id, status: job.status };
+}
+
+function createDashboardTestClaim(
+  actorId: string,
+  recipientEmail: string,
+  requestId: string,
+  record: DatabaseRecord,
+): { config: SmtpConfigSecret; job: MailJob; revision: number } {
+  const config = readConfigSecret(String(record.id));
+  const revision = Number(record.dashboard_revision);
+  const job = createTestMailJob(actorId, config, recipientEmail, nowIso());
+  databaseRun(
+    `INSERT INTO dashboard_test_attempts (application_id, request_id, job_id, config_revision, created_at)
+    VALUES (?, ?, ?, ?, ?)`,
+    config.applicationId,
+    requestId,
+    job.id,
+    revision,
+    job.createdAt,
+  );
+  return { config, job, revision };
 }
 
 /**
@@ -3593,6 +3831,10 @@ export function retryJob(
   actorType: "systemAdmin" | ActorType,
   jobId: string,
 ): MailJob {
+  if (isDashboardTestJob(jobId)) {
+    throw new Error("Send a new test mail from the application instead");
+  }
+
   const job = getJob(jobId);
 
   if (!["delivery_uncertain", "failed"].includes(job.status)) {
@@ -3717,6 +3959,21 @@ function markHandoffInterruptedJobsUncertain(
   return rows.map((record) => String(record.id));
 }
 
+function interruptDashboardTests(now: string, cutoff: string): void {
+  for (const record of databaseAll(
+    `UPDATE mail_jobs SET status = 'failed', last_error = 'Test interrupted before SMTP handoff',
+      processing_started_at = NULL, updated_at = ?
+    WHERE status = 'processing' AND deleted_at IS NULL AND handoff_started_at IS NULL
+      AND processing_started_at <= ?
+      AND EXISTS (SELECT 1 FROM dashboard_test_attempts WHERE job_id = mail_jobs.id)
+    RETURNING id`,
+    now,
+    cutoff,
+  )) {
+    writeJobEvent(String(record.id), "failed", { interrupted: true });
+  }
+}
+
 /**
  * Recovers all jobs stuck in `processing` status on worker startup.
  *
@@ -3745,6 +4002,8 @@ export function reclaimStuckProcessingJobs(now = nowIso()): {
         reclaimedOnStartup: true,
       });
     }
+
+    interruptDashboardTests(now, now);
 
     const reclaimed = databaseAll(
       `UPDATE mail_jobs
@@ -3801,6 +4060,8 @@ export function reapTimedOutProcessingJobs(
         reapedAfterTimeoutMs: timeoutMs,
       });
     }
+
+    interruptDashboardTests(now, cutoff);
 
     const reaped = databaseAll(
       `UPDATE mail_jobs
@@ -3867,6 +4128,7 @@ function claimNextDueJob(now: string): MailJob | undefined {
       SELECT queued_jobs.id
       FROM mail_jobs queued_jobs
       WHERE queued_jobs.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM dashboard_test_attempts WHERE job_id = queued_jobs.id)
         AND ${isJobDueConditionSql("queued_jobs")}
       ORDER BY queued_jobs.created_at ASC
       LIMIT 1
@@ -3988,59 +4250,83 @@ function lateErrorDetails(classified: MailerErrorResult): Record<string, unknown
  * matches no row only adds a `lateOutcome` job event.
  *
  * @param job - The job as returned by the claim of this attempt.
+ * @param test - SMTP snapshot and revision used for an interactive test.
+ * @param test.config - Snapshot used for the sender and transport.
+ * @param test.revision - Configuration revision captured at claim time.
  * @returns The current job, plus the classified error when this attempt recorded a failure.
  */
 async function processClaimedJobDetailed(
   job: MailJob,
+  test?: { config: SmtpConfigSecret; revision: number },
 ): Promise<{ error?: MailerErrorResult; job: MailJob }> {
   const jobId = job.id;
   const claimedAt = job.processingStartedAt ?? null;
-  const config = readConfigSecret(job.configId);
-  let handoffStartedAt: null | string = null;
+  const config = test?.config ?? readConfigSecret(job.configId);
+  const handoff: { startedAt: null | string } = { startedAt: null };
   let previousTargetError: unknown;
 
-  const attempt = await withResolvedSmtpTargets(config, "send", async (target) => {
-    if (handoffStartedAt === null) {
-      handoffStartedAt = beginSmtpHandoff(jobId, claimedAt);
-    } else if (!isSmtpHandoffStillOwned(jobId, handoffStartedAt)) {
-      // A recovery path classified the job while the previous target was failing:
-      // keep that target's classified failure as an event, then stop without a fallback send.
-      if (previousTargetError !== undefined) {
-        const previousClassified = classifyMailerError(previousTargetError);
-        getDatabase().transaction(() => {
-          recordLateOutcome(jobId, lateErrorDetails(previousClassified));
-        })();
+  const attempt = await withResolvedSmtpTargets(
+    config,
+    "send",
+    async (target) => {
+      if (handoff.startedAt === null) {
+        handoff.startedAt = test
+          ? getDatabase()
+              .transaction(() => {
+                if (
+                  !databaseGet(
+                    "SELECT id FROM smtp_configs WHERE id = ? AND dashboard_revision = ?",
+                    job.configId,
+                    test.revision,
+                  )
+                ) {
+                  throw new Error("SMTP configuration changed before the test could send");
+                }
+                return beginSmtpHandoff(jobId, claimedAt);
+              })
+              .immediate()
+          : beginSmtpHandoff(jobId, claimedAt);
+      } else if (!isSmtpHandoffStillOwned(jobId, handoff.startedAt)) {
+        // A recovery path classified the job while the previous target was failing:
+        // keep that target's classified failure as an event, then stop without a fallback send.
+        if (previousTargetError !== undefined) {
+          const previousClassified = classifyMailerError(previousTargetError);
+          getDatabase().transaction(() => {
+            recordLateOutcome(jobId, lateErrorDetails(previousClassified));
+          })();
+        }
+        throw new HandoffAbortedError();
       }
-      throw new HandoffAbortedError();
-    }
 
-    previousTargetError = undefined;
+      previousTargetError = undefined;
 
-    const transport = createTransportForConfig(config, target);
-    try {
-      return await transport.sendMail({
-        attachments: job.attachments.map((attachment) => ({
-          cid: attachment.cid,
-          content: Buffer.from(attachment.contentBase64, "base64"),
-          contentDisposition: attachment.contentDisposition,
-          contentType: attachment.contentType,
-          filename: attachment.filename,
-        })),
-        from: job.from,
-        headers: job.headers,
-        html: job.html,
-        messageId: job.messageId,
-        subject: job.subject,
-        text: job.text,
-        to: job.to,
-      });
-    } catch (error) {
-      previousTargetError = error;
-      throw error;
-    } finally {
-      transport.close();
-    }
-  }).catch((error: unknown) => {
+      const transport = createTransportForConfig(config, target);
+      try {
+        return await transport.sendMail({
+          attachments: job.attachments.map((attachment) => ({
+            cid: attachment.cid,
+            content: Buffer.from(attachment.contentBase64, "base64"),
+            contentDisposition: attachment.contentDisposition,
+            contentType: attachment.contentType,
+            filename: attachment.filename,
+          })),
+          from: job.from,
+          headers: job.headers,
+          html: job.html,
+          messageId: job.messageId,
+          subject: job.subject,
+          text: job.text,
+          to: job.to,
+        });
+      } catch (error) {
+        previousTargetError = error;
+        throw error;
+      } finally {
+        transport.close();
+      }
+    },
+    test === undefined,
+  ).catch((error: unknown) => {
     if (error instanceof HandoffAbortedError) {
       return null;
     }
@@ -4056,6 +4342,7 @@ async function processClaimedJobDetailed(
   if (attempt.ok) {
     const result = attempt.value;
     const providerMessageId = result.messageId || null;
+    const sentAt = nowIso();
     const sentRecorded = getDatabase().transaction(() => {
       const updated = databaseGet(
         `UPDATE mail_jobs
@@ -4079,10 +4366,10 @@ async function processClaimedJobDetailed(
       RETURNING id`,
         "sent",
         providerMessageId,
-        nowIso(),
-        nowIso(),
+        sentAt,
+        sentAt,
         jobId,
-        handoffStartedAt,
+        handoff.startedAt,
       );
 
       if (!updated) {
@@ -4090,6 +4377,24 @@ async function processClaimedJobDetailed(
         return false;
       }
 
+      if (test) {
+        databaseRun(
+          `INSERT INTO dashboard_test_success (application_id, config_id, config_revision)
+          SELECT application_id, id, dashboard_revision FROM smtp_configs
+          WHERE id = ? AND application_id = ? AND dashboard_revision = ?
+          ON CONFLICT(application_id) DO UPDATE SET
+            config_id = excluded.config_id, config_revision = excluded.config_revision`,
+          job.configId,
+          job.applicationId,
+          test.revision,
+        );
+      } else if (job.tokenKind === "application" && job.tokenId) {
+        databaseRun(
+          "INSERT OR IGNORE INTO dashboard_send_ledger (job_id, sent_at) VALUES (?, ?)",
+          jobId,
+          sentAt,
+        );
+      }
       writeJobEvent(jobId, "sent", { providerMessageId });
       return true;
     })();
@@ -4106,11 +4411,14 @@ async function processClaimedJobDetailed(
   const nextRetryAt = classified.permanent
     ? null
     : new Date(Date.now() + calculateRetryDelayMs(job.retryCount)).toISOString();
-  const nextStatus = classified.permanent
-    ? "failed"
-    : retryCount >= 5
+  const nextStatus =
+    test && !classified.permanent && handoff.startedAt !== null
       ? "delivery_uncertain"
-      : "retry_scheduled";
+      : classified.permanent || test
+        ? "failed"
+        : retryCount >= 5
+          ? "delivery_uncertain"
+          : "retry_scheduled";
 
   const errorRecorded = getDatabase().transaction(() => {
     // NULL-safe guard: without a marker (failure before the handoff) the write is
@@ -4143,8 +4451,8 @@ async function processClaimedJobDetailed(
       classified.providerResponseCode || null,
       nowIso(),
       jobId,
-      handoffStartedAt,
-      handoffStartedAt,
+      handoff.startedAt,
+      handoff.startedAt,
       claimedAt,
     );
 
@@ -4210,6 +4518,8 @@ export function resetSmtpTestDependencies(): void {
  * @param now - ISO timestamp used as the reference point for all cutoff calculations.
  */
 export function runRetention(now = nowIso()): void {
+  const cutoff = dashboardSendCutoff(new Date(now));
+  databaseRun("DELETE FROM dashboard_send_ledger WHERE sent_at <= ?", cutoff);
   applyJobRetention(now);
   applyApiFailureRetention(getApiFailureRetentionDays(), now);
 }
@@ -4284,27 +4594,4 @@ export async function processJob(jobId: string): Promise<MailJob> {
   }
 
   return processClaimedJob(claimedJob);
-}
-
-async function processJobDetailed(
-  jobId: string,
-): Promise<{ error?: MailerErrorResult; job: MailJob }> {
-  const current = getJob(jobId);
-
-  if (
-    current.deletedAt ||
-    current.status === "paused" ||
-    current.status === "sent" ||
-    current.status === "processing"
-  ) {
-    return { job: current };
-  }
-
-  const claimedJob = claimJobById(jobId, nowIso());
-
-  if (!claimedJob) {
-    return { job: getJob(jobId) };
-  }
-
-  return processClaimedJobDetailed(claimedJob);
 }

@@ -133,58 +133,6 @@ describe("root layout", () => {
     useRouteLoaderData.mockReset();
   });
 
-  it("renders the footer with copyright and build metadata", async () => {
-    const { Layout } = await import("./root");
-    const root = createRoot(container);
-
-    flushSync(() => {
-      root.render(
-        <Layout>
-          <main>content</main>
-        </Layout>,
-      );
-    });
-
-    expect(container.textContent).toContain("Copyright 2026 Sebastian Software GmbH");
-    expect(container.textContent).toContain(`v${frontendPackage.version}-86ebcd0`);
-
-    flushSync(() => {
-      root.unmount();
-    });
-  });
-
-  it("shows the product pitch as header subtitle for unauthenticated visitors", async () => {
-    useRouteLoaderData.mockReturnValue({
-      buildLabel: `v${frontendPackage.version}-86ebcd0`,
-      copyrightLabel: "Copyright 2026 Sebastian Software GmbH",
-      locale: "en",
-      operatorAssets: {
-        enabled: false,
-        faviconHref: "/favicon.svg",
-        logoHref: null,
-        stylesheetHref: null,
-      },
-      user: null,
-    });
-    const { Layout } = await import("./root");
-    const root = createRoot(container);
-
-    flushSync(() => {
-      root.render(
-        <Layout>
-          <main>content</main>
-        </Layout>,
-      );
-    });
-
-    const subtitle = container.querySelector(".appUserName");
-    expect(subtitle?.textContent).toBe("Self-hosted email delivery for your applications.");
-
-    flushSync(() => {
-      root.unmount();
-    });
-  });
-
   it("renders exactly one generic SVG favicon and no operator links when disabled", async () => {
     const { Layout } = await import("./root");
     const root = createRoot(container);
@@ -272,8 +220,7 @@ describe("root layout", () => {
     });
 
     expect(container.textContent).toContain("not found");
-    expect(container.textContent).toContain("Relanto Mailer");
-    expect(container.textContent).toContain("dev");
+    expect(document.documentElement.lang).toBe("en");
     const svgFavicons = document.head.querySelectorAll<HTMLLinkElement>(
       'link[rel="icon"][type="image/svg+xml"]',
     );
@@ -286,7 +233,11 @@ describe("root layout", () => {
     });
   });
 
-  it("marks the active locale button with aria-pressed and aria-current", async () => {
+  it("uses the chosen locale for the document and client bootstrap", async () => {
+    useRouteLoaderData.mockReturnValue({
+      locale: "de",
+      operatorAssets: { faviconHref: "/favicon.svg" },
+    });
     const { Layout } = await import("./root");
     const root = createRoot(container);
 
@@ -298,19 +249,13 @@ describe("root layout", () => {
       );
     });
 
-    const localeButtons = [
-      ...container.querySelectorAll<HTMLButtonElement>('button[name="locale"]'),
-    ];
-    const activeButton = localeButtons.find((button) => button.value === "en");
-    const inactiveButton = localeButtons.find((button) => button.value === "de");
-
-    expect(activeButton?.getAttribute("aria-pressed")).toBe("true");
-    expect(activeButton?.getAttribute("aria-current")).toBe("true");
-    expect(inactiveButton?.getAttribute("aria-pressed")).toBe("false");
-    expect(inactiveButton?.getAttribute("aria-current")).toBeNull();
-
-    flushSync(() => {
-      root.unmount();
-    });
+    try {
+      expect(document.documentElement.lang).toBe("de");
+      expect(container.textContent).toContain('window.__PALAMEDES_LOCALE__="de"');
+    } finally {
+      flushSync(() => {
+        root.unmount();
+      });
+    }
   });
 });

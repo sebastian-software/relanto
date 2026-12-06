@@ -7,7 +7,8 @@ import { buildPageMeta } from "../lib/i18n/meta";
 import { t } from "../lib/i18n/tag";
 import { buildLoginUrl } from "../lib/server/oidc.server";
 import { commitSession, getSession } from "../lib/server/session.server";
-import { card, errorText, eyebrow, lead, page, pitch, submit, title } from "./login.css";
+import { AccountControls, RelantoBrand } from "./dashboard.account";
+import { card, errorText, footer, lead, page, submit, title } from "./login.css";
 import { requireMethod } from "./require-method";
 
 // Maps the locale-independent flash key set by the auth callback to a
@@ -76,13 +77,16 @@ export default function Login(): React.JSX.Element {
   return (
     <main className={page}>
       <section className={card}>
-        <p className={eyebrow}>{t`Relanto Mailer`}</p>
-        <h1 className={title}>{t`Sign in with Pocket ID.`}</h1>
-        <p className={pitch}>{t`Self-hosted email delivery for your applications.`}</p>
+        <RelantoBrand />
+        <h1 className={title}>{t`Sign in`}</h1>
         <p className={lead}>
           {t`Only users in the Pocket ID group superadmin can access the administration interface.`}
         </p>
-        {loginError ? <p className={errorText}>{getLoginErrorMessage(loginError)}</p> : null}
+        {loginError ? (
+          <p className={errorText} role="alert">
+            {getLoginErrorMessage(loginError)}
+          </p>
+        ) : null}
         <Form method="post">
           <button className={submit} disabled={!issuerConfigured} type="submit">
             {t`Continue with Pocket ID`}
@@ -93,6 +97,10 @@ export default function Login(): React.JSX.Element {
             {t`Missing Pocket ID configuration. Set POCKET_ID_ISSUER, POCKET_ID_CLIENT_ID and outside local development POCKET_ID_REDIRECT_URI.`}
           </p>
         )}
+        <footer className={footer}>
+          <AccountControls />
+          <span>Sebastian Software GmbH</span>
+        </footer>
       </section>
     </main>
   );
