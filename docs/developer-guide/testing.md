@@ -80,7 +80,7 @@ Die Typprüfung läuft mit TypeScript 7, ESLint nutzt dagegen die Compiler-API v
 CI verwendet die Node.js-Version aus [`.nvmrc`](../../.nvmrc), installiert die Abhängigkeiten mit `pnpm install --frozen-lockfile` und führt zusätzliche Prüfungen aus.
 
 - Der Job `check` prüft die Commit-SHAs aller externen GitHub Actions unter `.github/workflows`, den Container-Release-Vertrag (`pnpm test:container-release-contract`), die Asset-Grenze im Quellcode und Build, die Coverage-Schwellen und die Produktionsabhängigkeiten (`pnpm audit --prod --audit-level high`).
-- Der Containerjob prüft Build-Kontext und Laufzeitinhalt und testet das Release-Archiv einschließlich Digest-Erhalt, Trivy-Scans und Smoke-Tests.
+- Der Containerjob prüft Build-Kontext und Laufzeitinhalt und testet das Release-Archiv einschließlich Digest-Erhalt, Trivy-Scans und Smoke-Tests. Der Smoke-Test lädt die Loginseite und prüft, ob der Container ihre lokalen JavaScript-Module und deren Abhängigkeiten ausliefert.
 - Der README-Workflow prüft mit `mise run readme:check`, ob das generierte README den Quellen entspricht.
 
 ## Backup-Skript-Test
