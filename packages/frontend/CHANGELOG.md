@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.20.2](https://github.com/sebastian-software/relanto/compare/frontend-v0.20.1...frontend-v0.20.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* allow form actions behind a TLS-terminating proxy ([#69](https://github.com/sebastian-software/relanto/issues/69)) ([a9c0d0e](https://github.com/sebastian-software/relanto/commit/a9c0d0e238aef24f891c77d3259542de65fe3219))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @relanto/backend bumped to 0.20.2
+
 ## [0.20.1](https://github.com/sebastian-software/relanto/compare/frontend-v0.20.0...frontend-v0.20.1) (2026-12-07)
 
 
