@@ -14,88 +14,123 @@ export type DashboardJob = Pick<
   | "status"
   | "subject"
   | "updatedAt"
-> & { purpose: "admin_test" | "delivery" };
+> & { detailsUnavailable?: true; purpose: "admin_test" | "delivery" };
 
 const jobPageSize = 50;
 const sendWindowMilliseconds = 604_800_000;
+const queueCondition = "status IN ('queued', 'retry_scheduled', 'processing')";
+const sendWindowCondition = "sent_at > ? AND sent_at <= ?";
 
 type DashboardJobFilters = {
   applicationId?: string;
   before?: string;
+  groupId?: string;
   jobId?: string;
+  sentThrough?: string;
   status?: string;
 };
 
-function appendJobCursor(conditions: string[], values: string[], before?: string): void {
-  const [createdAt = "", id = ""] = before?.split("|") ?? [];
-  if (createdAt.length > 0 && id.length > 0) {
-    conditions.push("(created_at, id) < (?, ?)");
-    values.push(createdAt, id);
+type JobWhere = { conditions: string[]; values: string[] };
+
+function appendJobCursor(query: JobWhere, columns: string, before?: string): void {
+  const [timestamp = "", id = ""] = before?.split("|") ?? [];
+  if (timestamp.length > 0 && id.length > 0) {
+    query.conditions.push(`(${columns}) < (?, ?)`);
+    query.values.push(timestamp, id);
   }
 }
 
-function dashboardJobWhere({ applicationId, before, jobId, status }: DashboardJobFilters): {
-  conditions: string[];
-  values: string[];
-} {
-  const conditions = ["deleted_at IS NULL"];
-  const values: string[] = [];
-  for (const [condition, value] of [
-    ["id = ?", jobId ?? ""],
-    ["application_id = ?", applicationId ?? ""],
-  ] as const) {
-    if (value.length > 0) {
-      conditions.push(condition);
-      values.push(value);
-    }
-  }
+function appendJobStatus({ conditions, values }: JobWhere, status?: string): void {
   if (status === "waiting") {
     conditions.push("status IN ('queued', 'retry_scheduled')");
+  } else if (status === "queue") {
+    conditions.push(queueCondition);
   } else if (status !== undefined && mailJobStatusSchema.safeParse(status).success) {
     conditions.push("status = ?");
     values.push(status);
   }
+}
 
-  appendJobCursor(conditions, values, before);
-  return { conditions, values };
+function dashboardJobWhere(
+  filters: DashboardJobFilters,
+  sentThrough: string | undefined,
+): JobWhere {
+  const { applicationId, before, groupId, jobId, status } = filters;
+  const ledger = sentThrough !== undefined;
+  const query: JobWhere = ledger
+    ? {
+        conditions: [sendWindowCondition],
+        values: [dashboardSendCutoff(new Date(sentThrough)), sentThrough],
+      }
+    : { conditions: ["deleted_at IS NULL"], values: [] };
+
+  for (const [condition, value] of [
+    [ledger ? "job_id = ?" : "id = ?", jobId],
+    ["application_id = ?", applicationId],
+    ["application_id IN (SELECT id FROM applications WHERE application_admin_id = ?)", groupId],
+  ] as const) {
+    if (value !== undefined && value.length > 0) {
+      query.conditions.push(condition);
+      query.values.push(value);
+    }
+  }
+
+  if (!ledger) appendJobStatus(query, status);
+  appendJobCursor(query, ledger ? "sent_at, job_id" : "created_at, id", before);
+  return query;
 }
 
 export function listDashboardJobs(filters: DashboardJobFilters = {}): {
   jobs: DashboardJob[];
   nextBefore?: string;
 } {
-  const { conditions, values } = dashboardJobWhere(filters);
+  const sentThrough =
+    filters.sentThrough === undefined ? undefined : new Date(filters.sentThrough).toISOString();
+  const ledger = sentThrough !== undefined;
+  const { conditions, values } = dashboardJobWhere(filters, sentThrough);
+  // Preserve the ledger entry after job history is purged or redacted.
+  const source = ledger
+    ? `(SELECT ledger.job_id, ledger.sent_at, job.id, job.application_id, job.created_at,
+         job.subject, job.retry_count, job.updated_at, job.error_category, job.error_code,
+         job.last_error, 'sent' AS status, 0 AS is_test
+       FROM dashboard_send_ledger ledger
+       LEFT JOIN mail_jobs job ON job.id = ledger.job_id AND job.deleted_at IS NULL)`
+    : `(SELECT *, EXISTS (SELECT 1 FROM dashboard_test_attempts WHERE job_id = mail_jobs.id)
+        AS is_test FROM mail_jobs)`;
+  const order = ledger ? "sent_at DESC, job_id DESC" : "created_at DESC, id DESC";
   const rows = getDatabase()
     .prepare<Array<number | string>, Record<string, unknown>>(`
-    SELECT application_id, created_at, error_category, error_code, id, last_error,
-      retry_count, sent_at, status, subject, updated_at,
-      EXISTS (SELECT 1 FROM dashboard_test_attempts WHERE job_id = mail_jobs.id) AS is_test
-    FROM mail_jobs
+    SELECT application_id, created_at, error_category, error_code, ${ledger ? "job_id" : "id"} AS job_id,
+      last_error, retry_count, sent_at, status, subject, updated_at, is_test, id IS NULL AS unavailable
+    FROM ${source}
     WHERE ${conditions.join(" AND ")}
-    ORDER BY created_at DESC, id DESC
+    ORDER BY ${order}
     LIMIT ?
   `)
     .all(...values, jobPageSize + 1);
 
   const jobs = rows.slice(0, jobPageSize).map((row): DashboardJob => ({
-    applicationId: String(row.application_id),
-    createdAt: String(row.created_at),
+    applicationId: typeof row.application_id === "string" ? row.application_id : "",
+    createdAt: String(row.created_at ?? row.sent_at),
+    ...(row.unavailable === 1 ? { detailsUnavailable: true } : {}),
     errorCategory: mailerErrorCategorySchema.safeParse(row.error_category).data,
     errorCode: typeof row.error_code === "string" ? row.error_code : undefined,
-    id: String(row.id),
+    id: String(row.job_id),
     lastError: typeof row.last_error === "string" ? row.last_error : undefined,
     purpose: row.is_test === 1 ? "admin_test" : "delivery",
     retryCount: Number(row.retry_count),
     sentAt: typeof row.sent_at === "string" ? row.sent_at : undefined,
     status: mailJobStatusSchema.parse(row.status),
-    subject: String(row.subject),
-    updatedAt: String(row.updated_at),
+    subject: typeof row.subject === "string" ? row.subject : "",
+    updatedAt: String(row.updated_at ?? row.sent_at),
   }));
   const last = jobs.at(-1);
   return {
     jobs,
     nextBefore:
-      rows.length > jobs.length && last !== undefined ? `${last.createdAt}|${last.id}` : undefined,
+      rows.length > jobs.length && last !== undefined
+        ? `${ledger ? last.sentAt : last.createdAt}|${last.id}`
+        : undefined,
   };
 }
 
@@ -116,7 +151,7 @@ export function getDashboardStats(now = new Date()): {
     .pluck()
     .get();
   const sent = database
-    .prepare("SELECT count(*) FROM dashboard_send_ledger WHERE sent_at > ? AND sent_at <= ?")
+    .prepare(`SELECT count(*) FROM dashboard_send_ledger WHERE ${sendWindowCondition}`)
     .pluck()
     .get(cutoff, now.toISOString());
   const failed = database
@@ -126,7 +161,7 @@ export function getDashboardStats(now = new Date()): {
   const queueDepth = database
     .prepare(`
     SELECT count(*) FROM mail_jobs
-    WHERE deleted_at IS NULL AND status IN ('queued', 'retry_scheduled', 'processing')
+    WHERE deleted_at IS NULL AND ${queueCondition}
   `)
     .pluck()
     .get();

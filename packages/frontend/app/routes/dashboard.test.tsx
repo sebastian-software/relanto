@@ -42,6 +42,7 @@ vi.mock("@relanto/backend", () => ({
   listApplicationTokensByApplication: vi.fn(),
   listDashboardJobs: vi.fn(),
   listJobs: vi.fn(),
+  mailJobStatusSchema: { safeParse: () => ({ success: true }) },
   pauseJob: vi.fn(),
   renameApplication: vi.fn(),
   renameApplicationAdmin: vi.fn(),
@@ -65,6 +66,7 @@ vi.mock("react-router", async () => {
       ...props
     }: React.ComponentPropsWithoutRef<"a"> & { to: string }): React.JSX.Element =>
       React.createElement("a", { ...props, href: to }, children),
+    useLocation: () => ({ pathname: "/jobs" }),
     // Default to an idle navigation so component code can read `state`/`formData`
     // without every test having to configure it; tests override as needed.
     useNavigation: (): { formData: FormData | undefined; state: string } =>
@@ -73,6 +75,7 @@ vi.mock("react-router", async () => {
         state: "idle",
       },
     useRevalidator,
+    useSearchParams: () => [new URLSearchParams(), vi.fn()],
   };
 });
 
@@ -206,7 +209,11 @@ function OwnersFixture(): React.JSX.Element {
   );
 }
 
-function ApplicationFixture(): React.JSX.Element {
+function ApplicationFixture({
+  section = "smtp",
+}: {
+  section?: "overview" | "smtp";
+}): React.JSX.Element {
   const { admins } = useLoaderData() as {
     admins: Array<{
       applications: Array<Parameters<typeof Application>[0]["loaderData"]["application"]>;
@@ -218,9 +225,12 @@ function ApplicationFixture(): React.JSX.Element {
       actionData={useActionData() as Parameters<typeof Application>[0]["actionData"]}
       loaderData={{
         application: { ...admins[0].applications[0], externalReference: null },
+        filters: {},
         jobs: [],
+        lastSent: undefined,
         locale: "en",
         ownerLabel: admins[0].label,
+        section,
         smtpConfigDefaults: { sendRateLimitPerMinute: 60 },
         status: "test_pending",
       }}
@@ -239,10 +249,17 @@ function JobsFixture(): React.JSX.Element {
         applicationId: "",
         applications: data.admins.flatMap(({ applications }) => applications),
         before: undefined,
+        groupId: "",
+        groups: [],
+        invalidStatus: false,
+        invalidWindow: false,
+        jobId: undefined,
         jobs: data.jobs,
         locale: data.locale ?? "en",
         nextBefore: undefined,
+        sentThrough: undefined,
         status: "",
+        timeRange: undefined,
       }}
     />
   );
@@ -256,6 +273,7 @@ describe("dashboard jobs loader", () => {
       oidcSubject: "oidc-1",
     });
     vi.mocked(backend.listApplications).mockReturnValue([]);
+    vi.mocked(backend.listApplicationAdmins).mockReturnValue([]);
     vi.mocked(backend.listDashboardJobs).mockReturnValue({ jobs: [], nextBefore: "next" });
 
     const { loader } = await import("./dashboard.jobs");
@@ -271,6 +289,31 @@ describe("dashboard jobs loader", () => {
       status: "waiting",
     });
     expect(result.nextBefore).toBe("next");
+  });
+});
+
+describe("dashboard delivered metric link", () => {
+  it.each([
+    "status=failed&sentThrough=2026-12-07T12%3A00%3A00.000Z",
+    "status=sent&sentThrough=-271821-04-20T00%3A00%3A00.000Z",
+  ])("rejects an invalid window before querying jobs (%s)", async (query) => {
+    vi.mocked(requireSystemAdminUser).mockResolvedValue({
+      groups: ["superadmin"],
+      label: "System Admin",
+      oidcSubject: "oidc-1",
+    });
+    vi.mocked(backend.listApplications).mockReturnValue([]);
+    vi.mocked(backend.listApplicationAdmins).mockReturnValue([]);
+    vi.mocked(backend.listDashboardJobs).mockClear();
+
+    const { loader } = await import("./dashboard.jobs");
+    const result = await loader({
+      request: new Request(`http://localhost/jobs?${query}`),
+    } as Parameters<typeof loader>[0]);
+
+    expect(result.invalidWindow).toBe(true);
+    expect(result.jobs).toStrictEqual([]);
+    expect(backend.listDashboardJobs).not.toHaveBeenCalled();
   });
 });
 
@@ -604,15 +647,14 @@ describe("dashboard create forms", () => {
     });
   });
 
-  it("shows the application id in the application card header", async () => {
-    const Dashboard = ApplicationFixture;
+  it("shows the application id in the profile overview", async () => {
     const root = createRoot(container);
 
     flushSync(() => {
-      root.render(<Dashboard />);
+      root.render(<ApplicationFixture section="overview" />);
     });
 
-    expect(container.querySelector("header code")?.textContent).toBe("app_1");
+    expect(container.querySelector("section code")?.textContent).toBe("app_1");
 
     await act(async () => {
       root.unmount();
@@ -1014,7 +1056,7 @@ describe("dashboard recent jobs reload button", () => {
     expect(getJobsPanel().getAttribute("aria-busy")).toBe("true");
   });
 
-  it("exposes the reload group as an aria-live polite region", async () => {
+  it("announces the current result count through a status region", async () => {
     useRevalidator.mockReturnValue({ revalidate: vi.fn(), state: "idle" });
     const Dashboard = JobsFixture;
     const mountedRoot = createRoot(container);
@@ -1023,8 +1065,8 @@ describe("dashboard recent jobs reload button", () => {
       mountedRoot.render(<Dashboard />);
     });
 
-    const group = container.querySelector("header button");
-    expect(group?.getAttribute("aria-live")).toBe("polite");
+    const status = container.querySelector('[role="status"]');
+    expect(status?.textContent).toContain("on this page");
   });
 });
 

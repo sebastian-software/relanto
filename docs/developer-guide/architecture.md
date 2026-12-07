@@ -105,3 +105,7 @@ Alle `/api/v1/*`-Endpunkte außer `POST /api/v1/token` erfordern ein JWT Bearer 
 Die System-Admin-Oberfläche verwendet eine Session-basierte Anmeldung über Pocket ID (OIDC).
 
 Die vollständige API-Beschreibung mit Request-/Response-Schemata steht in `LLMs.txt` (API-Semantik für Integrierende) und in der generierten OpenAPI-Spezifikation `packages/backend/openapi.json` (OpenAPI 3.1, 25 Operationen).
+
+### Begriffe im Dashboard
+
+Eine **Anwendung** im Dashboard bündelt Versandprofile und entspricht dem API-Objekt `ApplicationAdmin`. Jedes **Versandprofil** entspricht einer `Application` mit eigener SMTP-Konfiguration und eigenen Versand-Tokens. Ein einzelnes Profil für eine einfach eingerichtete Anwendung ist direkt über die Reiter der Anwendung erreichbar. Bei mehreren Profilen oder Einrichtung per API zeigt das Dashboard die Profile und Verwaltungs-Tokens innerhalb der Anwendung.

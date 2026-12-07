@@ -1,19 +1,27 @@
-import { plural, t } from "@palamedes/core/macro";
+import { t } from "@palamedes/core/macro";
+import { listDashboardDrafts } from "@relanto/backend";
+import { useRef } from "react";
 import {
-  getApplicationSetupStatus,
-  getDashboardLastSent,
-  listApplicationAdmins,
-  listApplications,
-  listApplicationTokensByApplication,
-  listDashboardDrafts,
-} from "@relanto/backend";
-import { Form, Link, useLocation, useNavigation, useSearchParams } from "react-router";
+  Form,
+  Link,
+  type ShouldRevalidateFunction,
+  useLocation,
+  useNavigation,
+  useSearchParams,
+} from "react-router";
 
 import type { Route } from "./+types/dashboard.applications";
 
 import { buildPageMeta } from "../lib/i18n/meta";
 import { field } from "../styles/primitives.css";
-import { buttonVariants, selectControl } from "./dashboard.css";
+import { listApplicationGroups } from "./dashboard.application-group.server";
+import {
+  applicationFilters,
+  applicationStatus,
+  applicationTable,
+  countCell,
+} from "./dashboard.applications.css";
+import { buttonVariants, control, selectControl } from "./dashboard.css";
 import { loadDashboardContext } from "./dashboard.data.server";
 import {
   card,
@@ -24,12 +32,16 @@ import {
   pageTitle,
   row,
   stack,
-  table,
   tableScroll,
   textLink,
 } from "./dashboard.layout.css";
-import { applicationHref, setupHref } from "./dashboard.links";
-import { Readiness } from "./dashboard.readiness";
+import {
+  applicationCreateHref,
+  applicationGroupHref,
+  applicationHref,
+  applicationListFilters,
+  setupHref,
+} from "./dashboard.links";
 import { formatTimestamp } from "./dashboard.view";
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
@@ -38,40 +50,38 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 
 export async function loader({ request }: Route.LoaderArgs) {
   const { locale, user } = await loadDashboardContext(request);
-  const filters = new URL(request.url).searchParams;
-  const ownerId = filters.get("ownerId") ?? "";
-  const readiness = filters.get("readiness") ?? "";
-  const owners = listApplicationAdmins();
-  const applications = listApplications(ownerId.length === 0 ? undefined : ownerId)
-    .map((application) => ({ ...application, status: getApplicationSetupStatus(application.id) }))
-    .filter(
-      ({ status }) =>
-        readiness === "" || (readiness === "ready" ? status === "ready" : status !== "ready"),
-    )
-    .map((application) => ({
-      ...application,
-      activeTokens: listApplicationTokensByApplication(application.id).filter(
-        (token) => token.revokedAt === undefined,
-      ).length,
-      lastSent: getDashboardLastSent(application.id),
-    }));
-  const drafts = listDashboardDrafts(user.oidcSubject);
-  return { applications, drafts, locale, owners };
+  return { drafts: listDashboardDrafts(user.oidcSubject), groups: listApplicationGroups(), locale };
 }
+
+export const shouldRevalidate: ShouldRevalidateFunction = ({
+  currentUrl,
+  defaultShouldRevalidate,
+  formMethod,
+  nextUrl,
+}) => {
+  if (
+    formMethod === undefined &&
+    currentUrl.pathname === nextUrl.pathname &&
+    currentUrl.search !== nextUrl.search
+  ) {
+    return false;
+  }
+  return defaultShouldRevalidate;
+};
 
 type ApplicationsData = Route.ComponentProps["loaderData"];
 
 function Drafts({
   drafts,
+  groups,
   locale,
-  owners,
-}: Pick<ApplicationsData, "drafts" | "locale" | "owners">): null | React.JSX.Element {
+}: Pick<ApplicationsData, "drafts" | "groups" | "locale">): null | React.JSX.Element {
   if (drafts.length === 0) return null;
   return (
     <section className={card}>
       <h2>{t`Setup drafts`}</h2>
       {drafts.map((draft) => {
-        const owner = owners.find(({ id }) => id === draft.applicationAdminId);
+        const owner = groups.find(({ id }) => id === draft.applicationAdminId);
         const resume = setupHref({ draftId: draft.id });
         return (
           <div className={issue} key={draft.id}>
@@ -105,131 +115,175 @@ function Drafts({
   );
 }
 
-function ApplicationFilters({ owners }: Pick<ApplicationsData, "owners">): React.JSX.Element {
-  const { pathname } = useLocation();
-  const navigation = useNavigation();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const filters =
-    navigation.location?.pathname === pathname
-      ? new URLSearchParams(navigation.location.search)
-      : searchParams;
-  const ownerId = filters.get("ownerId") ?? "";
-  const readiness = filters.get("readiness") ?? "";
+type Group = ApplicationsData["groups"][number];
 
-  function updateFilter(name: "ownerId" | "readiness", value: string): void {
-    const next = new URLSearchParams(filters);
-    if (value === "") next.delete(name);
-    else next.set(name, value);
-    setSearchParams(next, { preventScrollReset: true });
+function groupStatus(readiness: Group["readiness"]): string {
+  switch (readiness) {
+    case "empty":
+      return t`No profiles`;
+    case "incomplete":
+      return t`In setup`;
+    case "ready":
+      return t`Ready`;
   }
+}
 
+function matchesGroup(group: Group, search: URLSearchParams, locale: string): boolean {
+  const groupId = search.get("ownerId") ?? "";
+  const readiness = search.get("readiness") ?? "";
+  const query = (search.get("q") ?? "").trim().toLocaleLowerCase(locale);
+  if (
+    groupId &&
+    groupId !== (group.standalone ? group.profiles.at(0)?.applicationAdminId : group.id)
+  )
+    return false;
+  if (readiness && readiness !== group.readiness) return false;
+  return [group, ...group.profiles].some(
+    ({ id, label }) =>
+      id.toLocaleLowerCase(locale).includes(query) ||
+      label.toLocaleLowerCase(locale).includes(query),
+  );
+}
+
+function GroupTable({
+  filters,
+  groups,
+  locale,
+}: {
+  filters: ReturnType<typeof applicationListFilters>;
+  groups: Group[];
+  locale: ApplicationsData["locale"];
+}) {
   return (
-    <div className={row}>
-      <label className={field}>
-        {t`Owner`}
-        <select
-          className={selectControl}
-          name="ownerId"
-          onChange={(event) => {
-            updateFilter("ownerId", event.currentTarget.value);
-          }}
-          value={ownerId}
-        >
-          <option value="">{t`All owners`}</option>
-          {owners.map((owner) => (
-            <option key={owner.id} value={owner.id}>
-              {owner.label}
-            </option>
+    <div className={tableScroll}>
+      <table className={applicationTable}>
+        <thead>
+          <tr>
+            <th scope="col">{t`Application`}</th>
+            <th className={countCell} scope="col">{t`Sending profiles`}</th>
+            <th scope="col">{t`Last sent`}</th>
+            <th scope="col">{t`Status`}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {groups.map((group) => (
+            <tr key={group.id}>
+              <th scope="row">
+                <Link
+                  className={textLink}
+                  to={
+                    group.standalone
+                      ? applicationHref(group.id, undefined, filters)
+                      : applicationGroupHref(group.id, undefined, filters)
+                  }
+                >
+                  {group.label}
+                </Link>
+              </th>
+              <td className={countCell}>{group.profiles.length}</td>
+              <td>
+                {group.lastSent === undefined ? "—" : formatTimestamp(group.lastSent, locale)}
+              </td>
+              <td>
+                <span className={applicationStatus} data-readiness={group.readiness}>
+                  {groupStatus(group.readiness)}
+                </span>
+              </td>
+            </tr>
           ))}
-        </select>
-      </label>
-      <label className={field}>
-        {t`Setup`}
-        <select
-          className={selectControl}
-          name="readiness"
-          onChange={(event) => {
-            updateFilter("readiness", event.currentTarget.value);
-          }}
-          value={readiness}
-        >
-          <option value="">{t`All statuses`}</option>
-          <option value="ready">{t`Ready`}</option>
-          <option value="incomplete">{t`In setup`}</option>
-        </select>
-      </label>
+        </tbody>
+      </table>
     </div>
   );
 }
 
 export default function Applications({ loaderData }: Route.ComponentProps): React.JSX.Element {
-  const { applications, drafts, locale, owners } = loaderData;
+  const { drafts, groups, locale } = loaderData;
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const [currentSearch, setSearch] = useSearchParams();
+  const { pathname } = useLocation();
+  const { formMethod, location: pendingLocation } = useNavigation();
+  const search =
+    formMethod === undefined && pendingLocation?.pathname === pathname
+      ? new URLSearchParams(pendingLocation.search)
+      : currentSearch;
+  const filters = applicationListFilters(search);
+  const visible = groups.filter((group) => matchesGroup(group, search, locale));
+
+  function updateFilter(name: "q" | "readiness", value: string): void {
+    const next = new URLSearchParams(search);
+    if (value) next.set(name, value);
+    else next.delete(name);
+    setSearch(next, { preventScrollReset: true, replace: name === "q" });
+  }
+
   return (
     <>
       <header className={heading}>
         <h1 className={pageTitle}>{t`Applications`}</h1>
-        <Link className={buttonVariants.primary} to={setupHref()}>{t`Set up an application`}</Link>
+        <Link
+          className={buttonVariants.primary}
+          to={applicationCreateHref(filters)}
+        >{t`Create application`}</Link>
       </header>
-      <Drafts drafts={drafts} locale={locale} owners={owners} />
-      <ApplicationFilters owners={owners} />
-      <section className={card}>
-        <p className={muted} role="status">
-          {applications.length === 0
-            ? t`No applications match these filters.`
-            : plural(applications.length, { one: "# application", other: "# applications" })}
-        </p>
-        {applications.length > 0 ? (
-          <div className={tableScroll}>
-            <table className={table}>
-              <thead>
-                <tr>
-                  <th scope="col">{t`Application`}</th>
-                  <th scope="col">{t`Setup`}</th>
-                  <th scope="col">{t`Active tokens`}</th>
-                  <th scope="col">{t`Last sent`}</th>
-                  <th scope="col">{t`Actions`}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {applications.map((application) => (
-                  <tr key={application.id}>
-                    <td>
-                      <Link className={textLink} to={applicationHref(application.id)}>
-                        {application.label}
-                      </Link>
-                      <div className={muted}>
-                        {owners.find(({ id }) => id === application.applicationAdminId)?.label}
-                      </div>
-                    </td>
-                    <td>
-                      <Readiness status={application.status} />
-                    </td>
-                    <td>{application.activeTokens}</td>
-                    <td>
-                      {application.lastSent === undefined
-                        ? "—"
-                        : formatTimestamp(application.lastSent, locale)}
-                    </td>
-                    <td>
-                      {application.status === "ready" ? (
-                        <Link
-                          className={textLink}
-                          to={applicationHref(application.id)}
-                        >{t`Open`}</Link>
-                      ) : (
-                        <Link
-                          className={textLink}
-                          to={setupHref({ applicationId: application.id })}
-                        >{t`Resume setup`}</Link>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
+      <section aria-label={t`Application list`} className={card}>
+        <div className={applicationFilters}>
+          <label className={field}>
+            {t`Search`}
+            <input
+              className={control}
+              name="q"
+              onChange={(event) => {
+                updateFilter("q", event.currentTarget.value);
+              }}
+              placeholder={t`Application or profile name`}
+              ref={searchInputRef}
+              type="search"
+              value={search.get("q") ?? ""}
+            />
+          </label>
+          <label className={field}>
+            {t`Status`}
+            <select
+              className={selectControl}
+              name="readiness"
+              onChange={(event) => {
+                updateFilter("readiness", event.currentTarget.value);
+              }}
+              value={search.get("readiness") ?? ""}
+            >
+              <option value="">{t`All statuses`}</option>
+              <option value="ready">{t`Ready`}</option>
+              <option value="incomplete">{t`In setup`}</option>
+              <option value="empty">{t`No profiles`}</option>
+            </select>
+          </label>
+          {search.size > 0 ? (
+            <button
+              className={buttonVariants.subtle}
+              onClick={() => {
+                setSearch({}, { preventScrollReset: true });
+                searchInputRef.current?.focus();
+              }}
+              type="button"
+            >{t`Reset filters`}</button>
+          ) : null}
+          <span
+            className={muted}
+            role="status"
+          >{t`${visible.length} of ${groups.length} applications`}</span>
+        </div>
+        {visible.length > 0 ? (
+          <GroupTable filters={filters} groups={visible} locale={locale} />
+        ) : (
+          <p className={muted}>
+            {groups.length === 0
+              ? t`No applications yet.`
+              : t`No applications match these filters.`}
+          </p>
+        )}
       </section>
+      <Drafts drafts={drafts} groups={groups} locale={locale} />
     </>
   );
 }

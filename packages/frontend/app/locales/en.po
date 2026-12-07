@@ -10,6 +10,10 @@ msgstr ""
 msgid "{activeTokenCount} active admin tokens"
 msgstr "{activeTokenCount} active admin tokens"
 
+#: packages/frontend/app/routes/dashboard.jobs.tsx#jobsResult
+msgid "{count, plural, one {# job on this page} other {# jobs on this page}}"
+msgstr "{count, plural, one {# job on this page} other {# jobs on this page}}"
+
 #: packages/frontend/app/routes/dashboard.tsx
 msgid "{failed} failed jobs on record"
 msgstr "{failed} failed jobs on record"
@@ -26,13 +30,37 @@ msgstr "{label} has been removed permanently."
 msgid "{label} is ready for an SMTP configuration and application tokens."
 msgstr "{label} is ready for an SMTP configuration and application tokens."
 
+#~ #@ obsolete-since: 2026-12-07
+#~ #: packages/frontend/app/routes/dashboard.api-failures.tsx
+#~ msgid "{length, plural, one {# API failure} other {# API failures}}"
+#~ msgstr "{length, plural, one {# API failure} other {# API failures}}"
+
 #: packages/frontend/app/routes/dashboard.view.tsx#AdminCard
 msgid "{length, plural, one {# application} other {# applications}}"
 msgstr "{length, plural, one {# application} other {# applications}}"
 
+#~ #@ obsolete-since: 2026-12-07
+#~ #: packages/frontend/app/routes/dashboard.jobs.tsx
+#~ msgid "{length, plural, one {# job on this page} other {# jobs on this page}}"
+#~ msgstr "{length, plural, one {# job on this page} other {# jobs on this page}}"
+
+#: packages/frontend/app/routes/dashboard.applications.tsx
+msgid "{length} of {length_1} applications"
+msgstr "{length} of {length_1} applications"
+
 #: packages/frontend/app/routes/dashboard.tsx
 msgid "{readyCount} ready, {inSetupCount} in setup"
 msgstr "{readyCount} ready, {inSetupCount} in setup"
+
+#: packages/frontend/app/routes/dashboard.api-failures.tsx#resultMessage
+msgid "{total, plural, one {# API failure} other {# API failures}}"
+msgstr "{total, plural, one {# API failure} other {# API failures}}"
+
+#: packages/frontend/app/routes/dashboard.application-create.form.tsx#ApplicationMode
+msgid ""
+"A management token lets the application set up profiles for its customers."
+msgstr ""
+"A management token lets the application set up profiles for its customers."
 
 #: packages/frontend/app/routes/dashboard.action.ts#action
 msgid "A new delivery attempt has been scheduled immediately."
@@ -46,7 +74,10 @@ msgstr ""
 "A secure connection could not be established. Check the TLS settings and "
 "certificates."
 
-#: packages/frontend/app/routes/dashboard.applications.tsx
+#: packages/frontend/app/routes/dashboard.layout.tsx
+msgid "Account"
+msgstr "Account"
+
 #: packages/frontend/app/routes/dashboard.view.tsx#JobTable
 msgid "Actions"
 msgstr "Actions"
@@ -55,9 +86,22 @@ msgstr "Actions"
 msgid "Active"
 msgstr "Active"
 
-#: packages/frontend/app/routes/dashboard.applications.tsx
-msgid "Active tokens"
-msgstr "Active tokens"
+#: packages/frontend/app/routes/dashboard.application-detail.tsx#ProfileFacts
+msgid "Active API tokens"
+msgstr "Active API tokens"
+
+#: packages/frontend/app/routes/dashboard.application-group.tsx#GroupOverview
+msgid "Active management tokens"
+msgstr "Active management tokens"
+
+#~ #@ obsolete-since: 2026-12-07
+#~ #: packages/frontend/app/routes/dashboard.applications.tsx
+#~ msgid "Active tokens"
+#~ msgstr "Active tokens"
+
+#: packages/frontend/app/routes/dashboard.application-group.tsx#GroupOverview
+msgid "Add another sending profile"
+msgstr "Add another sending profile"
 
 #: packages/frontend/app/routes/dashboard.owners.tsx
 msgid "Add owner"
@@ -67,7 +111,7 @@ msgstr "Add owner"
 msgid "Admin token created"
 msgstr "Admin token created"
 
-#: packages/frontend/app/routes/dashboard.view.tsx#AdminCard
+#: packages/frontend/app/routes/dashboard.view.tsx#AdminManagement
 msgid "Admin tokens"
 msgstr "Admin tokens"
 
@@ -79,20 +123,22 @@ msgstr "Administration"
 msgid "Advanced settings"
 msgstr "Advanced settings"
 
-#: packages/frontend/app/routes/dashboard.jobs.tsx
-msgid "All applications"
-msgstr "All applications"
+#~ #@ obsolete-since: 2026-12-07
+#~ #: packages/frontend/app/routes/dashboard.jobs.tsx
+#~ msgid "All applications"
+#~ msgstr "All applications"
 
-#: packages/frontend/app/routes/dashboard.applications.tsx
-msgid "All owners"
-msgstr "All owners"
+#~ #@ obsolete-since: 2026-12-07
+#~ #: packages/frontend/app/routes/dashboard.applications.tsx
+#~ msgid "All owners"
+#~ msgstr "All owners"
 
-#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
+#: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#ReasonFilter
 msgid "All reasons"
 msgstr "All reasons"
 
 #: packages/frontend/app/routes/dashboard.applications.tsx
-#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
 msgid "All statuses"
 msgstr "All statuses"
 
@@ -102,19 +148,25 @@ msgstr "Anonymous"
 
 #: packages/frontend/app/routes/dashboard.api-failures.tsx
 #: packages/frontend/app/routes/dashboard.layout.tsx
-#: packages/frontend/app/routes/dashboard.tsx
+#: packages/frontend/app/routes/dashboard.tsx#Attention
 msgid "API failures"
 msgstr "API failures"
 
+#: packages/frontend/app/routes/dashboard.application-detail.tsx#sectionLabel
+msgid "API tokens"
+msgstr "API tokens"
+
 #: packages/frontend/app/routes/dashboard.action.ts#action
-#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
-#: packages/frontend/app/routes/dashboard.applications.tsx
-#: packages/frontend/app/routes/dashboard.jobs.tsx
-#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
-#: packages/frontend/app/routes/dashboard.wizard.tsx#stepLabels
+#: packages/frontend/app/routes/dashboard.applications.tsx#GroupTable
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobScopePicker
+#: packages/frontend/app/routes/dashboard.wizard.progress.tsx#stepLabels
 #: packages/frontend/app/routes/dashboard.wizard.tsx#items
 msgid "Application"
 msgstr "Application"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+msgid "Application / sending profile"
+msgstr "Application / sending profile"
 
 #: packages/frontend/app/routes/dashboard.action.ts#action
 msgid "Application admin"
@@ -136,9 +188,29 @@ msgstr "Application created"
 msgid "Application ID"
 msgstr "Application ID"
 
+#: packages/frontend/app/routes/dashboard.applications.tsx
+msgid "Application list"
+msgstr "Application list"
+
+#: packages/frontend/app/routes/dashboard.application-create.form.tsx#CreationName
+msgid "Application name"
+msgstr "Application name"
+
+#: packages/frontend/app/routes/dashboard.applications.tsx
+msgid "Application or profile name"
+msgstr "Application or profile name"
+
 #: packages/frontend/app/routes/dashboard.action.ts#action
 msgid "Application renamed"
 msgstr "Application renamed"
+
+#: packages/frontend/app/routes/dashboard.application-detail.tsx#ApplicationSectionNavigation
+msgid "Application sections"
+msgstr "Application sections"
+
+#: packages/frontend/app/routes/dashboard.application-group.tsx#GroupOverview
+msgid "Application settings"
+msgstr "Application settings"
 
 #: packages/frontend/app/routes/dashboard.action.ts#action
 msgid "Application token created"
@@ -153,6 +225,8 @@ msgstr ""
 msgid "Application-admin tokens are only meant for administration."
 msgstr "Application-admin tokens are only meant for administration."
 
+#: packages/frontend/app/routes/dashboard.application-create.form.tsx#ApplicationCreateForm
+#: packages/frontend/app/routes/dashboard.application-group.tsx
 #: packages/frontend/app/routes/dashboard.application.tsx
 #: packages/frontend/app/routes/dashboard.applications.tsx
 #: packages/frontend/app/routes/dashboard.layout.tsx
@@ -161,11 +235,10 @@ msgstr "Application-admin tokens are only meant for administration."
 msgid "Applications"
 msgstr "Applications"
 
-#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
-#: packages/frontend/app/routes/dashboard.applications.tsx
-#: packages/frontend/app/routes/dashboard.jobs.tsx
-msgid "Apply filters"
-msgstr "Apply filters"
+#~ #@ obsolete-since: 2026-12-07
+#~ #: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
+#~ msgid "Apply filters"
+#~ msgstr "Apply filters"
 
 #: packages/frontend/app/routes/dashboard.owners.tsx
 msgid "Assigned applications"
@@ -183,6 +256,11 @@ msgstr "Authentication failed"
 msgid "Back"
 msgstr "Back"
 
+#: packages/frontend/app/routes/dashboard.application.tsx
+msgid "Breadcrumb"
+msgstr "Breadcrumb"
+
+#: packages/frontend/app/routes/dashboard.application-create.form.tsx#ApplicationCreateForm
 #: packages/frontend/app/routes/dashboard.view.tsx#ConfirmableActionForm
 msgid "Cancel"
 msgstr "Cancel"
@@ -191,7 +269,7 @@ msgstr "Cancel"
 msgid "Cancel edit"
 msgstr "Cancel edit"
 
-#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
 #: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
 msgid "Cancelled"
 msgstr "Cancelled"
@@ -215,6 +293,22 @@ msgstr "Check the required fields and allowed values before continuing."
 #: packages/frontend/app/routes/dashboard.action.ts#getMailerFailureNotice
 msgid "Check user name and password. The SMTP server rejected the credentials."
 msgstr "Check user name and password. The SMTP server rejected the credentials."
+
+#: packages/frontend/app/routes/dashboard.operations-filters.tsx#OperationsPicker
+msgid "Choose a match to apply the filter."
+msgstr "Choose a match to apply the filter."
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
+msgid "Choose a valid job status."
+msgstr "Choose a valid job status."
+
+#: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#ReasonFilter
+msgid "Choose a valid reason."
+msgstr "Choose a valid reason."
+
+#: packages/frontend/app/routes/dashboard.application-create.server.ts#readCreation
+msgid "Choose how to use Relanto."
+msgstr "Choose how to use Relanto."
 
 #: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureTable
 msgid "Client"
@@ -307,10 +401,26 @@ msgstr ""
 msgid "Copy the secret now. You can only see it once."
 msgstr "Copy the secret now. You can only see it once."
 
+#: packages/frontend/app/routes/dashboard.api-failures.tsx#resultMessage
+msgid "Correct the filters to view API failures."
+msgstr "Correct the filters to view API failures."
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx#jobsResult
+msgid "Correct the filters to view delivery jobs."
+msgstr "Correct the filters to view delivery jobs."
+
 #: packages/frontend/app/routes/dashboard.view.tsx#SecretCopyButton
 msgid "Could not copy automatically. Please select and copy the value manually."
 msgstr ""
 "Could not copy automatically. Please select and copy the value manually."
+
+#: packages/frontend/app/routes/dashboard.application-create.server.ts#createApplicationOrProfile
+msgid "Could not create the application."
+msgstr "Could not create the application."
+
+#: packages/frontend/app/routes/dashboard.application-create.server.ts#createApplicationOrProfile
+msgid "Could not create the sending profile."
+msgstr "Could not create the sending profile."
 
 #: packages/frontend/app/routes/dashboard.wizard.server.ts#mutationError
 msgid "Could not save this step. Check the entries and try again."
@@ -335,6 +445,12 @@ msgid ""
 msgstr ""
 "Create and save the SMTP configuration before issuing an application token."
 
+#: packages/frontend/app/routes/dashboard.application-create.form.tsx#ApplicationCreateForm
+#: packages/frontend/app/routes/dashboard.applications.tsx
+#: packages/frontend/app/routes/dashboard.tsx
+msgid "Create application"
+msgstr "Create application"
+
 #: packages/frontend/app/routes/dashboard.wizard.tsx#stepHeading
 msgid "Create application access"
 msgstr "Create application access"
@@ -350,6 +466,11 @@ msgstr "Create application token"
 #: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
 msgid "Create config"
 msgstr "Create config"
+
+#: packages/frontend/app/routes/dashboard.application-create.form.tsx#ApplicationCreateForm
+#: packages/frontend/app/routes/dashboard.application-group.tsx#GroupProfiles
+msgid "Create sending profile"
+msgstr "Create sending profile"
 
 #: packages/frontend/app/routes/dashboard.action.ts#mapActionError
 msgid "Create the SMTP configuration first, then issue an application token."
@@ -380,6 +501,15 @@ msgstr "Creating application token…"
 msgid "Creating config…"
 msgstr "Creating config…"
 
+#: packages/frontend/app/routes/dashboard.application-detail.tsx#ProfileFacts
+#: packages/frontend/app/routes/dashboard.application-group.tsx#GroupProfiles
+msgid "Dashboard test"
+msgstr "Dashboard test"
+
+#: packages/frontend/app/routes/dashboard.tsx#Attention
+msgid "Dashboard test pending"
+msgstr "Dashboard test pending"
+
 #: packages/frontend/app/routes/dashboard.action.ts#action
 #: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
 #: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
@@ -395,7 +525,13 @@ msgstr "Delete"
 msgid "Delivery is uncertain. Check your inbox before sending again."
 msgstr "Delivery is uncertain. Check your inbox before sending again."
 
+#: packages/frontend/app/routes/dashboard.application-detail.tsx#sectionLabel
 #: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.layout.tsx
+msgid "Delivery jobs"
+msgstr "Delivery jobs"
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
 #: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
 msgid "Delivery uncertain"
 msgstr "Delivery uncertain"
@@ -449,6 +585,26 @@ msgstr "Domain error"
 msgid "Edit scopes"
 msgstr "Edit scopes"
 
+#: packages/frontend/app/routes/dashboard.account.tsx#RelantoBrand
+msgid "Email relay · HTTP → SMTP"
+msgstr "Email relay · HTTP → SMTP"
+
+#: packages/frontend/app/routes/dashboard.application-create.server.ts#readCreation
+msgid "Enter a name between 1 and 70 characters."
+msgstr "Enter a name between 1 and 70 characters."
+
+#: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#DateFilter
+msgid "Enter a valid date and time."
+msgstr "Enter a valid date and time."
+
+#: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#StatusFilter
+msgid "Enter all three digits. Showing the previous results."
+msgstr "Enter all three digits. Showing the previous results."
+
+#: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#StatusFilter
+msgid "Enter an HTTP status between 100 and 599."
+msgstr "Enter an HTTP status between 100 and 599."
+
 #: packages/frontend/app/routes/dashboard.wizard.server.ts#mutationError
 msgid "Enter the SMTP password to verify these settings."
 msgstr "Enter the SMTP password to verify these settings."
@@ -471,19 +627,28 @@ msgstr "External reference"
 msgid "External reference (optional)"
 msgstr "External reference (optional)"
 
-#: packages/frontend/app/routes/dashboard.jobs.tsx
-#: packages/frontend/app/routes/dashboard.tsx
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
+#: packages/frontend/app/routes/dashboard.tsx#Attention
 #: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
 msgid "Failed"
 msgstr "Failed"
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobScopePicker
+msgid "Filter by application or sending profile"
+msgstr "Filter by application or sending profile"
 
 #: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#TestStep
 msgid "Finish setup"
 msgstr "Finish setup"
 
-#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
-msgid "From"
-msgstr "From"
+#~ #@ obsolete-since: 2026-12-07
+#~ #: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
+#~ msgid "From"
+#~ msgstr "From"
+
+#: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#MoreFilters
+msgid "From (UTC)"
+msgstr "From (UTC)"
 
 #: packages/frontend/app/routes/dashboard.action.ts#action
 #: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
@@ -509,7 +674,11 @@ msgstr "Host"
 msgid "How does the application send mail?"
 msgstr "How does the application send mail?"
 
-#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
+#: packages/frontend/app/routes/dashboard.application-create.form.tsx#ApplicationMode
+msgid "How will this application use Relanto?"
+msgstr "How will this application use Relanto?"
+
+#: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#StatusFilter
 msgid "HTTP status"
 msgstr "HTTP status"
 
@@ -529,17 +698,26 @@ msgstr ""
 msgid "Implicit TLS"
 msgstr "Implicit TLS"
 
+#: packages/frontend/app/routes/dashboard.applications.tsx#groupStatus
 #: packages/frontend/app/routes/dashboard.applications.tsx
 msgid "In setup"
 msgstr "In setup"
 
-#: packages/frontend/app/routes/dashboard.view.tsx#AdminCard
+#: packages/frontend/app/routes/dashboard.view.tsx#AdminManagement
 msgid "Issue admin token"
 msgstr "Issue admin token"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#AdminManagement
+msgid "Issue management token"
+msgstr "Issue management token"
 
 #: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#formatIssuePathsField
 msgid "Issue paths"
 msgstr "Issue paths"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+msgid "Job details no longer retained"
+msgstr "Job details no longer retained"
 
 #: packages/frontend/app/routes/dashboard.jobs.tsx
 msgid "Job pages"
@@ -561,10 +739,11 @@ msgstr "Job removed from queue"
 msgid "Job resumed"
 msgstr "Job resumed"
 
-#: packages/frontend/app/routes/dashboard.jobs.tsx
-#: packages/frontend/app/routes/dashboard.layout.tsx
-msgid "Jobs"
-msgstr "Jobs"
+#~ #@ obsolete-since: 2026-12-07
+#~ #: packages/frontend/app/routes/dashboard.jobs.tsx
+#~ #: packages/frontend/app/routes/dashboard.layout.tsx
+#~ msgid "Jobs"
+#~ msgstr "Jobs"
 
 #: packages/frontend/app/routes/dashboard.action.ts#action
 #: packages/frontend/app/routes/dashboard.view.tsx#CreateOwnerForm
@@ -575,7 +754,10 @@ msgstr "Jobs"
 msgid "Label"
 msgstr "Label"
 
-#: packages/frontend/app/routes/dashboard.applications.tsx
+#: packages/frontend/app/routes/dashboard.application-detail.tsx#ProfileFacts
+#: packages/frontend/app/routes/dashboard.application-group.tsx#GroupProfiles
+#: packages/frontend/app/routes/dashboard.application-group.tsx#GroupOverview
+#: packages/frontend/app/routes/dashboard.applications.tsx#GroupTable
 msgid "Last sent"
 msgstr "Last sent"
 
@@ -587,6 +769,14 @@ msgstr "Last used"
 #: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
 msgid "Leave this empty to keep the current password."
 msgstr "Leave this empty to keep the current password."
+
+#: packages/frontend/app/routes/dashboard.api-failures.tsx#resultMessage
+msgid "Loading API failures…"
+msgstr "Loading API failures…"
+
+#: packages/frontend/app/routes/dashboard.jobs.tsx#jobsResult
+msgid "Loading delivery jobs…"
+msgstr "Loading delivery jobs…"
 
 #: packages/frontend/app/routes/dashboard.view.tsx#LockConfigForm
 msgid "Lock config"
@@ -608,9 +798,26 @@ msgstr "Manage"
 msgid "Manage applications"
 msgstr "Manage applications"
 
+#: packages/frontend/app/routes/dashboard.application-create.form.tsx#ApplicationMode
+msgid "Manage sending profiles through the API"
+msgstr "Manage sending profiles through the API"
+
 #: packages/frontend/app/routes/dashboard.view.tsx#getTokenScopeLabel
 msgid "Manage tokens"
 msgstr "Manage tokens"
+
+#: packages/frontend/app/routes/dashboard.application-detail.tsx#sectionLabel
+#: packages/frontend/app/routes/dashboard.view.tsx#AdminManagement
+msgid "Management tokens"
+msgstr "Management tokens"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#AdminManagement
+msgid ""
+"Management tokens apply to this application and its sending profiles. Use a "
+"profile’s API token to send emails."
+msgstr ""
+"Management tokens apply to this application and its sending profiles. Use a "
+"profile’s API token to send emails."
 
 #: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureTable
 msgid "Message"
@@ -644,6 +851,10 @@ msgstr ""
 "Missing Pocket ID configuration. Set POCKET_ID_ISSUER, POCKET_ID_CLIENT_ID and"
 " outside local development POCKET_ID_REDIRECT_URI."
 
+#: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#MoreFilters
+msgid "More filters"
+msgstr "More filters"
+
 #: packages/frontend/app/routes/dashboard.action.ts#action
 #: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
 #: packages/frontend/app/routes/dashboard.wizard.tsx#OwnerStep
@@ -651,7 +862,11 @@ msgstr ""
 msgid "Name"
 msgstr "Name"
 
-#: packages/frontend/app/routes/dashboard.tsx
+#: packages/frontend/app/routes/dashboard.application-create.form.tsx#CreationName
+msgid "Name of the new sending profile"
+msgstr "Name of the new sending profile"
+
+#: packages/frontend/app/routes/dashboard.tsx#Attention
 msgid "Needs attention"
 msgstr "Needs attention"
 
@@ -679,6 +894,10 @@ msgstr "No API failures match the selected filters."
 msgid "No applications match these filters."
 msgstr "No applications match these filters."
 
+#: packages/frontend/app/routes/dashboard.applications.tsx
+msgid "No applications yet."
+msgstr "No applications yet."
+
 #: packages/frontend/app/routes/dashboard.wizard.tsx#WizardSummary
 msgid "No details saved yet."
 msgstr "No details saved yet."
@@ -687,11 +906,20 @@ msgstr "No details saved yet."
 msgid "No jobs match these filters."
 msgstr "No jobs match these filters."
 
+#: packages/frontend/app/routes/dashboard.applications.tsx#groupStatus
+#: packages/frontend/app/routes/dashboard.applications.tsx
+msgid "No profiles"
+msgstr "No profiles"
+
+#: packages/frontend/app/routes/dashboard.application-group.tsx#GroupProfiles
+msgid "No sending profiles yet. Create a profile here or through the API."
+msgstr "No sending profiles yet. Create a profile here or through the API."
+
 #: packages/frontend/app/routes/dashboard.view.tsx#TokenList
 msgid "No tokens yet."
 msgstr "No tokens yet."
 
-#: packages/frontend/app/routes/dashboard.tsx
+#: packages/frontend/app/routes/dashboard.tsx#Attention
 msgid "Nothing needs attention."
 msgstr "Nothing needs attention."
 
@@ -715,35 +943,37 @@ msgstr ""
 "Only users in the Pocket ID group superadmin can access the administration "
 "interface."
 
-#: packages/frontend/app/routes/dashboard.applications.tsx
-msgid "Open"
-msgstr "Open"
+#~ #@ obsolete-since: 2026-12-07
+#~ #: packages/frontend/app/routes/dashboard.applications.tsx
+#~ msgid "Open"
+#~ msgstr "Open"
 
 #: packages/frontend/app/routes/dashboard.view.tsx#ApplicationSections
 msgid "Open in Jobs"
 msgstr "Open in Jobs"
 
-#: packages/frontend/app/routes/dashboard.layout.tsx
-msgid "Operations"
-msgstr "Operations"
+#~ #@ obsolete-since: 2026-12-07
+#~ #: packages/frontend/app/routes/dashboard.layout.tsx
+#~ msgid "Operations"
+#~ msgstr "Operations"
 
 #: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#getReasonLabel
 msgid "Other"
 msgstr "Other"
 
+#: packages/frontend/app/routes/dashboard.application-detail.tsx#sectionLabel
 #: packages/frontend/app/routes/dashboard.layout.tsx
 #: packages/frontend/app/routes/dashboard.tsx
 msgid "Overview"
 msgstr "Overview"
 
-#: packages/frontend/app/routes/dashboard.applications.tsx
-#: packages/frontend/app/routes/dashboard.wizard.tsx#items
-msgid "Owner"
-msgstr "Owner"
+#~ #@ obsolete-since: 2026-12-07
+#~ #: packages/frontend/app/routes/dashboard.wizard.tsx#items
+#~ msgid "Owner"
+#~ msgstr "Owner"
 
-#: packages/frontend/app/routes/dashboard.layout.tsx
 #: packages/frontend/app/routes/dashboard.owners.tsx
-#: packages/frontend/app/routes/dashboard.wizard.tsx#stepLabels
+#: packages/frontend/app/routes/dashboard.wizard.progress.tsx#stepLabels
 msgid "Owners"
 msgstr "Owners"
 
@@ -764,10 +994,14 @@ msgstr "Path"
 msgid "Pause"
 msgstr "Pause"
 
-#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
 #: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
 msgid "Paused"
 msgstr "Paused"
+
+#: packages/frontend/app/routes/dashboard.application-detail.tsx#formatTestStatus
+msgid "Pending"
+msgstr "Pending"
 
 #: packages/frontend/app/routes/dashboard.wizard.fields.tsx#TokenFields
 msgid "Permissions"
@@ -820,7 +1054,7 @@ msgstr "Port"
 msgid "Private network targets are not allowed for SMTP validation."
 msgstr "Private network targets are not allowed for SMTP validation."
 
-#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
 #: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
 msgid "Processing"
 msgstr "Processing"
@@ -833,10 +1067,15 @@ msgstr "Profile"
 msgid "Provider response"
 msgstr "Provider response"
 
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
+msgid "Queue (waiting and processing)"
+msgstr "Queue (waiting and processing)"
+
 #: packages/frontend/app/routes/dashboard.tsx
 msgid "Queue depth"
 msgstr "Queue depth"
 
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
 #: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
 msgid "Queued"
 msgstr "Queued"
@@ -864,6 +1103,7 @@ msgstr "Read SMTP config"
 msgid "Read status"
 msgstr "Read status"
 
+#: packages/frontend/app/routes/dashboard.applications.tsx#groupStatus
 #: packages/frontend/app/routes/dashboard.applications.tsx
 #: packages/frontend/app/routes/dashboard.readiness.tsx#getReadinessLabel
 msgid "Ready"
@@ -873,7 +1113,7 @@ msgstr "Ready"
 msgid "Reason"
 msgstr "Reason"
 
-#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
+#: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#ReasonFilter
 msgid "Reason category"
 msgstr "Reason category"
 
@@ -885,6 +1125,10 @@ msgstr "Recent jobs"
 msgid "Recipient"
 msgstr "Recipient"
 
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+msgid "Recorded deliveries after {from} through {through}."
+msgstr "Recorded deliveries after {from} through {through}."
+
 #: packages/frontend/app/routes/dashboard.api-failures.tsx
 #: packages/frontend/app/routes/dashboard.jobs.tsx
 msgid "Refresh"
@@ -894,12 +1138,19 @@ msgstr "Refresh"
 msgid "Refresh status"
 msgstr "Refresh status"
 
-#: packages/frontend/app/routes/dashboard.api-failures.tsx
 #: packages/frontend/app/routes/dashboard.jobs.tsx
 msgid "Refreshing…"
 msgstr "Refreshing…"
 
-#: packages/frontend/app/routes/dashboard.view.tsx#AdminCard
+#: packages/frontend/app/routes/login.tsx
+msgid ""
+"Relanto receives email over HTTP and relays it over SMTP. Manage applications,"
+" delivery profiles and delivery jobs here."
+msgstr ""
+"Relanto receives email over HTTP and relays it over SMTP. Manage applications,"
+" delivery profiles and delivery jobs here."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#AdminNameForm
 #: packages/frontend/app/routes/dashboard.view.tsx#RenameForm
 msgid "Rename"
 msgstr "Rename"
@@ -917,9 +1168,16 @@ msgstr "Renaming…"
 msgid "Require TLS"
 msgstr "Require TLS"
 
-#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
-msgid "Reset"
-msgstr "Reset"
+#~ #@ obsolete-since: 2026-12-07
+#~ #: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
+#~ msgid "Reset"
+#~ msgstr "Reset"
+
+#: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#FailureFilters
+#: packages/frontend/app/routes/dashboard.applications.tsx
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobsFilters
+msgid "Reset filters"
+msgstr "Reset filters"
 
 #: packages/frontend/app/routes/dashboard.action.ts#getMailerDiagnostics
 msgid "Resolved targets"
@@ -929,10 +1187,10 @@ msgstr "Resolved targets"
 msgid "Resume"
 msgstr "Resume"
 
+#: packages/frontend/app/routes/dashboard.application-group.tsx
 #: packages/frontend/app/routes/dashboard.application.tsx
 #: packages/frontend/app/routes/dashboard.applications.tsx#Drafts
-#: packages/frontend/app/routes/dashboard.applications.tsx
-#: packages/frontend/app/routes/dashboard.tsx
+#: packages/frontend/app/routes/dashboard.tsx#Attention
 msgid "Resume setup"
 msgstr "Resume setup"
 
@@ -968,6 +1226,7 @@ msgstr "Retention"
 msgid "Retry"
 msgstr "Retry"
 
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
 #: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
 msgid "Retry scheduled"
 msgstr "Retry scheduled"
@@ -1014,6 +1273,14 @@ msgstr "Scopes"
 msgid "Scopes updated to: {scopeList}"
 msgstr "Scopes updated to: {scopeList}"
 
+#: packages/frontend/app/routes/dashboard.applications.tsx
+msgid "Search"
+msgstr "Search"
+
+#: packages/frontend/app/routes/dashboard.operations-filters.tsx#OperationsPicker
+msgid "Search by name or ID"
+msgstr "Search by name or ID"
+
 #: packages/frontend/app/routes/dashboard.wizard.fields.tsx#IssuedSecret
 msgid "Secret copied"
 msgstr "Secret copied"
@@ -1039,13 +1306,19 @@ msgstr "Send"
 msgid "Send again"
 msgstr "Send again"
 
+#: packages/frontend/app/routes/dashboard.application-create.form.tsx#ApplicationMode
+msgid "Send emails"
+msgstr "Send emails"
+
 #: packages/frontend/app/routes/dashboard.action.ts#action
 #: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
 #: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
 msgid "Send rate limit per minute"
 msgstr "Send rate limit per minute"
 
+#: packages/frontend/app/routes/dashboard.application-group.tsx
 #: packages/frontend/app/routes/dashboard.application.tsx
+#: packages/frontend/app/routes/dashboard.tsx#Attention
 msgid "Send test email"
 msgstr "Send test email"
 
@@ -1057,19 +1330,43 @@ msgstr "Send test mail"
 msgid "Send token missing"
 msgstr "Send token missing"
 
+#: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#MoreFilters
+#: packages/frontend/app/routes/dashboard.application-group.tsx#GroupProfiles
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobScopePicker
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+#: packages/frontend/app/routes/dashboard.wizard.tsx#items
+msgid "Sending profile"
+msgstr "Sending profile"
+
+#: packages/frontend/app/routes/dashboard.application.tsx
+msgid "Sending profile settings"
+msgstr "Sending profile settings"
+
+#: packages/frontend/app/routes/dashboard.application-detail.tsx#sectionLabel
+#: packages/frontend/app/routes/dashboard.application-group.tsx#GroupProfiles
+#: packages/frontend/app/routes/dashboard.application-group.tsx#GroupOverview
+#: packages/frontend/app/routes/dashboard.applications.tsx#GroupTable
+msgid "Sending profiles"
+msgstr "Sending profiles"
+
 #: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#attemptMessage
 #: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#TestStep
 msgid "Sending test mail…"
 msgstr "Sending test mail…"
 
-#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
 #: packages/frontend/app/routes/dashboard.view.tsx#getJobStatusLabel
 msgid "Sent"
 msgstr "Sent"
 
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
 #: packages/frontend/app/routes/dashboard.tsx
 msgid "Sent · 7 days"
 msgstr "Sent · 7 days"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+msgid "Sent at"
+msgstr "Sent at"
 
 #: packages/frontend/app/routes/dashboard.action.ts#mapActionError
 msgid "Sent jobs cannot be deleted."
@@ -1079,15 +1376,16 @@ msgstr "Sent jobs cannot be deleted."
 msgid "Sent. The SMTP server accepted the test mail."
 msgstr "Sent. The SMTP server accepted the test mail."
 
-#: packages/frontend/app/routes/dashboard.applications.tsx
-#: packages/frontend/app/routes/dashboard.tsx
 #: packages/frontend/app/routes/dashboard.wizard.tsx
 #: packages/frontend/app/routes/dashboard.wizard.tsx#SetupWizard
 msgid "Set up an application"
 msgstr "Set up an application"
 
-#: packages/frontend/app/routes/dashboard.applications.tsx
-#: packages/frontend/app/routes/dashboard.layout.tsx
+#: packages/frontend/app/routes/dashboard.application-create.form.tsx#ApplicationMode
+msgid "Set up SMTP in Relanto and issue an API token for sending."
+msgstr "Set up SMTP in Relanto and issue an API token for sending."
+
+#: packages/frontend/app/routes/dashboard.application-group.tsx#GroupProfiles
 msgid "Setup"
 msgstr "Setup"
 
@@ -1095,13 +1393,34 @@ msgstr "Setup"
 msgid "Setup drafts"
 msgstr "Setup drafts"
 
-#: packages/frontend/app/routes/dashboard.wizard.tsx#SetupWizard
+#: packages/frontend/app/routes/dashboard.wizard.progress.tsx#WizardProgress
 msgid "Setup steps"
 msgstr "Setup steps"
+
+#~ #@ obsolete-since: 2026-12-07
+#~ #: packages/frontend/app/routes/dashboard.tsx
+#~ msgid "Show all applications in setup"
+#~ msgstr "Show all applications in setup"
+
+#: packages/frontend/app/routes/dashboard.tsx#Attention
+msgid "Show all profiles needing attention"
+msgstr "Show all profiles needing attention"
 
 #: packages/frontend/app/routes/dashboard.view.tsx#JobTable
 msgid "Show error"
 msgstr "Show error"
+
+#: packages/frontend/app/routes/dashboard.tsx#Attention
+msgid "Show fewer profiles"
+msgstr "Show fewer profiles"
+
+#: packages/frontend/app/routes/dashboard.api-failures.tsx#resultMessage
+msgid "Showing results for the last applied filters."
+msgstr "Showing results for the last applied filters."
+
+#: packages/frontend/app/routes/dashboard.api-failures.tsx#resultMessage
+msgid "Showing the latest {DEFAULT_LIMIT} API failures."
+msgstr "Showing the latest {DEFAULT_LIMIT} API failures."
 
 #: packages/frontend/app/routes/login.tsx
 msgid "Sign in"
@@ -1115,6 +1434,8 @@ msgstr "Signing you in…"
 msgid "Skip test mail"
 msgstr "Skip test mail"
 
+#: packages/frontend/app/routes/dashboard.application-detail.tsx#sectionLabel
+#: packages/frontend/app/routes/dashboard.application-detail.tsx#ProfileFacts
 #: packages/frontend/app/routes/dashboard.view.tsx#ApplicationSections
 msgid "SMTP"
 msgstr "SMTP"
@@ -1151,6 +1472,7 @@ msgstr "SMTP configuration updated"
 msgid "SMTP login failed"
 msgstr "SMTP login failed"
 
+#: packages/frontend/app/routes/dashboard.application-detail.tsx#ProfileFacts
 #: packages/frontend/app/routes/dashboard.readiness.tsx#getReadinessLabel
 msgid "SMTP missing"
 msgstr "SMTP missing"
@@ -1210,7 +1532,9 @@ msgid "Something went wrong. Please try again."
 msgstr "Something went wrong. Please try again."
 
 #: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureTable
-#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.applications.tsx#GroupTable
+#: packages/frontend/app/routes/dashboard.applications.tsx
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
 #: packages/frontend/app/routes/dashboard.view.tsx#JobTable
 msgid "Status"
 msgstr "Status"
@@ -1219,12 +1543,16 @@ msgstr "Status"
 msgid "Subject"
 msgstr "Subject"
 
+#: packages/frontend/app/routes/dashboard.application-detail.tsx#formatTestStatus
+msgid "Successful"
+msgstr "Successful"
+
 #: packages/frontend/app/routes/dashboard.readiness.tsx#getReadinessLabel
 msgid "Test email pending"
 msgstr "Test email pending"
 
 #: packages/frontend/app/routes/dashboard.view.tsx#JobTable
-#: packages/frontend/app/routes/dashboard.wizard.tsx#stepLabels
+#: packages/frontend/app/routes/dashboard.wizard.progress.tsx#stepLabels
 msgid "Test mail"
 msgstr "Test mail"
 
@@ -1248,6 +1576,16 @@ msgstr ""
 msgid "The delivery attempt has been stopped for now."
 msgstr "The delivery attempt has been stopped for now."
 
+#: packages/frontend/app/routes/dashboard.jobs.tsx
+msgid ""
+"The delivery period in this link is invalid. Reset the filters to continue."
+msgstr ""
+"The delivery period in this link is invalid. Reset the filters to continue."
+
+#: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#MoreFilters
+msgid "The end time must be on or after the start time."
+msgstr "The end time must be on or after the start time."
+
 #: packages/frontend/app/routes/dashboard.action.ts#mapActionError
 msgid "The form could not be saved. Please review the entries and try again."
 msgstr "The form could not be saved. Please review the entries and try again."
@@ -1259,6 +1597,14 @@ msgstr "The job has been queued again for delivery."
 #: packages/frontend/app/routes/dashboard.action.ts#action
 msgid "The job will no longer be processed."
 msgstr "The job will no longer be processed."
+
+#: packages/frontend/app/routes/dashboard.application-create.form.tsx#ProfileDescription
+msgid ""
+"The new profile belongs to {label} and has its own SMTP settings and API "
+"tokens."
+msgstr ""
+"The new profile belongs to {label} and has its own SMTP settings and API "
+"tokens."
 
 #: packages/frontend/app/root.tsx#describeError
 msgid ""
@@ -1366,6 +1712,7 @@ msgstr "This job cannot be paused in its current state."
 msgid "This job no longer exists. Please refresh the page."
 msgstr "This job no longer exists. Please refresh the page."
 
+#: packages/frontend/app/routes/dashboard.application-create.server.ts#createApplicationOrProfile
 #: packages/frontend/app/routes/dashboard.wizard.server.ts#action
 msgid "This request must come from the dashboard."
 msgstr "This request must come from the dashboard."
@@ -1386,11 +1733,16 @@ msgstr "This token no longer exists. Please refresh the page and try again."
 msgid "Time"
 msgstr "Time"
 
-#: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
-msgid "To"
-msgstr "To"
+#~ #@ obsolete-since: 2026-12-07
+#~ #: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureFilters
+#~ msgid "To"
+#~ msgstr "To"
 
-#: packages/frontend/app/routes/dashboard.wizard.tsx#stepLabels
+#: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#MoreFilters
+msgid "To (UTC)"
+msgstr "To (UTC)"
+
+#: packages/frontend/app/routes/dashboard.wizard.progress.tsx#stepLabels
 #: packages/frontend/app/routes/dashboard.wizard.tsx#items
 msgid "Token"
 msgstr "Token"
@@ -1447,7 +1799,7 @@ msgstr "Use 0 to disable the limit."
 msgid "Use 0 to disable the send rate limit for this application."
 msgstr "Use 0 to disable the send rate limit for this application."
 
-#: packages/frontend/app/routes/dashboard.view.tsx#AdminCard
+#: packages/frontend/app/routes/dashboard.view.tsx#AdminManagement
 msgid ""
 "Use admin tokens for configuration work across the assigned applications."
 msgstr ""
@@ -1487,16 +1839,20 @@ msgstr "Validation failed"
 msgid "Verify and continue"
 msgstr "Verify and continue"
 
-#: packages/frontend/app/routes/dashboard.tsx
+#: packages/frontend/app/routes/dashboard.application-group.tsx#GroupSection
+msgid "View all delivery jobs"
+msgstr "View all delivery jobs"
+
+#: packages/frontend/app/routes/dashboard.tsx#Attention
 msgid "View API failures"
 msgstr "View API failures"
 
-#: packages/frontend/app/routes/dashboard.tsx
+#: packages/frontend/app/routes/dashboard.tsx#Attention
 #: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#AttemptStatus
 msgid "View job"
 msgstr "View job"
 
-#: packages/frontend/app/routes/dashboard.jobs.tsx
+#: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
 msgid "Waiting"
 msgstr "Waiting"
 
@@ -1512,6 +1868,14 @@ msgstr "Who owns the application?"
 #: packages/frontend/app/routes/dashboard.view.tsx#ConfirmableActionForm
 msgid "Working…"
 msgstr "Working…"
+
+#: packages/frontend/app/routes/dashboard.application-create.form.tsx#ProfileDescription
+msgid ""
+"Your existing SMTP settings and API tokens stay with the first sending "
+"profile. Set up separate credentials for the new profile."
+msgstr ""
+"Your existing SMTP settings and API tokens stay with the first sending "
+"profile. Set up separate credentials for the new profile."
 
 #: packages/frontend/app/routes/dashboard.wizard.server.ts#submitTest
 #: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#SendTestForm

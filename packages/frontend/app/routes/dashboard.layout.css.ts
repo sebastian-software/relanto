@@ -1,6 +1,6 @@
 import { globalStyle, style } from "@vanilla-extract/css";
 
-const narrow = "screen and (max-width: 720px)";
+const narrow = "screen and (max-width: 800px)";
 const line = "1px solid #dde5e9";
 const inlineFlex = "inline-flex";
 
@@ -13,7 +13,16 @@ export const frame = style({
 });
 
 export const sidebar = style({
-  "@media": { [narrow]: { gap: "0.65rem", minHeight: "auto", position: "static" } },
+  "@media": {
+    [narrow]: {
+      display: "grid",
+      gap: "0.5rem 1rem",
+      gridTemplateColumns: "minmax(0, 1fr) auto",
+      minHeight: "auto",
+      padding: "0.75rem 1rem",
+      position: "relative",
+    },
+  },
   alignSelf: "start",
   background: "#0b2a33",
   color: "#d0dfe3",
@@ -42,43 +51,32 @@ export const operatorLogo = style({
 });
 
 export const brandMark = style({
-  border: "2px solid currentColor",
-  borderRadius: "50%",
-  color: "#4192a3",
-  display: "grid",
-  flex: "0 0 1.125rem",
-  height: "1.125rem",
-  placeItems: "center",
-  selectors: {
-    "&::after": {
-      background: "currentColor",
-      borderRadius: "50%",
-      content: '""',
-      height: "0.375rem",
-      width: "0.375rem",
-    },
-  },
+  color: "var(--relanto-color-base)",
+  flex: "0 0 1.875rem",
+  width: "1.875rem",
+});
+
+globalStyle(`${sidebar} ${brandMark}`, { color: "#79dbc5" });
+
+export const brandSubtitle = style({
+  display: "block",
+  fontSize: "0.6875rem",
+  fontWeight: 500,
+  lineHeight: 1.35,
 });
 
 export const navigation = style({
-  "@media": { [narrow]: { display: "flex", flexWrap: "wrap", gap: "0.3rem" } },
+  "@media": {
+    [narrow]: {
+      display: "flex",
+      flexWrap: "wrap",
+      gap: "0.25rem",
+      gridColumn: "1 / -1",
+      gridRow: 2,
+    },
+  },
   display: "grid",
-  gap: "0.75rem",
-});
-
-export const navGroup = style({
-  "@media": { [narrow]: { display: "contents" } },
-  display: "grid",
-});
-
-export const navLabel = style({
-  "@media": { [narrow]: { display: "none" } },
-  color: "#a6bbc1",
-  fontSize: "0.7rem",
-  fontWeight: 600,
-  letterSpacing: "0.09em",
-  margin: "0.5rem 0.6rem",
-  textTransform: "uppercase",
+  gap: "0.25rem",
 });
 
 export const navLink = style({
@@ -87,16 +85,25 @@ export const navLink = style({
   padding: "0.55rem 0.6rem",
   selectors: {
     "&:hover": { background: "#183b44" },
-    '&[aria-current="page"]': { background: "#234650", color: "white", fontWeight: 650 },
+    '&[aria-current="page"]': { background: "#234650" },
   },
 });
 
 export const account = style({
-  display: "grid",
+  "@media": { [narrow]: { alignSelf: "center", gridColumn: 2, gridRow: 1, marginTop: 0 } },
   fontSize: "0.8125rem",
-  gap: "0.5rem",
   marginTop: "auto",
 });
+
+globalStyle(`${account} summary`, {
+  border: "1px solid #6f9198",
+  borderRadius: "0.375rem",
+  cursor: "pointer",
+  padding: "0.375rem 0.625rem",
+});
+
+globalStyle(`${account} > div`, { marginTop: "0.625rem" });
+globalStyle(`${account} strong, ${account} span`, { display: "block", overflowWrap: "anywhere" });
 
 export const accountActions = style({
   alignItems: "center",

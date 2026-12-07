@@ -10,6 +10,7 @@ import type { Route } from "./+types/dashboard.wizard";
 
 import { buttonVariants } from "./dashboard.css";
 import { LabeledInput } from "./dashboard.form-primitives";
+import { applicationGroupHref, applicationHref } from "./dashboard.links";
 import {
   ExistingToken,
   IssuedSecret,
@@ -18,6 +19,7 @@ import {
   TokenFields,
   WizardForm,
 } from "./dashboard.wizard.fields";
+import { WizardProgress } from "./dashboard.wizard.progress";
 import { setupUrl, steps } from "./dashboard.wizard.shared";
 import { TestStep } from "./dashboard.wizard.test-step";
 
@@ -31,16 +33,6 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
 }) => actionStatus === 400 || actionStatus === 409 || defaultShouldRevalidate;
 
 type WizardProperties = Route.ComponentProps;
-
-function stepLabels(): Record<DashboardSetupStep, string> {
-  return {
-    application: t`Application`,
-    owner: t`Owners`,
-    smtp: "SMTP",
-    test: t`Test mail`,
-    token: t`Token`,
-  };
-}
 
 function stepHeading(step: DashboardSetupStep): string {
   switch (step) {
@@ -61,8 +53,11 @@ function WizardSummary({ loaderData }: Pick<WizardProperties, "loaderData">): Re
   const { owners, setup } = loaderData;
   const owner = owners.find(({ id }) => id === setup.draft.applicationAdminId);
   const items = [
-    { label: t`Owner`, value: owner?.label },
-    { label: t`Application`, value: setup.application?.label },
+    { label: t`Application`, value: owner?.label },
+    {
+      label: t`Sending profile`,
+      value: setup.application?.label === owner?.label ? undefined : setup.application?.label,
+    },
     { label: t`Application ID`, value: setup.application?.id },
     { label: "SMTP", value: setup.smtpConfig?.host },
     { label: t`Token`, value: setup.token?.label },
@@ -225,13 +220,39 @@ export default function Wizard(properties: WizardProperties): React.JSX.Element 
   return <SetupWizard {...properties} />;
 }
 
+function getVisibleSteps(
+  step: DashboardSetupStep,
+  hasProfile: boolean,
+): readonly DashboardSetupStep[] {
+  return hasProfile && step !== "owner" && step !== "application" ? steps.slice(2) : steps;
+}
+
+function getStepLinks(
+  visible: readonly DashboardSetupStep[],
+  step: DashboardSetupStep,
+  reached: DashboardSetupStep,
+) {
+  const index = visible.indexOf(step);
+  return {
+    next: index < visible.indexOf(reached) && step !== "token" ? visible.at(index + 1) : undefined,
+    previous: index > 0 ? visible.at(index - 1) : undefined,
+  };
+}
+
+function getWizardCloseHref({
+  applicationAdminId,
+  applicationId,
+}: WizardProperties["loaderData"]["setup"]["draft"]): string {
+  if (applicationAdminId !== null) return applicationGroupHref(applicationAdminId);
+  return applicationId === null ? "/applications" : applicationHref(applicationId);
+}
+
 function SetupWizard({ actionData, loaderData }: WizardProperties): React.JSX.Element {
   const { setup } = loaderData;
   const step = actionData?.issuedToken ? "token" : loaderData.step;
-  const labels = stepLabels();
-  const index = steps.indexOf(step);
-  const previous = index > 0 ? steps.at(index - 1) : undefined;
-  const next = index < steps.indexOf(setup.step) ? steps.at(index + 1) : undefined;
+  const visibleSteps = getVisibleSteps(step, setup.application !== null);
+  const { next, previous } = getStepLinks(visibleSteps, step, setup.step);
+  const closeHref = getWizardCloseHref(setup.draft);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -254,16 +275,9 @@ function SetupWizard({ actionData, loaderData }: WizardProperties): React.JSX.El
           <Link to="/applications">{t`Applications`}</Link>
           <h1>{t`Set up an application`}</h1>
         </div>
-        <Link to="/applications">{t`Close`}</Link>
+        <Link to={closeHref}>{t`Close`}</Link>
       </header>
-      <ol aria-label={t`Setup steps`} className="setup-wizard__steps">
-        {steps.map((entry, order) => (
-          <li aria-current={entry === step ? "step" : undefined} key={entry}>
-            <span aria-hidden="true">{order < steps.indexOf(setup.step) ? "✓" : order + 1}</span>
-            {labels[entry]}
-          </li>
-        ))}
-      </ol>
+      <WizardProgress current={step} reached={setup.step} visible={visibleSteps} />
       <div className="setup-wizard__columns">
         <section aria-labelledby="setup-step-heading" className="setup-wizard__card">
           <h2 id="setup-step-heading" ref={headingRef} tabIndex={-1}>
@@ -281,9 +295,7 @@ function SetupWizard({ actionData, loaderData }: WizardProperties): React.JSX.El
           />
           <div className="setup-wizard__actions">
             {previous ? <Link to={setupUrl(setup.draft, previous)}>{t`Back`}</Link> : null}
-            {next && step !== "token" ? (
-              <Link to={setupUrl(setup.draft, next)}>{t`Continue`}</Link>
-            ) : null}
+            {next ? <Link to={setupUrl(setup.draft, next)}>{t`Continue`}</Link> : null}
           </div>
           <details>
             <summary>{t`Discard setup draft`}</summary>

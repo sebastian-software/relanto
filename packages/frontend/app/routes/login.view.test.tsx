@@ -85,6 +85,7 @@ describe("login view", () => {
     await render({ issuerConfigured: true });
 
     expect(getSubmit().disabled).toBe(false);
+    expect(container.querySelector("form")?.getAttribute("method")).toBe("post");
   });
 
   it("shows the Relanto identity, sign-in heading and access requirement", async () => {
@@ -93,5 +94,11 @@ describe("login view", () => {
     expect(container.textContent).toContain("Relanto");
     expect(container.querySelector("h1")?.textContent).toBe("Sign in");
     expect(container.textContent).toContain("superadmin");
+  });
+  it("shows a sign-in failure without hiding the retry action", async () => {
+    await render({ issuerConfigured: true, loginError: "loginFailed" });
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("sign-in failed");
+    expect(getSubmit().disabled).toBe(false);
   });
 });

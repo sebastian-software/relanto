@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- Setup state and its transactional transitions share one persistence boundary. */
 import type {
   Application,
+  ApplicationAdmin,
   ApplicationToken,
   CreateApplicationTokenInput,
   CreatedApplicationToken,
@@ -27,6 +28,7 @@ import {
 import { upsertSmtpConfigInputSchema } from "./types.js";
 
 export type DashboardSetupStep = "application" | "owner" | "smtp" | "test" | "token";
+export type DashboardIntegrationMode = "managed" | "simple";
 export type ApplicationSetupStatus =
   | "ready"
   | "smtp_missing"
@@ -168,16 +170,75 @@ export function createDashboardDraft(subject: string, applicationId?: string): D
       database
         .prepare(
           `INSERT INTO dashboard_setup_drafts (id, subject, application_admin_id, application_id, updated_at)
-       VALUES (?, ?, ?, ?, ?)`,
+       VALUES (?, ?, (SELECT application_admin_id FROM applications WHERE id = ?), ?, ?)`,
         )
         .run(
           id,
           subject,
-          application?.applicationAdminId ?? null,
+          application?.id ?? null,
           application?.id ?? null,
           new Date().toISOString(),
         );
       return buildSetup(requireDraft(subject, id, 0));
+    })
+    .immediate();
+}
+
+export function getDashboardIntegrationMode(groupId: string): DashboardIntegrationMode {
+  const row = getDatabase()
+    .prepare<[string], { mode: DashboardIntegrationMode }>(
+      `SELECT CASE
+         WHEN dashboard_managed = 1 OR EXISTS (
+           SELECT 1 FROM applications WHERE application_admin_id = application_admins.id
+           LIMIT 1 OFFSET 1
+         ) OR EXISTS (
+           SELECT 1 FROM application_admin_tokens WHERE application_admin_id = application_admins.id
+         ) THEN 'managed'
+         ELSE 'simple'
+       END AS mode
+       FROM application_admins WHERE id = ?`,
+    )
+    .get(groupId);
+  if (!row) {
+    throw new Error("Application admin not found");
+  }
+  return row.mode;
+}
+
+function markDashboardIntegrationManaged(groupId: string): void {
+  getDatabase()
+    .prepare("UPDATE application_admins SET dashboard_managed = 1 WHERE id = ?")
+    .run(groupId);
+}
+
+export function createDashboardIntegration(
+  subject: string,
+  input: { label: string; mode: DashboardIntegrationMode },
+): { group: ApplicationAdmin; setup: DashboardSetup | null } {
+  return getDatabase()
+    .transaction(() => {
+      const group = createApplicationAdmin(subject, "systemAdmin", { label: input.label });
+      if (input.mode === "managed") {
+        markDashboardIntegrationManaged(group.id);
+        return { group, setup: null };
+      }
+      const profile = createProfileForSetup(subject, { groupId: group.id, label: group.label });
+      return { group, setup: createDashboardDraft(subject, profile.id) };
+    })
+    .immediate();
+}
+
+export function createDashboardProfile(
+  subject: string,
+  input: { groupId: string; label: string },
+): DashboardSetup {
+  return getDatabase()
+    .transaction(() => {
+      const profile = createProfileForSetup(subject, input);
+      if (getDashboardIntegrationMode(input.groupId) === "managed") {
+        markDashboardIntegrationManaged(input.groupId);
+      }
+      return createDashboardDraft(subject, profile.id);
     })
     .immediate();
 }
@@ -325,6 +386,17 @@ function saveOwner(
     .run(owner.id, draft.id);
 }
 
+function createProfileForSetup(
+  subject: string,
+  { groupId, label }: { groupId: string; label: string },
+): Application {
+  const profile = createApplication(subject, "systemAdmin", { applicationAdminId: groupId, label });
+  getDatabase()
+    .prepare("UPDATE applications SET dashboard_smtp_required = 1 WHERE id = ?")
+    .run(profile.id);
+  return profile;
+}
+
 function saveApplication(
   subject: string,
   draft: DashboardDraft,
@@ -339,16 +411,12 @@ function saveApplication(
     throw new Error("Select an application owner first");
   }
 
-  const application = createApplication(subject, "systemAdmin", {
-    applicationAdminId: draft.applicationAdminId,
+  const application = createProfileForSetup(subject, {
+    groupId: draft.applicationAdminId,
     label: mutation.label,
   });
   setExternalReference(application.id, mutation.externalReference ?? null);
-  const database = getDatabase();
-  database
-    .prepare("UPDATE applications SET dashboard_smtp_required = 1 WHERE id = ?")
-    .run(application.id);
-  database
+  getDatabase()
     .prepare("UPDATE dashboard_setup_drafts SET application_id = ? WHERE id = ?")
     .run(application.id, draft.id);
 }

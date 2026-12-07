@@ -80,6 +80,9 @@ export default function Login(): React.JSX.Element {
         <RelantoBrand />
         <h1 className={title}>{t`Sign in`}</h1>
         <p className={lead}>
+          {t`Relanto receives email over HTTP and relays it over SMTP. Manage applications, delivery profiles and delivery jobs here.`}
+        </p>
+        <p className={lead}>
           {t`Only users in the Pocket ID group superadmin can access the administration interface.`}
         </p>
         {loginError ? (

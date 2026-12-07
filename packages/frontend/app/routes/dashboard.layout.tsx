@@ -5,16 +5,7 @@ import type { loader as rootLoader } from "../root";
 
 import { requireSystemAdminUser } from "../lib/server/auth.server";
 import { AccountControls, RelantoBrand } from "./dashboard.account";
-import {
-  account,
-  content,
-  frame,
-  navGroup,
-  navigation,
-  navLabel,
-  navLink,
-  sidebar,
-} from "./dashboard.layout.css";
+import { account, content, frame, navigation, navLink, sidebar } from "./dashboard.layout.css";
 
 export async function loader({ request }: { request: Request }) {
   const user = await requireSystemAdminUser(request);
@@ -33,22 +24,18 @@ export default function DashboardLayout(): React.JSX.Element {
         </Link>
         <nav aria-label={t`Administration`} className={navigation}>
           <NavLink className={navLink} end to="/">{t`Overview`}</NavLink>
-          <div className={navGroup}>
-            <p className={navLabel}>{t`Setup`}</p>
-            <NavLink className={navLink} to="/owners">{t`Owners`}</NavLink>
-            <NavLink className={navLink} to="/applications">{t`Applications`}</NavLink>
-          </div>
-          <div className={navGroup}>
-            <p className={navLabel}>{t`Operations`}</p>
-            <NavLink className={navLink} to="/jobs">{t`Jobs`}</NavLink>
-            <NavLink className={navLink} to="/api-failures">{t`API failures`}</NavLink>
-          </div>
+          <NavLink className={navLink} to="/applications">{t`Applications`}</NavLink>
+          <NavLink className={navLink} to="/jobs">{t`Delivery jobs`}</NavLink>
+          <NavLink className={navLink} to="/api-failures">{t`API failures`}</NavLink>
         </nav>
-        <div className={account}>
-          <strong>{label}</strong>
+        <details className={account}>
+          <summary>{t`Account`}</summary>
+          <div>
+            <strong>{label}</strong>
+            {root ? <span>{root.buildLabel}</span> : null}
+          </div>
           <AccountControls signedIn />
-          {root ? <span>{root.buildLabel}</span> : null}
-        </div>
+        </details>
       </aside>
       <main>
         <div className={content}>

@@ -7,6 +7,7 @@ import {
   type DashboardDraftMutation,
   type DashboardSetup,
   getApplicationSetupStatus,
+  getDashboardIntegrationMode,
   getDashboardTestAttempt,
   getDashboardTestConfig,
   getSendRateLimitPerMinute,
@@ -22,7 +23,7 @@ import { randomUUID } from "node:crypto";
 import { data, redirect } from "react-router";
 
 import { loadDashboardContext } from "./dashboard.data.server";
-import { applicationHref } from "./dashboard.links";
+import { applicationCreateHref, applicationGroupHref, applicationHref } from "./dashboard.links";
 import { applicationScopes, setupUrl, steps } from "./dashboard.wizard.shared";
 import { requireMethod } from "./require-method";
 
@@ -144,6 +145,9 @@ function loadSetup(subject: string, search: URLSearchParams): DashboardSetup {
 export async function loader({ request }: { request: Request }) {
   const { locale, user } = await loadDashboardContext(request);
   const search = new URL(request.url).searchParams;
+  if (!search.has("draftId") && !search.has("applicationId")) {
+    return redirect(applicationCreateHref(), { headers });
+  }
   const setup = loadSetup(user.oidcSubject, search);
   const requested = steps.find((step) => step === search.get("step"));
   const step =
@@ -228,10 +232,8 @@ async function submitTest(
 function startSetup(form: FormData, subject: string) {
   try {
     const applicationId = readText(form, "applicationId");
-    const setup = createDashboardDraft(
-      subject,
-      applicationId.length === 0 ? undefined : applicationId,
-    );
+    if (applicationId.length === 0) return redirect(applicationCreateHref(), { headers });
+    const setup = createDashboardDraft(subject, applicationId);
     return redirect(setupUrl(setup.draft), { headers });
   } catch (error) {
     return fail(mutationError(error));
@@ -297,9 +299,16 @@ async function applyMutation(
     return data<WizardActionData>({ issuedToken: result.issuedToken }, { headers });
   }
   if (!result.setup) {
-    return redirect(setup.application ? applicationHref(setup.application.id) : "/applications", {
-      headers,
-    });
+    return redirect(groupDestination(setup), { headers });
   }
   return redirect(setupUrl(result.setup.draft), { headers });
+}
+
+function groupDestination(setup: DashboardSetup): string {
+  const { applicationAdminId, applicationId } = setup.draft;
+  if (applicationAdminId === null)
+    return applicationId === null ? "/applications" : applicationHref(applicationId);
+  const groupId = applicationAdminId;
+  const section = getDashboardIntegrationMode(groupId) === "managed" ? "profiles" : undefined;
+  return applicationGroupHref(groupId, section);
 }

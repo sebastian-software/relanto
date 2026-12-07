@@ -6,18 +6,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createDashboardDraft,
+  createDashboardIntegration,
+  createDashboardProfile,
   getApplicationSetupStatus,
+  getDashboardIntegrationMode,
   listDashboardDrafts,
   loadDashboardDraft,
+  loadDashboardDraftByApplication,
   mutateDashboardDraft,
 } from "./dashboard-setup.ts";
 import { getDatabase, resetDatabase } from "./db.ts";
 import {
+  createApplication,
+  createApplicationAdmin,
+  createApplicationAdminToken,
   getSmtpConfigByApplicationId,
   listApplicationAdmins,
+  listApplicationAdminTokens,
+  listApplications,
   listApplicationTokensByApplication,
   lockSmtpConfig,
   resetSmtpTestDependencies,
+  revokeToken,
   setSmtpTestDependencies,
   upsertSmtpConfig,
 } from "./service.ts";
@@ -64,6 +74,123 @@ describe("dashboard setup persistence", () => {
     rmSync(directory, { force: true, recursive: true });
   });
 
+  it("starts a simple integration at SMTP and preserves its profile and credentials when expanded", async () => {
+    const { group, setup } = createDashboardIntegration(subject, {
+      label: " Website ",
+      mode: "simple",
+    });
+    const { id } = setup.application;
+    expect(group.label).toBe("Website");
+    expect(setup.application).toMatchObject({ applicationAdminId: group.id, label: group.label });
+    expect(setup).toMatchObject({ smtpConfig: null, step: "smtp", token: null });
+    expect(getDashboardIntegrationMode(group.id)).toBe("simple");
+    expect(listApplicationAdminTokens(group.id)).toEqual([]);
+    expect(listDashboardDrafts(subject)).toEqual([]);
+
+    setSmtpTestDependencies({
+      createMailerTransport: () => ({ close: vi.fn(), verify: vi.fn() }),
+      lookupSmtpHost: vi.fn().mockResolvedValue([{ address: "203.0.114.10", family: 4 }]),
+    });
+    const smtpSaved = await submit(setup, { input: smtp, kind: "smtp" });
+    const original = await submit(smtpSaved.setup, {
+      input: { label: "Sender", scopes: ["send"] },
+      kind: "token",
+    });
+
+    const second = createDashboardProfile(subject, { groupId: group.id, label: "Monitoring" });
+    expect(second.application).toMatchObject({ applicationAdminId: group.id, label: "Monitoring" });
+    expect(second.application.id).not.toBe(id);
+    expect(second).toMatchObject({ smtpConfig: null, step: "smtp", token: null });
+    expect(loadDashboardDraftByApplication(subject, id)).toEqual(original.setup);
+    expect(listApplicationTokensByApplication(id)).toEqual([original.setup.token]);
+    expect(listApplicationAdminTokens(group.id)).toEqual([]);
+
+    getDatabase().prepare("DELETE FROM applications WHERE id = ?").run(second.application.id);
+    resetDatabase();
+    expect(getDashboardIntegrationMode(group.id)).toBe("managed");
+  });
+
+  it("keeps explicitly managed integrations managed with zero or one profile and creates no credentials", () => {
+    const { group, setup } = createDashboardIntegration(subject, {
+      label: "Terminaro",
+      mode: "managed",
+    });
+    expect(setup).toBeNull();
+    expect(listApplications(group.id)).toEqual([]);
+    expect(listApplicationAdminTokens(group.id)).toEqual([]);
+    resetDatabase();
+    expect(getDashboardIntegrationMode(group.id)).toBe("managed");
+
+    const first = createDashboardProfile(subject, { groupId: group.id, label: "Customer" });
+    expect(first).toMatchObject({ smtpConfig: null, step: "smtp", token: null });
+    expect(listApplications(group.id).map(({ id }) => id)).toEqual([first.application.id]);
+    expect(getDashboardIntegrationMode(group.id)).toBe("managed");
+  });
+
+  it("infers modes for legacy groups after migrating existing rows", () => {
+    const legacy = createApplicationAdmin(subject, "systemAdmin", { label: "Legacy" });
+    const profile = createApplication(subject, "systemAdmin", {
+      applicationAdminId: legacy.id,
+      label: "First",
+    });
+    getDatabase().exec("ALTER TABLE application_admins DROP COLUMN dashboard_managed");
+    resetDatabase();
+    expect(getDashboardIntegrationMode(legacy.id)).toBe("simple");
+    expect(listApplications(legacy.id)).toEqual([profile]);
+
+    const withProfiles = createApplicationAdmin(subject, "systemAdmin", { label: "Profiles" });
+    for (const label of ["First", "Second"]) {
+      createApplication(subject, "systemAdmin", { applicationAdminId: withProfiles.id, label });
+    }
+    expect(getDashboardIntegrationMode(withProfiles.id)).toBe("managed");
+
+    const adminToken = createApplicationAdminToken(subject, "systemAdmin", {
+      applicationAdminId: legacy.id,
+      label: "Admin",
+      scopes: ["manageApplications"],
+    });
+    revokeToken(subject, "systemAdmin", adminToken.id);
+    expect(getDashboardIntegrationMode(legacy.id)).toBe("managed");
+  });
+
+  it("validates labels and rolls back profile, mode and audit changes when the SMTP draft cannot be created", () => {
+    expect(() => createDashboardIntegration(subject, { label: " ", mode: "simple" })).toThrow(
+      "label is required",
+    );
+    const database = getDatabase();
+    const failDraftCreation = `
+      CREATE TEMP TRIGGER fail_setup_draft BEFORE INSERT ON dashboard_setup_drafts
+      BEGIN
+        SELECT RAISE(ABORT, 'Setup draft could not be created');
+      END
+    `;
+    const readAuditEvents = database.prepare("SELECT id FROM audit_logs");
+    database.exec(failDraftCreation);
+    expect(() => createDashboardIntegration(subject, { label: "Website", mode: "simple" })).toThrow(
+      "Setup draft could not be created",
+    );
+    expect(listApplicationAdmins()).toEqual([]);
+    expect(listApplications()).toEqual([]);
+    expect(readAuditEvents.all()).toEqual([]);
+
+    database.exec("DROP TRIGGER fail_setup_draft");
+    const { group, setup } = createDashboardIntegration(subject, {
+      label: "Website",
+      mode: "simple",
+    });
+    expect(() => createDashboardProfile(subject, { groupId: group.id, label: " " })).toThrow(
+      "label is required",
+    );
+    const originalAuditEvents = readAuditEvents.all();
+    database.exec(failDraftCreation);
+    expect(() => createDashboardProfile(subject, { groupId: group.id, label: "Second" })).toThrow(
+      "Setup draft could not be created",
+    );
+    expect(listApplications(group.id).map(({ id }) => id)).toEqual([setup.application.id]);
+    expect(getDashboardIntegrationMode(group.id)).toBe("simple");
+    expect(readAuditEvents.all()).toEqual(originalAuditEvents);
+  });
+
   it("scopes unattached drafts to their subject, expires them and allows any admin to resume an attached draft", async () => {
     const started = createDashboardDraft(subject);
     expect(listDashboardDrafts(subject)).toEqual([started.draft]);
@@ -87,6 +214,23 @@ describe("dashboard setup persistence", () => {
       .run("2000-01-01T00:00:00.000Z", expired.draft.id);
     expect(loadDashboardDraft(subject, expired.draft.id)).toBeNull();
     expect(listDashboardDrafts(subject)).toHaveLength(0);
+  });
+
+  it("starts SMTP setup for a migrated profile without an application admin", async () => {
+    const admin = createApplicationAdmin(subject, "systemAdmin", { label: "Legacy owner" });
+    const profile = createApplication(subject, "systemAdmin", {
+      applicationAdminId: admin.id,
+      label: "Legacy profile",
+    });
+    getDatabase()
+      .prepare("UPDATE applications SET application_admin_id = NULL WHERE id = ?")
+      .run(profile.id);
+
+    const setup = createDashboardDraft(subject, profile.id);
+    expect(setup.step).toBe("smtp");
+    expect(setup.application.id).toBe(profile.id);
+    expect(setup.draft.applicationAdminId).toBeNull();
+    expect(await submit(setup, { kind: "discard" })).toEqual({ setup: null });
   });
 
   it("preserves the working SMTP configuration when validation fails or the config changes in flight", async () => {

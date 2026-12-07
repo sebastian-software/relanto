@@ -21,6 +21,7 @@ import DashboardLayout, { loader as layoutLoader } from "./dashboard.layout";
 
 vi.mock("@relanto/backend", () => ({
   getApplicationSetupStatus: vi.fn(),
+  getDashboardIntegrationMode: vi.fn(() => "managed"),
   getDashboardLastSent: vi.fn(),
   getDashboardStats: vi.fn(),
   listApiFailures: vi.fn(),
@@ -29,6 +30,9 @@ vi.mock("@relanto/backend", () => ({
   listApplicationTokensByApplication: vi.fn(),
   listDashboardDrafts: vi.fn(),
   listDashboardJobs: vi.fn(),
+  mailJobStatusSchema: {
+    safeParse: (status: string) => ({ success: ["failed", "sent"].includes(status) }),
+  },
 }));
 
 vi.mock("../lib/server/auth.server", () => ({ requireSystemAdminUser: vi.fn() }));
@@ -43,7 +47,8 @@ const portal = {
   label: "Portal",
   updatedAt: timestamp,
 };
-const reports = { ...portal, id: "app_2", label: "Reports" };
+const reportsOwner = { ...owner, id: "owner_2", label: "Analytics" };
+const reports = { ...portal, applicationAdminId: reportsOwner.id, id: "app_2", label: "Reports" };
 
 function OverviewRoute(): React.JSX.Element {
   const loaderData = useLoaderData<typeof overviewLoader>();
@@ -99,7 +104,7 @@ describe("dashboard navigation", () => {
     vi.mocked(backend.getApplicationSetupStatus).mockImplementation((id) =>
       id === portal.id ? "ready" : "smtp_unverified",
     );
-    vi.mocked(backend.listApplicationAdmins).mockReturnValue([owner]);
+    vi.mocked(backend.listApplicationAdmins).mockReturnValue([owner, reportsOwner]);
     vi.mocked(backend.listApplicationTokensByApplication).mockReturnValue([]);
     vi.mocked(backend.listDashboardDrafts).mockReturnValue([]);
     vi.mocked(backend.listDashboardJobs).mockReturnValue({ jobs: [] });
@@ -154,7 +159,13 @@ describe("dashboard navigation", () => {
       path: "/jobs",
     });
 
-    expect(container.querySelector('nav [aria-current="page"]')?.textContent).toBe("Jobs");
+    expect(container.querySelector('nav [aria-current="page"]')?.textContent).toBe("Delivery jobs");
+    expect(
+      [...container.querySelectorAll('nav[aria-label="Administration"] a')].map(
+        (link) => link.textContent,
+      ),
+    ).toStrictEqual(["Overview", "Applications", "Delivery jobs", "API failures"]);
+    expect(container.querySelector("aside details summary")?.textContent).toBe("Account");
     expect(
       container.querySelector('button[aria-label="Deutsch"][aria-current="true"]'),
     ).toBeTruthy();
@@ -169,7 +180,7 @@ describe("dashboard navigation", () => {
   it("keeps status and application filters in both pagination links", async () => {
     vi.mocked(backend.listDashboardJobs).mockReturnValue({ jobs: [], nextBefore: "older|job_2" });
 
-    await render("/jobs?status=failed&applicationId=app_1&before=newer%7Cjob_1", {
+    await render("/jobs?status=failed&groupId=owner_1&applicationId=app_1&before=newer%7Cjob_1", {
       Component: JobsRoute,
       loader: jobsLoader,
       path: "/jobs",
@@ -178,13 +189,14 @@ describe("dashboard navigation", () => {
     expect(backend.listDashboardJobs).toHaveBeenCalledWith({
       applicationId: "app_1",
       before: "newer|job_1",
+      groupId: "owner_1",
       jobId: undefined,
       status: "failed",
     });
     const links = [...container.querySelectorAll('nav[aria-label="Job pages"] a')];
     expect(links.map((link) => link.getAttribute("href"))).toStrictEqual([
-      "/jobs?applicationId=app_1&status=failed",
-      "/jobs?applicationId=app_1&before=older%7Cjob_2&status=failed",
+      "/jobs?applicationId=app_1&groupId=owner_1&status=failed",
+      "/jobs?applicationId=app_1&groupId=owner_1&status=failed&before=older%7Cjob_2",
     ]);
   });
 
@@ -198,72 +210,54 @@ describe("dashboard navigation", () => {
     expect(
       attention?.querySelector('a[href="/applications/setup?applicationId=app_2"]')?.textContent,
     ).toBe("Resume setup");
-    expect(container.textContent).toContain("1 ready, 1 in setup");
+    expect(attention?.textContent).toContain("Analytics / Reports");
   });
 
-  it("applies application dropdown filters immediately and restores them on back navigation", async () => {
+  it("filters groups instantly by profile search and status and restores history", async () => {
     await render("/applications", {
       Component: ApplicationsRoute,
       loader: applicationsLoader,
       path: "/applications",
     });
 
-    expect(container.textContent).not.toContain("Apply filters");
-    const ownerFilter = container.querySelector<HTMLSelectElement>('select[name="ownerId"]');
-    const readinessFilter = container.querySelector<HTMLSelectElement>('select[name="readiness"]');
-    assert(ownerFilter);
-    assert(readinessFilter);
+    const search = container.querySelector<HTMLInputElement>('input[name="q"]');
+    const readiness = container.querySelector<HTMLSelectElement>('select[name="readiness"]');
+    assert(search);
+    assert(readiness);
+    expect(container.querySelector("table")?.textContent).toContain("Platform");
+    expect(container.querySelector("table")?.textContent).toContain("Analytics");
+    expect(container.querySelector('a[href="/applications/group/owner_1"]')).toBeTruthy();
+    expect(container.querySelector('a[href="/applications/new"]')).toBeTruthy();
 
+    readiness.focus();
     await act(async () => {
-      ownerFilter.value = owner.id;
-      ownerFilter.dispatchEvent(new Event("change", { bubbles: true }));
+      readiness.value = "ready";
+      readiness.dispatchEvent(new Event("change", { bubbles: true }));
       await Promise.resolve();
     });
-    expect(backend.listApplications).toHaveBeenLastCalledWith(owner.id);
-
-    readinessFilter.focus();
-    await act(async () => {
-      readinessFilter.value = "ready";
-      readinessFilter.dispatchEvent(new Event("change", { bubbles: true }));
-      await Promise.resolve();
-    });
-    expect(router?.state.location.search).toBe("?ownerId=owner_1&readiness=ready");
-    expect(container.querySelector("table")?.textContent).toContain("Portal");
-    expect(container.querySelector("table")?.textContent).not.toContain("Reports");
-    expect(document.activeElement).toBe(readinessFilter);
+    expect(router?.state.location.search).toBe("?readiness=ready");
+    expect(container.querySelector("table")?.textContent).toContain("Platform");
+    expect(container.querySelector("table")?.textContent).not.toContain("Analytics");
+    expect(document.activeElement).toBe(readiness);
 
     await act(async () => {
       await router?.navigate(-1);
     });
-    expect(ownerFilter.value).toBe(owner.id);
-    expect(readinessFilter.value).toBe("");
-    expect(container.querySelector("table")?.textContent).toContain("Reports");
+    expect(readiness.value).toBe("");
+    expect(container.querySelector("table")?.textContent).toContain("Analytics");
 
+    // React verfolgt kontrollierte Eingaben über den nativen Value-Setter.
     await act(async () => {
-      await router?.navigate(-1);
-    });
-    let resolveFirstLoad: (() => void) | undefined;
-    const firstLoad = new Promise<Awaited<ReturnType<typeof loadDashboardContext>>>((resolve) => {
-      resolveFirstLoad = () => {
-        resolve({ locale: "en", user });
-      };
-    });
-    vi.mocked(loadDashboardContext).mockReturnValueOnce(firstLoad);
-    await act(async () => {
-      ownerFilter.value = owner.id;
-      ownerFilter.dispatchEvent(new Event("change", { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        search,
+        "reports",
+      );
+      search.dispatchEvent(new Event("input", { bubbles: true }));
       await Promise.resolve();
     });
-    expect(router?.state.navigation.state).toBe("loading");
-    expect(ownerFilter.value).toBe(owner.id);
-
-    await act(async () => {
-      readinessFilter.value = "ready";
-      readinessFilter.dispatchEvent(new Event("change", { bubbles: true }));
-      await Promise.resolve();
-    });
-    expect(router?.state.location.search).toBe("?ownerId=owner_1&readiness=ready");
-    resolveFirstLoad?.();
+    expect(router?.state.location.search).toBe("?q=reports");
+    expect(container.querySelector("table")?.textContent).toContain("Analytics");
+    expect(container.querySelector("table")?.textContent).not.toContain("Platform");
   });
 
   it("filters applications by owner and readiness and keeps the admin's drafts resumable", async () => {
@@ -277,21 +271,44 @@ describe("dashboard navigation", () => {
         updatedAt: timestamp,
       },
     ]);
-    await render("/applications?readiness=incomplete&ownerId=owner_1", {
+    await render("/applications?readiness=incomplete&ownerId=owner_2", {
       Component: ApplicationsRoute,
       loader: applicationsLoader,
       path: "/applications",
     });
 
-    expect(backend.listApplications).toHaveBeenCalledWith(owner.id);
+    expect(backend.listApplications).toHaveBeenCalledWith();
     expect(backend.listDashboardDrafts).toHaveBeenCalledWith(user.oidcSubject);
     const table = container.querySelector("table");
-    expect(table?.textContent).toContain("Reports");
-    expect(table?.textContent).not.toContain("Portal");
-    expect(table?.querySelector('a[href="/applications/setup?applicationId=app_2"]')).toBeTruthy();
+    expect(table?.textContent).toContain("Analytics");
+    expect(table?.textContent).not.toContain("Platform");
+    expect(
+      table?.querySelector(
+        'a[href="/applications/group/owner_2?ownerId=owner_2&readiness=incomplete"]',
+      ),
+    ).toBeTruthy();
     const draftUrl = "/applications/setup?draftId=draft_1";
     expect(container.querySelector(`a[href="${draftUrl}"]`)?.textContent).toBe("Resume setup");
     const discard = container.querySelector(`form[action="${draftUrl}"]`);
     expect(discard?.querySelector('input[name="revision"]')?.getAttribute("value")).toBe("3");
+  });
+  it("keeps an existing profile without an owner accessible from filtered applications", async () => {
+    vi.mocked(backend.listApplications).mockReturnValue([
+      portal,
+      { ...reports, applicationAdminId: "null", label: "Legacy relayer" },
+    ]);
+
+    await render("/applications?q=legacy", {
+      Component: ApplicationsRoute,
+      loader: applicationsLoader,
+      path: "/applications",
+    });
+
+    const table = container.querySelector("table");
+    expect(table?.querySelector('a[href="/applications/app_2?q=legacy"]')?.textContent).toBe(
+      "Legacy relayer",
+    );
+    expect(table?.textContent).not.toContain("Platform");
+    expect(container.querySelector('a[href="/applications/new?q=legacy"]')).toBeTruthy();
   });
 });
