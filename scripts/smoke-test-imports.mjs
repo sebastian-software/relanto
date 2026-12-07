@@ -41,7 +41,7 @@ function addDependencies(source, importer) {
 }
 
 const html = await fetchSource(page);
-const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
+const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script(?:[\t\n\f\r /][^>]*)?>/gi)];
 for (const [, attributes, source] of scripts) {
   if (/\btype=["']importmap["']/i.test(attributes)) {
     for (const [specifier, url] of Object.entries(JSON.parse(source).imports ?? {})) {
