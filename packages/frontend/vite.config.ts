@@ -24,11 +24,25 @@ const buildDate = [
 ].join("");
 const appVersion = `v${buildDate}-${gitHash}`;
 
+const palamedesPlugins = palamedes();
+const routeBoundaries = palamedesPlugins.find(
+  (plugin) => plugin.name === "palamedes:react-router-route-boundaries",
+);
+// Palamedes kopiert den Routencode erst, nachdem Vite reine CSS-Imports entfernt hat.
+if (typeof routeBoundaries?.generateBundle === "function") {
+  routeBoundaries.generateBundle = {
+    order: "post",
+    handler: routeBoundaries.generateBundle,
+  };
+  // Palamedes schreibt die Routen-Fassaden nach dem Hashing um. Alte Fassaden sind immutable gecacht.
+  routeBoundaries.augmentChunkHash = () => "palamedes-after-vite-css";
+}
+
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
   },
-  plugins: [palamedes(), vanillaExtractPlugin(), reactRouter()],
+  plugins: [palamedesPlugins, vanillaExtractPlugin(), reactRouter()],
   resolve: {
     tsconfigPaths: true,
   },

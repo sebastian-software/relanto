@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Boot the freshly built container image with a minimal, production-like
-# environment and verify its health, root asset links, and favicon responses.
+# environment and verify its health, login modules, root asset links, and favicons.
 # The optional operator-assets fixture mode additionally proves that incomplete
 # read-only overlays fail fast and that a complete harmless overlay is served
 # with the expected link order and MIME types.
@@ -384,6 +384,9 @@ while true; do
 done
 
 assert_root_links
+"${CONTAINER_TOOL}" exec --interactive "${CONTAINER_NAME}" \
+  node --experimental-vm-modules --disable-warning=ExperimentalWarning --input-type=module - \
+  http://127.0.0.1:3000/login < "${PROJECT_ROOT}/scripts/smoke-test-imports.mjs"
 
 if [ "${OPERATOR_FIXTURE_MODE}" = "true" ]; then
   assert_http_asset /operator-assets/theme.css text/css
