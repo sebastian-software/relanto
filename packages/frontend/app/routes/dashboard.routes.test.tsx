@@ -1,4 +1,5 @@
 import * as backend from "@relanto/backend";
+import assert from "node:assert/strict";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -198,6 +199,71 @@ describe("dashboard navigation", () => {
       attention?.querySelector('a[href="/applications/setup?applicationId=app_2"]')?.textContent,
     ).toBe("Resume setup");
     expect(container.textContent).toContain("1 ready, 1 in setup");
+  });
+
+  it("applies application dropdown filters immediately and restores them on back navigation", async () => {
+    await render("/applications", {
+      Component: ApplicationsRoute,
+      loader: applicationsLoader,
+      path: "/applications",
+    });
+
+    expect(container.textContent).not.toContain("Apply filters");
+    const ownerFilter = container.querySelector<HTMLSelectElement>('select[name="ownerId"]');
+    const readinessFilter = container.querySelector<HTMLSelectElement>('select[name="readiness"]');
+    assert(ownerFilter);
+    assert(readinessFilter);
+
+    await act(async () => {
+      ownerFilter.value = owner.id;
+      ownerFilter.dispatchEvent(new Event("change", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(backend.listApplications).toHaveBeenLastCalledWith(owner.id);
+
+    readinessFilter.focus();
+    await act(async () => {
+      readinessFilter.value = "ready";
+      readinessFilter.dispatchEvent(new Event("change", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(router?.state.location.search).toBe("?ownerId=owner_1&readiness=ready");
+    expect(container.querySelector("table")?.textContent).toContain("Portal");
+    expect(container.querySelector("table")?.textContent).not.toContain("Reports");
+    expect(document.activeElement).toBe(readinessFilter);
+
+    await act(async () => {
+      await router?.navigate(-1);
+    });
+    expect(ownerFilter.value).toBe(owner.id);
+    expect(readinessFilter.value).toBe("");
+    expect(container.querySelector("table")?.textContent).toContain("Reports");
+
+    await act(async () => {
+      await router?.navigate(-1);
+    });
+    let resolveFirstLoad: (() => void) | undefined;
+    const firstLoad = new Promise<Awaited<ReturnType<typeof loadDashboardContext>>>((resolve) => {
+      resolveFirstLoad = () => {
+        resolve({ locale: "en", user });
+      };
+    });
+    vi.mocked(loadDashboardContext).mockReturnValueOnce(firstLoad);
+    await act(async () => {
+      ownerFilter.value = owner.id;
+      ownerFilter.dispatchEvent(new Event("change", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(router?.state.navigation.state).toBe("loading");
+    expect(ownerFilter.value).toBe(owner.id);
+
+    await act(async () => {
+      readinessFilter.value = "ready";
+      readinessFilter.dispatchEvent(new Event("change", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(router?.state.location.search).toBe("?ownerId=owner_1&readiness=ready");
+    resolveFirstLoad?.();
   });
 
   it("filters applications by owner and readiness and keeps the admin's drafts resumable", async () => {
