@@ -1,4 +1,4 @@
-import { t } from "@palamedes/core/macro";
+import { plural, t } from "@palamedes/core/macro";
 import {
   getApplicationSetupStatus,
   getDashboardLastSent,
@@ -7,11 +7,12 @@ import {
   listApplicationTokensByApplication,
   listDashboardDrafts,
 } from "@relanto/backend";
-import { Form, Link } from "react-router";
+import { Form, Link, useLocation, useNavigation, useSearchParams } from "react-router";
 
 import type { Route } from "./+types/dashboard.applications";
 
 import { buildPageMeta } from "../lib/i18n/meta";
+import { field } from "../styles/primitives.css";
 import { buttonVariants, selectControl } from "./dashboard.css";
 import { loadDashboardContext } from "./dashboard.data.server";
 import {
@@ -55,7 +56,7 @@ export async function loader({ request }: Route.LoaderArgs) {
       lastSent: getDashboardLastSent(application.id),
     }));
   const drafts = listDashboardDrafts(user.oidcSubject);
-  return { applications, drafts, locale, ownerId, owners, readiness };
+  return { applications, drafts, locale, owners };
 }
 
 type ApplicationsData = Route.ComponentProps["loaderData"];
@@ -104,9 +105,65 @@ function Drafts({
   );
 }
 
-export default function Applications({ loaderData }: Route.ComponentProps): React.JSX.Element {
-  const { applications, drafts, locale, ownerId, owners, readiness } = loaderData;
+function ApplicationFilters({ owners }: Pick<ApplicationsData, "owners">): React.JSX.Element {
+  const { pathname } = useLocation();
+  const navigation = useNavigation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filters =
+    navigation.location?.pathname === pathname
+      ? new URLSearchParams(navigation.location.search)
+      : searchParams;
+  const ownerId = filters.get("ownerId") ?? "";
+  const readiness = filters.get("readiness") ?? "";
 
+  function updateFilter(name: "ownerId" | "readiness", value: string): void {
+    const next = new URLSearchParams(filters);
+    if (value === "") next.delete(name);
+    else next.set(name, value);
+    setSearchParams(next, { preventScrollReset: true });
+  }
+
+  return (
+    <div className={row}>
+      <label className={field}>
+        {t`Owner`}
+        <select
+          className={selectControl}
+          name="ownerId"
+          onChange={(event) => {
+            updateFilter("ownerId", event.currentTarget.value);
+          }}
+          value={ownerId}
+        >
+          <option value="">{t`All owners`}</option>
+          {owners.map((owner) => (
+            <option key={owner.id} value={owner.id}>
+              {owner.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={field}>
+        {t`Setup`}
+        <select
+          className={selectControl}
+          name="readiness"
+          onChange={(event) => {
+            updateFilter("readiness", event.currentTarget.value);
+          }}
+          value={readiness}
+        >
+          <option value="">{t`All statuses`}</option>
+          <option value="ready">{t`Ready`}</option>
+          <option value="incomplete">{t`In setup`}</option>
+        </select>
+      </label>
+    </div>
+  );
+}
+
+export default function Applications({ loaderData }: Route.ComponentProps): React.JSX.Element {
+  const { applications, drafts, locale, owners } = loaderData;
   return (
     <>
       <header className={heading}>
@@ -114,32 +171,14 @@ export default function Applications({ loaderData }: Route.ComponentProps): Reac
         <Link className={buttonVariants.primary} to={setupHref()}>{t`Set up an application`}</Link>
       </header>
       <Drafts drafts={drafts} locale={locale} owners={owners} />
-      <Form className={row} key={`${ownerId}|${readiness}`} method="get">
-        <label>
-          {t`Owner`}{" "}
-          <select className={selectControl} defaultValue={ownerId} name="ownerId">
-            <option value="">{t`All owners`}</option>
-            {owners.map((owner) => (
-              <option key={owner.id} value={owner.id}>
-                {owner.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t`Setup`}{" "}
-          <select className={selectControl} defaultValue={readiness} name="readiness">
-            <option value="">{t`All statuses`}</option>
-            <option value="ready">{t`Ready`}</option>
-            <option value="incomplete">{t`In setup`}</option>
-          </select>
-        </label>
-        <button className={buttonVariants.secondary} type="submit">{t`Apply filters`}</button>
-      </Form>
+      <ApplicationFilters owners={owners} />
       <section className={card}>
-        {applications.length === 0 ? (
-          <p>{t`No applications match these filters.`}</p>
-        ) : (
+        <p className={muted} role="status">
+          {applications.length === 0
+            ? t`No applications match these filters.`
+            : plural(applications.length, { one: "# application", other: "# applications" })}
+        </p>
+        {applications.length > 0 ? (
           <div className={tableScroll}>
             <table className={table}>
               <thead>
@@ -189,7 +228,7 @@ export default function Applications({ loaderData }: Route.ComponentProps): Reac
               </tbody>
             </table>
           </div>
-        )}
+        ) : null}
       </section>
     </>
   );
