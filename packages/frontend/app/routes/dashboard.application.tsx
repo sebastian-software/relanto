@@ -1,8 +1,10 @@
+/* eslint-disable compat/compat -- URLs werden auf dem Node-Server ausgewertet. */
 import { t } from "@palamedes/core/macro";
 import {
   getApplicationAdminById,
   getApplicationSetupStatus,
   getDashboardApplication,
+  getDashboardLastSent,
   getSendRateLimitPerMinute,
   getSmtpConfigByApplicationId,
   listApplicationTokensByApplication,
@@ -14,12 +16,32 @@ import type { Route } from "./+types/dashboard.application";
 import type { DashboardActionData } from "./dashboard.shared";
 
 import { buildPageMeta } from "../lib/i18n/meta";
+import {
+  ApplicationSectionNavigation,
+  getSendingProfileSection,
+  ProfileFacts,
+} from "./dashboard.application-detail";
 import { buttonVariants } from "./dashboard.css";
 import { loadDashboardContext } from "./dashboard.data.server";
-import { heading, muted, pageTitle, row, stack, textLink } from "./dashboard.layout.css";
-import { setupHref } from "./dashboard.links";
+import {
+  card,
+  disclosure,
+  heading,
+  muted,
+  pageTitle,
+  row,
+  stack,
+  textLink,
+} from "./dashboard.layout.css";
+import {
+  applicationGroupHref,
+  applicationHref,
+  applicationListFilters,
+  applicationListHref,
+  setupHref,
+} from "./dashboard.links";
 import { Readiness } from "./dashboard.readiness";
-import { ApplicationSections } from "./dashboard.view";
+import { ApplicationSections, formatTimestamp } from "./dashboard.view";
 
 const RECENT_JOBS_LIMIT = 5;
 
@@ -32,6 +54,8 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
 export async function loader({ params, request }: Route.LoaderArgs) {
   const { locale } = await loadDashboardContext(request);
   const { applicationId } = params;
+  const search = new URL(request.url).searchParams;
+  const section = getSendingProfileSection(search.get("section"));
   try {
     const application = getDashboardApplication(applicationId);
     return {
@@ -40,9 +64,18 @@ export async function loader({ params, request }: Route.LoaderArgs) {
         config: getSmtpConfigByApplicationId(applicationId),
         tokens: listApplicationTokensByApplication(applicationId),
       },
-      jobs: listDashboardJobs({ applicationId }).jobs.slice(0, RECENT_JOBS_LIMIT),
+      filters: applicationListFilters(search),
+      jobs:
+        section === "jobs"
+          ? listDashboardJobs({ applicationId }).jobs.slice(0, RECENT_JOBS_LIMIT)
+          : [],
+      lastSent: getDashboardLastSent(applicationId),
       locale,
-      ownerLabel: getApplicationAdminById(application.applicationAdminId).label,
+      ownerLabel:
+        application.applicationAdminId === "null"
+          ? undefined
+          : getApplicationAdminById(application.applicationAdminId).label,
+      section,
       smtpConfigDefaults: { sendRateLimitPerMinute: getSendRateLimitPerMinute() },
       status: getApplicationSetupStatus(applicationId),
     };
@@ -61,12 +94,47 @@ export default function Application({
 }: Pick<Route.ComponentProps, "loaderData"> & {
   actionData?: DashboardActionData;
 }): React.JSX.Element {
-  const { application, jobs, locale, ownerLabel, smtpConfigDefaults, status } = loaderData;
+  const {
+    application,
+    filters,
+    jobs,
+    lastSent,
+    locale,
+    ownerLabel,
+    section,
+    smtpConfigDefaults,
+    status,
+  } = loaderData;
+  const sections = (
+    <ApplicationSections
+      actionData={actionData}
+      application={application}
+      jobs={jobs}
+      locale={locale}
+      section={section}
+      smtpConfigDefaults={smtpConfigDefaults}
+    />
+  );
 
   return (
     <>
       <header className={stack}>
-        <Link className={textLink} to="/applications">{t`Applications`}</Link>
+        <nav aria-label={t`Breadcrumb`} className={row}>
+          <Link className={textLink} to={applicationListHref(filters)}>
+            {t`Applications`}
+          </Link>
+          {ownerLabel === undefined ? null : (
+            <>
+              <span aria-hidden="true">/</span>
+              <Link
+                className={textLink}
+                to={applicationGroupHref(application.applicationAdminId, "profiles", filters)}
+              >
+                {ownerLabel}
+              </Link>
+            </>
+          )}
+        </nav>
         <div className={heading}>
           <div className={row}>
             <h1 className={pageTitle}>{application.label}</h1>
@@ -79,17 +147,37 @@ export default function Application({
             {status === "ready" || status === "test_pending" ? t`Send test email` : t`Resume setup`}
           </Link>
         </div>
-        <span className={muted}>
-          <code>{application.id}</code> · <Link to="/owners">{ownerLabel}</Link>
-        </span>
+        <ApplicationSectionNavigation
+          getHref={(value) => applicationHref(application.id, value, filters)}
+          selected={section}
+        />
       </header>
-      <ApplicationSections
-        actionData={actionData}
-        application={application}
-        jobs={jobs}
-        locale={locale}
-        smtpConfigDefaults={smtpConfigDefaults}
-      />
+      <section className={`${card} ${stack}`}>
+        {section === "overview" ? (
+          <>
+            <ProfileFacts
+              activeTokens={
+                application.tokens.filter((token) => token.revokedAt === undefined).length
+              }
+              lastSent={lastSent === undefined ? "—" : formatTimestamp(lastSent, locale)}
+              smtpHost={application.config?.host}
+              status={status}
+            />
+            <span className={muted}>
+              <code>{application.id}</code>
+            </span>
+            <details
+              className={disclosure}
+              open={actionData?.intent === "renameApplication" || undefined}
+            >
+              <summary>{t`Sending profile settings`}</summary>
+              <div>{sections}</div>
+            </details>
+          </>
+        ) : (
+          sections
+        )}
+      </section>
     </>
   );
 }

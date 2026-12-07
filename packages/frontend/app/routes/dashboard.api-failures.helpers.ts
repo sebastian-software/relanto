@@ -29,80 +29,74 @@ export type LoaderData = {
   failures: ApiRequestFailure[];
   filters: RawFilters;
   locale: Locale;
+  profiles: { href: string; id: string; label: string }[];
 };
 
-function parseHttpStatus(value: null | string): number | undefined {
-  if (value === null || value.length === 0) {
-    return undefined;
-  }
-
-  const parsed = Number(value);
-
-  if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed < 100 || parsed > 599) {
-    return undefined;
-  }
-
-  return parsed;
+export function parseHttpStatus(value: string): number | undefined {
+  const status = Number(value);
+  return Number.isInteger(status) && status >= 100 && status <= 599 && String(status) === value
+    ? status
+    : undefined;
 }
 
-function parseReasonCategory(value: null | string): ApiFailureReason | undefined {
-  if (value === null || value.length === 0) {
+export function parseTimestamp(value: string): string | undefined {
+  const localClock = value.slice(0, 16);
+  const calendar = Date.parse(`${localClock}:00Z`);
+  if (!Number.isFinite(calendar) || new Date(calendar).toISOString().slice(0, 16) !== localClock) {
     return undefined;
   }
-
-  return REASON_VALUES.find((reason) => reason === value);
+  const offset = value.at(-6);
+  if (!value.endsWith("Z") && offset !== "+" && offset !== "-") return undefined;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : undefined;
 }
 
-function parseTimestamp(value: null | string): string | undefined {
-  if (value === null || value.length === 0) {
-    return undefined;
+function readFilters(parameters: URLSearchParams): RawFilters {
+  const read = (key: string) => (parameters.get(key) ?? "").trim();
+  return {
+    applicationId: read("applicationId"),
+    fromTimestamp: read("from"),
+    httpStatus: read("httpStatus"),
+    reasonCategory: read("reasonCategory"),
+    toTimestamp: read("to"),
+  };
+}
+
+function findInvalidFilters(raw: RawFilters, filter: ListApiFailuresFilter): string[] {
+  const values = [
+    ["from", raw.fromTimestamp, filter.fromTimestamp],
+    ["to", raw.toTimestamp, filter.toTimestamp],
+    ["httpStatus", raw.httpStatus, filter.httpStatus],
+    ["reasonCategory", raw.reasonCategory, filter.reasonCategory],
+  ] as const;
+  const invalid: string[] = values
+    .filter(([, value, parsed]) => value !== "" && parsed === undefined)
+    .map(([name]) => name);
+  if (
+    filter.fromTimestamp !== undefined &&
+    filter.toTimestamp !== undefined &&
+    filter.fromTimestamp > filter.toTimestamp
+  ) {
+    invalid.push("range");
   }
-
-  const trimmed = value.trim();
-
-  if (trimmed.length === 0) {
-    return undefined;
-  }
-
-  const parsed = Date.parse(trimmed);
-
-  if (!Number.isFinite(parsed)) {
-    return undefined;
-  }
-
-  return new Date(parsed).toISOString();
+  return invalid;
 }
 
 export function parseFilters(url: URL): {
   filter: ListApiFailuresFilter;
+  invalid: string[];
   raw: RawFilters;
 } {
-  const parameters = url.searchParams;
-  const applicationId = (parameters.get("applicationId") ?? "").trim();
-  const httpStatusRaw = (parameters.get("httpStatus") ?? "").trim();
-  const reasonCategoryRaw = (parameters.get("reasonCategory") ?? "").trim();
-  const fromRaw = (parameters.get("from") ?? "").trim();
-  const toRaw = (parameters.get("to") ?? "").trim();
-
+  const raw = readFilters(url.searchParams);
   const filter: ListApiFailuresFilter = {
-    applicationId: applicationId.length > 0 ? applicationId : undefined,
-    fromTimestamp: parseTimestamp(fromRaw),
-    httpStatus: parseHttpStatus(httpStatusRaw),
+    applicationId: raw.applicationId || undefined,
+    fromTimestamp: parseTimestamp(raw.fromTimestamp),
+    httpStatus: parseHttpStatus(raw.httpStatus),
     limit: DEFAULT_LIMIT,
-    reasonCategory: parseReasonCategory(reasonCategoryRaw),
-    toTimestamp: parseTimestamp(toRaw),
+    reasonCategory: REASON_VALUES.find((reason) => reason === raw.reasonCategory),
+    toTimestamp: parseTimestamp(raw.toTimestamp),
   };
-
-  return {
-    filter,
-    raw: {
-      applicationId,
-      fromTimestamp: fromRaw,
-      httpStatus: httpStatusRaw,
-      reasonCategory: reasonCategoryRaw,
-      toTimestamp: toRaw,
-    },
-  };
+  return { filter, invalid: findInvalidFilters(raw, filter), raw };
 }
 
 export function getReasonLabel(reason: ApiFailureReason): string {

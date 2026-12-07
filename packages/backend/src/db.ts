@@ -1094,6 +1094,12 @@ function configureConnection(databaseInstance: DatabaseSync): void {
 function migrateDashboardSetupSchema(databaseInstance: DatabaseSync): void {
   databaseInstance
     .transaction(() => {
+      if (!hasColumn(databaseInstance, "application_admins", "dashboard_managed")) {
+        execute(
+          databaseInstance,
+          "ALTER TABLE application_admins ADD COLUMN dashboard_managed INTEGER NOT NULL DEFAULT 0 CHECK (dashboard_managed IN (0, 1))",
+        );
+      }
       if (!hasColumn(databaseInstance, "applications", "external_reference")) {
         execute(databaseInstance, "ALTER TABLE applications ADD COLUMN external_reference TEXT");
       }

@@ -81,7 +81,8 @@ import {
   PrimaryButton,
 } from "./dashboard.form-primitives";
 import { disclosure } from "./dashboard.layout.css";
-import { applicationHref, jobsHref } from "./dashboard.links";
+import { applicationGroupHref, applicationHref, jobsHref } from "./dashboard.links";
+import { compactOperationsTable } from "./dashboard.operations-table.css";
 import {
   CREATE_ADMIN_FORM_KEY,
   type DashboardActionData,
@@ -400,13 +401,17 @@ export function CreateOwnerForm({
 export function JobTable({
   actionData,
   applications,
+  groups,
   jobs,
   locale,
+  sentTimes = false,
 }: {
   actionData: DashboardActionData | undefined;
-  applications: { id: string; label: string }[];
+  applications: { applicationAdminId?: string; id: string; label: string }[];
+  groups?: { id: string; label: string; showProfiles?: boolean }[];
   jobs: DashboardJob[];
   locale: Locale;
+  sentTimes?: boolean;
 }): React.JSX.Element {
   const jobsState = getFormState(actionData, JOBS_FORM_KEY);
   const [expandedErrorJobIds, setExpandedErrorJobIds] = useState(new Set<string>());
@@ -419,17 +424,19 @@ export function JobTable({
       />
       {jobs.length > 0 ? (
         <div className={jobsWrap}>
-          <table className={jobsTable}>
-            <thead>
-              <tr className={tableHead}>
-                <TableHeader>{t`Application`}</TableHeader>
-                <TableHeader>{t`Subject`}</TableHeader>
-                <TableHeader>{t`Status`}</TableHeader>
-                <TableHeader>{t`Created`}</TableHeader>
-                <TableHeader>{t`Actions`}</TableHeader>
+          <table className={`${jobsTable} ${compactOperationsTable}`} role="table">
+            <thead role="rowgroup">
+              <tr className={tableHead} role="row">
+                <TableHeader role="columnheader">
+                  {groups ? t`Application / sending profile` : t`Sending profile`}
+                </TableHeader>
+                <TableHeader role="columnheader">{t`Subject`}</TableHeader>
+                <TableHeader role="columnheader">{t`Status`}</TableHeader>
+                <TableHeader role="columnheader">{sentTimes ? t`Sent at` : t`Created`}</TableHeader>
+                <TableHeader role="columnheader">{t`Actions`}</TableHeader>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {jobs.map((job) => {
                 const hasError =
                   (job.status === "failed" || job.status === "delivery_uncertain") && job.lastError;
@@ -441,12 +448,26 @@ export function JobTable({
                 const linkedApplication = applications.find(
                   (application) => application.id === job.applicationId,
                 );
+                const linkedGroup = groups?.find(
+                  ({ id }) => id === linkedApplication?.applicationAdminId,
+                );
 
                 return (
                   <Fragment key={job.id}>
-                    <tr className={tableRow} id={`job-${job.id}`}>
-                      <TableCell>
-                        {linkedApplication ? (
+                    <tr className={tableRow} id={`job-${job.id}`} role="row">
+                      <TableCell role="cell">
+                        {linkedGroup ? (
+                          <div>
+                            <Link
+                              className={applicationLinkButton}
+                              to={applicationGroupHref(linkedGroup.id)}
+                            >
+                              {linkedGroup.label}
+                            </Link>
+                          </div>
+                        ) : null}
+                        {linkedApplication &&
+                        (linkedGroup === undefined || linkedGroup.showProfiles === true) ? (
                           <Link
                             className={applicationLinkButton}
                             to={applicationHref(linkedApplication.id)}
@@ -455,13 +476,20 @@ export function JobTable({
                           </Link>
                         ) : null}
                       </TableCell>
-                      <TableCell>
-                        {job.subject}
+                      <TableCell role="cell">
+                        {job.detailsUnavailable === true ? (
+                          <>
+                            {t`Job details no longer retained`}
+                            <div className={fieldHint}>{job.id}</div>
+                          </>
+                        ) : (
+                          job.subject
+                        )}
                         {job.purpose === "admin_test" ? (
                           <div className={fieldHint}>{t`Test mail`}</div>
                         ) : null}
                       </TableCell>
-                      <TableCell>
+                      <TableCell role="cell">
                         <span className={statusPill}>{getJobStatusLabel(job.status)}</span>
                         {hasError ? (
                           <button
@@ -490,34 +518,41 @@ export function JobTable({
                           </p>
                         ) : null}
                       </TableCell>
-                      <TableCell>{formatTimestamp(job.createdAt, locale)}</TableCell>
-                      <TableCell>
-                        <div className={actionRow}>
-                          {getJobActions(job.status)
-                            .filter(
-                              ({ intent }) =>
-                                job.purpose !== "admin_test" || intent === "deleteJob",
-                            )
-                            .map((jobAction) => (
-                              <InlineJobForm
-                                confirmationMessage={
-                                  jobAction.intent === "deleteJob"
-                                    ? t`Do you really want to delete this job? This action cannot be undone.`
-                                    : undefined
-                                }
-                                formKey={JOBS_FORM_KEY}
-                                intent={jobAction.intent}
-                                jobId={job.id}
-                                key={`${job.id}:${jobAction.intent}`}
-                                label={jobAction.label}
-                              />
-                            ))}
-                        </div>
+                      <TableCell role="cell">
+                        {formatTimestamp(
+                          sentTimes ? (job.sentAt ?? job.createdAt) : job.createdAt,
+                          locale,
+                        )}
+                      </TableCell>
+                      <TableCell role="cell">
+                        {["cancelled", "sent"].includes(job.status) ? null : (
+                          <div className={actionRow}>
+                            {getJobActions(job.status)
+                              .filter(
+                                ({ intent }) =>
+                                  job.purpose !== "admin_test" || intent === "deleteJob",
+                              )
+                              .map((jobAction) => (
+                                <InlineJobForm
+                                  confirmationMessage={
+                                    jobAction.intent === "deleteJob"
+                                      ? t`Do you really want to delete this job? This action cannot be undone.`
+                                      : undefined
+                                  }
+                                  formKey={JOBS_FORM_KEY}
+                                  intent={jobAction.intent}
+                                  jobId={job.id}
+                                  key={`${job.id}:${jobAction.intent}`}
+                                  label={jobAction.label}
+                                />
+                              ))}
+                          </div>
+                        )}
                       </TableCell>
                     </tr>
                     {hasError && isErrorExpanded ? (
-                      <tr className={tableRow}>
-                        <td colSpan={5} id={`job-error-${job.id}`}>
+                      <tr className={tableRow} role="row">
+                        <td colSpan={5} id={`job-error-${job.id}`} role="cell">
                           <dl className={formNoticeDiagnostics}>
                             <div className={formNoticeDiagnosticRow}>
                               <dt className={formNoticeDiagnosticLabel}>{t`Error`}</dt>
@@ -592,49 +627,106 @@ export function AdminCard({
 
       {isOpen ? (
         <>
-          <div className={sectionStack}>
-            <h3 className={subTitle}>{t`Rename`}</h3>
-            <RenameForm
-              actionData={actionData}
-              currentLabel={admin.label}
-              formKey={getFormKeyForRenameAdmin(admin.id)}
-              hiddenInputName="applicationAdminId"
-              hiddenInputValue={admin.id}
-              intent="renameApplicationAdmin"
-              key={`${getFormResetKey(actionData, getFormKeyForRenameAdmin(admin.id))}|${admin.label}`}
-            />
-          </div>
-          <div className={sectionStack}>
-            <div className={subPanel}>
-              <h3 className={subTitle}>{t`Issue admin token`}</h3>
-              <p className={fieldHint}>
-                {t`Use admin tokens for configuration work across the assigned applications.`}
-              </p>
-              <TokenForm
-                actionData={actionData}
-                formKey={getFormKeyForAdminTokenForm(admin.id)}
-                intent="createApplicationAdminToken"
-                key={getFormResetKey(actionData, getFormKeyForAdminTokenForm(admin.id))}
-                ownerFieldName="applicationAdminId"
-                ownerId={admin.id}
-                scopes={["manageApplications", "manageTokens", "readStatus", "validate"]}
-              />
-            </div>
-          </div>
-
-          <div className={sectionStack}>
-            <h3 className={subTitle}>{t`Admin tokens`}</h3>
-            <TokenList
-              actionData={actionData}
-              allowedScopes={["manageApplications", "manageTokens", "readStatus", "validate"]}
-              formKey={getFormKeyForAdminTokenList(admin.id)}
-              locale={locale}
-              tokens={admin.tokens}
-            />
-          </div>
+          <AdminNameForm actionData={actionData} admin={admin} />
+          <AdminManagement actionData={actionData} admin={admin} locale={locale} />
         </>
       ) : null}
     </section>
+  );
+}
+
+export function AdminNameForm({
+  actionData,
+  admin,
+}: {
+  actionData: DashboardActionData | undefined;
+  admin: Pick<DashboardAdminSummary, "id" | "label">;
+}): React.JSX.Element {
+  const formKey = getFormKeyForRenameAdmin(admin.id);
+  return (
+    <div className={sectionStack}>
+      <h3 className={subTitle}>{t`Rename`}</h3>
+      <RenameForm
+        actionData={actionData}
+        currentLabel={admin.label}
+        formKey={formKey}
+        hiddenInputName="applicationAdminId"
+        hiddenInputValue={admin.id}
+        intent="renameApplicationAdmin"
+        key={`${getFormResetKey(actionData, formKey)}|${admin.label}`}
+      />
+    </div>
+  );
+}
+
+const managementScopes = ["manageApplications", "manageTokens", "readStatus", "validate"] as const;
+
+export function AdminManagement({
+  actionData,
+  admin,
+  locale,
+  managedApplication,
+}: {
+  actionData: DashboardActionData | undefined;
+  admin: Pick<DashboardAdminSummary, "id" | "tokens">;
+  locale: Locale;
+  managedApplication?: boolean;
+}): React.JSX.Element {
+  const formKey = getFormKeyForAdminTokenForm(admin.id);
+  return (
+    <>
+      <div className={sectionStack}>
+        <div className={subPanel}>
+          <h3 className={subTitle}>
+            {managedApplication ? t`Issue management token` : t`Issue admin token`}
+          </h3>
+          <p className={fieldHint}>
+            {managedApplication
+              ? t`Management tokens apply to this application and its sending profiles. Use a profile’s API token to send emails.`
+              : t`Use admin tokens for configuration work across the assigned applications.`}
+          </p>
+          <TokenForm
+            actionData={actionData}
+            formKey={formKey}
+            intent="createApplicationAdminToken"
+            key={getFormResetKey(actionData, formKey)}
+            ownerFieldName="applicationAdminId"
+            ownerId={admin.id}
+            scopes={[...managementScopes]}
+          />
+        </div>
+      </div>
+      <div className={sectionStack}>
+        <h3 className={subTitle}>{managedApplication ? t`Management tokens` : t`Admin tokens`}</h3>
+        <TokenList
+          actionData={actionData}
+          allowedScopes={[...managementScopes]}
+          formKey={getFormKeyForAdminTokenList(admin.id)}
+          locale={locale}
+          tokens={admin.tokens}
+        />
+      </div>
+    </>
+  );
+}
+
+function ApplicationDisclosure({
+  children,
+  expanded,
+  isSection,
+  summary,
+}: {
+  children: React.ReactNode;
+  expanded: boolean;
+  isSection: boolean;
+  summary: React.ReactNode;
+}): React.JSX.Element {
+  if (isSection) return <>{children}</>;
+  return (
+    <details className={disclosure} open={expanded || undefined}>
+      <summary>{summary}</summary>
+      {children}
+    </details>
   );
 }
 
@@ -643,6 +735,7 @@ export function ApplicationSections({
   application,
   jobs,
   locale,
+  section,
   smtpConfigDefaults,
 }: {
   actionData: DashboardActionData | undefined;
@@ -650,6 +743,7 @@ export function ApplicationSections({
     DashboardApplicationSummary & { externalReference: null | string };
   jobs: Parameters<typeof JobTable>[0]["jobs"];
   locale: Locale;
+  section?: "api-tokens" | "jobs" | "overview" | "smtp";
   smtpConfigDefaults: { sendRateLimitPerMinute: number };
 }): React.JSX.Element {
   const profileKey = getFormKeyForRenameApplication(application.id);
@@ -664,96 +758,118 @@ export function ApplicationSections({
 
   return (
     <div className={sectionStack}>
-      <details className={disclosure} open={activeFormKey === profileKey || undefined}>
-        <summary>{t`Profile`}</summary>
-        <div>
-          <RenameForm
-            actionData={actionData}
-            currentLabel={application.label}
-            externalReference={application.externalReference ?? ""}
-            formKey={getFormKeyForRenameApplication(application.id)}
-            hiddenInputName="applicationId"
-            hiddenInputValue={application.id}
-            intent="renameApplication"
-            key={`${getFormResetKey(actionData, getFormKeyForRenameApplication(application.id))}|${application.label}`}
-          />
-        </div>
-      </details>
-      <details className={disclosure} open={activeFormKey === smtpKey || undefined}>
-        <summary>
-          {t`SMTP`}
-          {application.config ? (
-            <span>
-              {application.config.host}:{application.config.port}
-            </span>
-          ) : null}
-        </summary>
-        <div>
-          {application.config ? (
-            <div className={actionRow}>
-              <LockConfigForm
-                configId={application.config.id}
-                formKey={getFormKeyForConfig(application.id)}
-                locked={Boolean(application.config.lockedAt)}
-              />
-              {application.config.lockedAt ? (
-                <span className={tokenStatus}>{t`Locked since ${lockedSince}`}</span>
-              ) : null}
-            </div>
-          ) : null}
-
-          {application.config?.lockedAt ? null : (
-            <ConfigForm
+      {section === undefined || section === "overview" ? (
+        <ApplicationDisclosure
+          expanded={activeFormKey === profileKey}
+          isSection={section !== undefined}
+          summary={t`Profile`}
+        >
+          <div>
+            <RenameForm
               actionData={actionData}
-              applicationId={application.id}
-              config={application.config}
-              smtpConfigDefaults={smtpConfigDefaults}
+              currentLabel={application.label}
+              externalReference={application.externalReference ?? ""}
+              formKey={getFormKeyForRenameApplication(application.id)}
+              hiddenInputName="applicationId"
+              hiddenInputValue={application.id}
+              intent="renameApplication"
+              key={`${getFormResetKey(actionData, getFormKeyForRenameApplication(application.id))}|${application.label}`}
             />
-          )}
-          {application.config?.lockedAt ? (
-            <FormNotice {...getFormState(actionData, smtpKey)} tone={actionData?.notice?.tone} />
-          ) : null}
-        </div>
-      </details>
-      <details className={disclosure} open={tokenKeys.includes(activeFormKey) || undefined}>
-        <summary>{t`Tokens`}</summary>
-        <div className={sectionStack}>
-          <TokenForm
-            actionData={actionData}
-            disabled={!application.config || Boolean(application.config.lockedAt)}
-            disabledMessage={
-              application.config?.lockedAt
-                ? t`Token creation is blocked while the SMTP configuration is locked.`
-                : t`Create and save the SMTP configuration before issuing an application token.`
-            }
-            formKey={getFormKeyForApplicationTokenForm(application.id)}
-            intent="createApplicationToken"
-            key={getFormResetKey(actionData, getFormKeyForApplicationTokenForm(application.id))}
-            ownerFieldName="applicationId"
-            ownerId={application.id}
-            scopes={["send", "readStatus", "readConfig", "validate"]}
-          />
-          <TokenList
-            actionData={actionData}
-            allowedScopes={["send", "readStatus", "readConfig", "validate"]}
-            formKey={getFormKeyForApplicationTokenList(application.id)}
-            locale={locale}
-            tokens={application.tokens}
-          />
-        </div>
-      </details>
-      <details className={disclosure} open={activeFormKey === JOBS_FORM_KEY || undefined}>
-        <summary>{t`Recent jobs`}</summary>
-        <div className={sectionStack}>
-          <Link to={jobsHref({ applicationId: application.id })}>{t`Open in Jobs`}</Link>
-          <JobTable
-            actionData={actionData}
-            applications={[application]}
-            jobs={jobs}
-            locale={locale}
-          />
-        </div>
-      </details>
+          </div>
+        </ApplicationDisclosure>
+      ) : null}
+      {section === undefined || section === "smtp" ? (
+        <ApplicationDisclosure
+          expanded={activeFormKey === smtpKey}
+          isSection={section !== undefined}
+          summary={
+            <>
+              {t`SMTP`}
+              {application.config ? (
+                <span>
+                  {application.config.host}:{application.config.port}
+                </span>
+              ) : null}
+            </>
+          }
+        >
+          <div>
+            {application.config ? (
+              <div className={actionRow}>
+                <LockConfigForm
+                  configId={application.config.id}
+                  formKey={getFormKeyForConfig(application.id)}
+                  locked={Boolean(application.config.lockedAt)}
+                />
+                {application.config.lockedAt ? (
+                  <span className={tokenStatus}>{t`Locked since ${lockedSince}`}</span>
+                ) : null}
+              </div>
+            ) : null}
+
+            {application.config?.lockedAt ? null : (
+              <ConfigForm
+                actionData={actionData}
+                applicationId={application.id}
+                config={application.config}
+                smtpConfigDefaults={smtpConfigDefaults}
+              />
+            )}
+            {application.config?.lockedAt ? (
+              <FormNotice {...getFormState(actionData, smtpKey)} tone={actionData?.notice?.tone} />
+            ) : null}
+          </div>
+        </ApplicationDisclosure>
+      ) : null}
+      {section === undefined || section === "api-tokens" ? (
+        <ApplicationDisclosure
+          expanded={tokenKeys.includes(activeFormKey)}
+          isSection={section !== undefined}
+          summary={t`Tokens`}
+        >
+          <div className={sectionStack}>
+            <TokenForm
+              actionData={actionData}
+              disabled={!application.config || Boolean(application.config.lockedAt)}
+              disabledMessage={
+                application.config?.lockedAt
+                  ? t`Token creation is blocked while the SMTP configuration is locked.`
+                  : t`Create and save the SMTP configuration before issuing an application token.`
+              }
+              formKey={getFormKeyForApplicationTokenForm(application.id)}
+              intent="createApplicationToken"
+              key={getFormResetKey(actionData, getFormKeyForApplicationTokenForm(application.id))}
+              ownerFieldName="applicationId"
+              ownerId={application.id}
+              scopes={["send", "readStatus", "readConfig", "validate"]}
+            />
+            <TokenList
+              actionData={actionData}
+              allowedScopes={["send", "readStatus", "readConfig", "validate"]}
+              formKey={getFormKeyForApplicationTokenList(application.id)}
+              locale={locale}
+              tokens={application.tokens}
+            />
+          </div>
+        </ApplicationDisclosure>
+      ) : null}
+      {section === undefined || section === "jobs" ? (
+        <ApplicationDisclosure
+          expanded={activeFormKey === JOBS_FORM_KEY}
+          isSection={section !== undefined}
+          summary={t`Recent jobs`}
+        >
+          <div className={sectionStack}>
+            <Link to={jobsHref({ applicationId: application.id })}>{t`Open in Jobs`}</Link>
+            <JobTable
+              actionData={actionData}
+              applications={[application]}
+              jobs={jobs}
+              locale={locale}
+            />
+          </div>
+        </ApplicationDisclosure>
+      ) : null}
     </div>
   );
 }
@@ -1667,14 +1783,30 @@ function InlineJobForm({
   );
 }
 
-function TableHeader({ children }: { children: React.ReactNode }): React.JSX.Element {
+function TableHeader({
+  children,
+  role,
+}: {
+  children: React.ReactNode;
+  role?: "columnheader";
+}): React.JSX.Element {
   return (
-    <th className={tableHeaderCell} scope="col">
+    <th className={tableHeaderCell} role={role} scope="col">
       {children}
     </th>
   );
 }
 
-function TableCell({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return <td className={tableCell}>{children}</td>;
+function TableCell({
+  children,
+  role,
+}: {
+  children: React.ReactNode;
+  role?: "cell";
+}): React.JSX.Element {
+  return (
+    <td className={tableCell} role={role}>
+      {children}
+    </td>
+  );
 }

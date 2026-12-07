@@ -14,6 +14,8 @@ vi.mock("@relanto/backend", async () => {
   return {
     ...actual,
     listApiFailures,
+    listApplicationAdmins: () => [],
+    listApplications: () => [],
   };
 });
 
@@ -104,7 +106,7 @@ describe("dashboard.api-failures loader", () => {
     });
   });
 
-  it("rejects invalid reason categories and HTTP status values silently", async () => {
+  it("reports invalid URL filters and avoids returning unrelated results", async () => {
     requireSystemAdminUser.mockResolvedValue({
       groups: ["superadmin"],
       label: "Admin",
@@ -113,17 +115,12 @@ describe("dashboard.api-failures loader", () => {
     listApiFailures.mockReturnValue([]);
 
     const { loader } = await import("./dashboard.api-failures");
-    await loader({
+    const result = await loader({
       request: new Request("http://localhost/api-failures?reasonCategory=unknown&httpStatus=abc"),
     });
 
-    expect(listApiFailures).toHaveBeenCalledWith({
-      applicationId: undefined,
-      fromTimestamp: undefined,
-      httpStatus: undefined,
-      limit: 100,
-      reasonCategory: undefined,
-      toTimestamp: undefined,
-    });
+    expect(result.invalid).toStrictEqual(["httpStatus", "reasonCategory"]);
+    expect(result.failures).toStrictEqual([]);
+    expect(listApiFailures).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 export {
   type DashboardJob,
+  dashboardSendCutoff,
   getDashboardLastSent,
   getDashboardStats,
   listDashboardJobs,

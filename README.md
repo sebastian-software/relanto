@@ -7,7 +7,7 @@
 Relanto bündelt den Versand aus all deinen Anwendungen hinter einer HTTP-API: getrennte SMTP-Konfigurationen, Token mit Scopes, Job-Queue mit Retries und ein Admin-Panel, das jeden Versand nachvollziehbar macht.
 
 - Kein SaaS, kein Vendor-Lock-in – ein Container auf deinem Server reicht
-- Jede Anwendung erhält eigene Credentials und SMTP-Konfiguration
+- Jedes Versandprofil erhält eigene API-Tokens und eine eigene SMTP-Konfiguration
 - Versandstatus und API-Fehler einsehbar, ohne Container-Logs zu durchsuchen
 
 [![Powered by Sebastian Software](https://img.shields.io/badge/Powered_by-Sebastian_Software-005164?style=flat)](https://oss.sebastian-software.com) [![CI](https://github.com/sebastian-software/relanto/actions/workflows/ci.yml/badge.svg)](https://github.com/sebastian-software/relanto/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/sebastian-software/relanto?label=release)](https://github.com/sebastian-software/relanto/releases) [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](#lizenz) [![Node](https://img.shields.io/badge/node-%3E%3D24-brightgreen)](#)
@@ -49,7 +49,7 @@ Ein Container, eine SQLite-Datei, dein Server. Backup ist ein Skript, kein Suppo
 ## So funktioniert's
 
 1. **Container starten** – Quellcode klonen, Image lokal bauen, Pflicht-Env-Vars setzen und ein Volume für die SQLite-Datenbank bereitstellen.
-2. **App, SMTP-Config und Token anlegen** – im Admin-Panel Anwendungen registrieren, SMTP-Zugänge hinterlegen und API-Tokens mit den nötigen Scopes erstellen.
+2. **Anwendung anlegen** – wähle im Admin-Panel „E-Mails versenden“, um SMTP und ein Versand-Token direkt einzurichten. Wähle „Versandprofile per API verwalten“, wenn deine Anwendung wie Terminaro getrennte SMTP-Zugänge für mehrere Kunden verwaltet.
 3. **E-Mails versenden** – Token über `POST /api/v1/token` holen, dann `POST /api/v1/send` aufrufen.
 
 ## Schnellstart
@@ -129,7 +129,7 @@ Wichtig:
    - `POCKET_ID_REDIRECT_URI`
 4. Optional: `API_FAILURE_RETENTION_DAYS` setzen, um die Aufbewahrungsdauer für API-Fehlereinträge im Admin-Panel zu steuern (Default 30 Tage).
 5. Relanto als einzelne Instanz starten
-6. System-Admin per OIDC anmelden und Anwendungen, SMTP-Konfigurationen und Tokens anlegen
+6. Per OIDC als System-Admin anmelden und unter „Anwendungen“ die SMTP-Zugänge und API-Tokens einrichten
 7. Im Admin-Bereich steht das Panel „API-Fehler" zur Verfügung. Es zeigt 4xx-Antworten der API mit Ursache, Pfad und Client-Bezug, ohne Request-Bodies oder Geheimnisse zu speichern.
 
 Die vollständige Referenz aller Umgebungsvariablen (Pflicht/Optional, Default, Zweck) steht in [packages/frontend/README.md](packages/frontend/README.md#umgebungsvariablen).
