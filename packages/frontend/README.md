@@ -339,6 +339,11 @@ Die Redirect-URI wird dann nicht mehr aus dem eingehenden Request-Host abgeleite
 
 - `POCKET_ID_REDIRECT_URI=https://mailer.example.com/auth/callback`
 
+Der Host dieser URI ist zugleich der Host, von dem Formulare der Verwaltungsoberfläche abgeschickt werden dürfen.
+Hinter einem Reverse Proxy mit TLS-Terminierung sieht der Server nur `http://`, der Browser sendet aber den Origin `https://…`.
+Die CSRF-Prüfung von React Router lässt solche Actions nur für diesen Host durch; andere Origins erhalten HTTP 400.
+Die Redirect-URI muss deshalb den öffentlichen Host samt Port der Oberfläche verwenden.
+
 Relanto ist im aktuellen Schnitt für Single-Instance-Betrieb mit lokaler SQLite-Datei ausgelegt.
 Für produktive Deployments muss die Datenbankdatei auf persistentem Storage liegen, zum Beispiel:
 
