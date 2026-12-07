@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { createRequestHandler, type ServerBuild } from "react-router";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 type AllowPublicActionOrigin = (
   allowedActionOrigins: unknown,
@@ -10,16 +10,6 @@ type AllowPublicActionOrigin = (
 const publicHost = "relanto.example.test";
 let allowPublicActionOrigin: AllowPublicActionOrigin;
 
-beforeAll(async () => {
-  // A present bootstrap hook keeps the import from loading the production build.
-  globalThis.__relantoEnsureRuntimeStarted = vi.fn();
-  // @ts-expect-error server startup bootstrap stays a runtime-only .mjs module for NODE_OPTIONS=--import
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the untyped .mjs bootstrap exports this helper.
-  ({ allowPublicActionOrigin } = (await import("./serverStartup.mjs")) as {
-    allowPublicActionOrigin: AllowPublicActionOrigin;
-  });
-});
-
 // Minimal server build with one action route. The action only redirects, so a
 // 302 proves that React Router's CSRF check let the request through.
 function createServerBuild(allowedActionOrigins: string[]): ServerBuild {
@@ -28,6 +18,7 @@ function createServerBuild(allowedActionOrigins: string[]): ServerBuild {
     default: () => null,
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- minimal build with only the fields the request handler reads.
   return {
     allowedActionOrigins,
     assets: {
@@ -58,7 +49,6 @@ function createServerBuild(allowedActionOrigins: string[]): ServerBuild {
       },
     },
     ssr: true,
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- minimal build with only the fields the request handler reads.
   } as unknown as ServerBuild;
 }
 
@@ -73,6 +63,18 @@ function proxiedLoginPost(origin: string): Request {
 }
 
 describe("public action origin", () => {
+  beforeAll(async () => {
+    // A present bootstrap hook keeps the import from loading the production build.
+    globalThis.__relantoEnsureRuntimeStarted = () => {
+      // No worker loop in this test.
+    };
+    // @ts-expect-error server startup bootstrap stays a runtime-only .mjs module for NODE_OPTIONS=--import
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the untyped .mjs bootstrap exports this helper.
+    ({ allowPublicActionOrigin } = (await import("./serverStartup.mjs")) as {
+      allowPublicActionOrigin: AllowPublicActionOrigin;
+    });
+  });
+
   it("rejects the proxied https login without an allowed origin", async () => {
     const handler = createRequestHandler(createServerBuild([]), "production");
 
@@ -88,7 +90,7 @@ describe("public action origin", () => {
 
     const response = await handler(proxiedLoginPost(`https://${publicHost}`));
 
-    expect(allowedActionOrigins).toEqual([publicHost]);
+    expect(allowedActionOrigins).toStrictEqual([publicHost]);
     expect(response.status).toBe(302);
     expect(response.headers.get("Location")).toBe("/next");
   });
@@ -109,7 +111,7 @@ describe("public action origin", () => {
     allowPublicActionOrigin(allowedActionOrigins, undefined);
     allowPublicActionOrigin(allowedActionOrigins, "  ");
 
-    expect(allowedActionOrigins).toEqual([]);
+    expect(allowedActionOrigins).toStrictEqual([]);
   });
 
   it("does not add the same host twice", () => {
@@ -117,7 +119,7 @@ describe("public action origin", () => {
 
     allowPublicActionOrigin(allowedActionOrigins, `https://${publicHost}/auth/callback`);
 
-    expect(allowedActionOrigins).toEqual([publicHost]);
+    expect(allowedActionOrigins).toStrictEqual([publicHost]);
   });
 
   it("never allows wildcard hosts from the redirect URI", () => {
@@ -126,7 +128,7 @@ describe("public action origin", () => {
     allowPublicActionOrigin(allowedActionOrigins, "https://**/auth/callback");
     allowPublicActionOrigin(allowedActionOrigins, "https://*.example.test/auth/callback");
 
-    expect(allowedActionOrigins).toEqual([]);
+    expect(allowedActionOrigins).toStrictEqual([]);
   });
 
   it("fails fast when the build exposes no mutable origin list", () => {
