@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.20.1](https://github.com/sebastian-software/relanto/compare/frontend-v0.20.0...frontend-v0.20.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* restore login module loading in production builds ([#65](https://github.com/sebastian-software/relanto/issues/65)) ([783d3b5](https://github.com/sebastian-software/relanto/commit/783d3b5542596a8a2e83c15fe56dfa91d28ee9a4))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @relanto/backend bumped to 0.20.1
+
 ## [0.20.0](https://github.com/sebastian-software/relanto/compare/frontend-v0.19.9...frontend-v0.20.0) (2026-12-06)
 
 

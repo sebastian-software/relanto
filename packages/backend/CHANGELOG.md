@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/sebastian-software/relanto/compare/backend-v0.20.0...backend-v0.20.1) (2026-12-07)
+
+
+### Miscellaneous Chores
+
+* **backend:** Synchronize relanto versions
+
 ## [0.20.0](https://github.com/sebastian-software/relanto/compare/backend-v0.19.9...backend-v0.20.0) (2026-12-06)
 
 
