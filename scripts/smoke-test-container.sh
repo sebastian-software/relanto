@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Boot the freshly built container image with a minimal, production-like
-# environment and verify its health, login modules, root asset links, and favicons.
+# environment and verify its health, login modules, login action origins behind
+# a simulated TLS proxy, root asset links, and favicons.
 # The optional operator-assets fixture mode additionally proves that incomplete
 # read-only overlays fail fast and that a complete harmless overlay is served
 # with the expected link order and MIME types.
@@ -263,6 +264,53 @@ assert_http_asset() {
   echo "${path}: HTTP 200, Content-Type ${content_type}"
 }
 
+# Simulates a TLS-terminating reverse proxy: the container sees plain http
+# while the browser sends the public https origin. React Router's CSRF check
+# must let the login action through for the host of POCKET_ID_REDIRECT_URI
+# (127.0.0.1:3000 here) and keep rejecting foreign origins with 400.
+assert_login_action_origin() {
+  local origin="$1"
+  local expectation="$2"
+  local status_code
+
+  status_code="$(curl --silent --show-error \
+    --output /dev/null \
+    --write-out '%{http_code}' \
+    --max-time 30 \
+    --request POST \
+    --header 'Host: 127.0.0.1:3000' \
+    --header "Origin: ${origin}" \
+    --header 'Content-Type: application/x-www-form-urlencoded' \
+    --data '' \
+    "${BASE_URL}/login")"
+
+  case "${expectation}" in
+    allowed)
+      # The smoke-test issuer is unreachable, so the login action itself ends
+      # in 500 after passing the CSRF check; a real issuer would answer 302.
+      case "${status_code}" in
+        302 | 500) ;;
+        *)
+          echo "::error::POST /login with Origin ${origin} returned HTTP ${status_code}, expected 302 or 500 (400 means the CSRF check rejected it)."
+          return 1
+          ;;
+      esac
+      ;;
+    rejected)
+      if [ "${status_code}" != "400" ]; then
+        echo "::error::POST /login with Origin ${origin} returned HTTP ${status_code}, expected 400."
+        return 1
+      fi
+      ;;
+    *)
+      echo "::error::Unknown login action origin expectation '${expectation}'."
+      return 1
+      ;;
+  esac
+
+  echo "POST /login with Origin ${origin}: HTTP ${status_code} (${expectation})"
+}
+
 assert_root_links() {
   local root_html="${TEMP_ROOT}/root.html"
   local root_links="${TEMP_ROOT}/root-links.txt"
@@ -387,6 +435,8 @@ assert_root_links
 "${CONTAINER_TOOL}" exec --interactive "${CONTAINER_NAME}" \
   node --experimental-vm-modules --disable-warning=ExperimentalWarning --input-type=module - \
   http://127.0.0.1:3000/login < "${PROJECT_ROOT}/scripts/smoke-test-imports.mjs"
+assert_login_action_origin https://127.0.0.1:3000 allowed
+assert_login_action_origin https://evil.example.com rejected
 
 if [ "${OPERATOR_FIXTURE_MODE}" = "true" ]; then
   assert_http_asset /operator-assets/theme.css text/css
