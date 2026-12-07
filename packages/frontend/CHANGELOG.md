@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.20.3](https://github.com/sebastian-software/relanto/compare/frontend-v0.20.2...frontend-v0.20.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* apply application filters immediately ([#71](https://github.com/sebastian-software/relanto/issues/71)) ([122e4ae](https://github.com/sebastian-software/relanto/commit/122e4ae33016097a96d116f9471fda616d3950b1))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @relanto/backend bumped to 0.20.3
+
 ## [0.20.2](https://github.com/sebastian-software/relanto/compare/frontend-v0.20.1...frontend-v0.20.2) (2026-12-07)
 
 
