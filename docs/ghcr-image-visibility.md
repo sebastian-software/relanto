@@ -5,7 +5,7 @@ Dieses Runbook beschreibt den einmaligen, bereits genehmigten Wechsel des Contai
 ## Ausgangslage
 
 - Das GHCR-Paket ist `private`.
-- Die Paketmetadaten verknüpfen es derzeit fälschlich mit `sebastian-software/relanto-deprecated` statt mit `sebastian-software/relanto`.
+- Das Paket ist mit `sebastian-software/relanto` verknüpft. Unter **Manage Actions access** hat das Repository die Rolle **Write**. Damit veröffentlicht der Release-Workflow, erstmals mit `frontend-v0.20.0` am 7. Dezember 2026.
 - Das künftige vorgebaute Image unterstützt ausschließlich `linux/amd64`.
 - Der öffentliche Quellcode bleibt der credential-freie Fallback. Ein lokaler Build ist jedoch keine Zusage für ARM-Unterstützung.
 
@@ -36,13 +36,14 @@ Der Weg setzt voraus, dass der unveränderliche Release-Tag noch fehlt. Der Lauf
 gh workflow run release-please.yml -f release_tag=frontend-v1.2.3
 ```
 
-## 2. Paketverknüpfung und Workflow-Zugriff korrigieren
+## 2. Paketverknüpfung und Workflow-Zugriff prüfen
 
-Vor der Freigabe muss ein autorisierter Operator in den GitHub Package Settings:
+Vor der Freigabe prüft ein autorisierter Operator in den GitHub Package Settings:
 
-1. die falsche Repository-Verknüpfung `sebastian-software/relanto-deprecated` entfernen;
-2. das Paket mit exakt `sebastian-software/relanto` verknüpfen;
-3. unter **Manage Actions access** dem Repository `sebastian-software/relanto` den für den aktuellen Release-Workflow erforderlichen Paket-Zugriff gewähren.
+1. Das Paket ist mit exakt `sebastian-software/relanto` verknüpft.
+2. Unter **Manage Actions access** hat `sebastian-software/relanto` die Rolle **Write**.
+
+Fehlt der Actions-Zugriff, lehnt GHCR die Registry-Abfragen des Release-Workflows ab. Der Job `publish-container` bricht dann mit „Could not prove that the canonical release tag is absent.“ ab. So scheiterten die Veröffentlichungen von `frontend-v0.19.9` und zunächst `frontend-v0.20.0`.
 
 Danach den Release-Gate erneut frisch ausführen. Sein abschließender Read-only-Metadatencheck mit dem `GITHUB_TOKEN` des Release-Workflows muss erfolgreich sein. Dieser allgemeine Release-Check akzeptiert ausschließlich die bekannten Zustände `private` und `public`, damit spätere Releases auch nach der Freigabe möglich bleiben; er ändert die Sichtbarkeit nie. Für die erstmalige manuelle Umstellung müssen die unmittelbar davor separat und frisch gelesenen Paketmetadaten zusätzlich exakt `private` und `sebastian-software/relanto` melden:
 
