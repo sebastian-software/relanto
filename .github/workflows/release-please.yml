@@ -34,6 +34,11 @@ jobs:
     if: >-
       ${{ needs.release-please.outputs.frontend_release_created == 'true' ||
       (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') }}
+    # One publisher at a time: the absent-tag check, the newest-release check
+    # and the moving tags must not race another automatic or manual run.
+    concurrency:
+      group: publish-container
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: write

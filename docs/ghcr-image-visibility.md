@@ -28,7 +28,9 @@ Checksum- und Digest-Aufzeichnung, Trivy-Positivkontrolle, Secret-Scan und ein n
 
 Fehlt ein Nachweis oder weichen Archiv-Checksum beziehungsweise Digests ab, endet der Übergang fail-closed. Die Sichtbarkeit bleibt privat.
 
-Ist die Veröffentlichung eines Releases gescheitert, startet ein Operator den Workflow `release-please` manuell mit der Eingabe `release_tag`, zum Beispiel `frontend-v1.2.3`. Erlaubt ist nur das neueste veröffentlichte Frontend-Release, damit `latest` nicht auf eine ältere Version zurückspringt. Der Lauf checkt den Release-Tag aus und durchläuft dieselben Gates wie ein regulärer Release. Scheitert die Registry-Abfrage, zeigt das Job-Log die Fehlermeldung von `skopeo inspect`.
+Ist die Veröffentlichung eines Releases gescheitert, startet ein Operator den Workflow `release-please` manuell mit der Eingabe `release_tag`, zum Beispiel `frontend-v1.2.3`. Erlaubt ist nur das neueste veröffentlichte Frontend-Release, damit `latest` nicht auf eine ältere Version zurückspringt. Der Lauf checkt den Release-Tag aus und durchläuft dieselben Gates wie ein regulärer Release. Scheitert die Registry-Abfrage, zeigt das Job-Log die Fehlermeldung von `skopeo inspect`. Publish-Jobs laufen nacheinander. Ein wartender Job ersetzt dabei einen anderen wartenden Job. Ein automatischer Release, der so abgebrochen wurde, lässt sich über diesen Weg nachholen.
+
+Der Weg setzt voraus, dass der unveränderliche Release-Tag noch fehlt. Der Lauf baut das Image neu, und der neue Digest weicht vom alten ab. Zeigt der Release-Tag schon auf ein Image, weil ein früherer Lauf erst danach gescheitert ist, lehnt der Lauf deshalb ab. In diesem Fall gleicht ein Operator `sha-<short-sha>` und `latest` von Hand ab.
 
 ```bash
 gh workflow run release-please.yml -f release_tag=frontend-v1.2.3
