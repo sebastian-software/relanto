@@ -48,8 +48,9 @@ jobs:
       SKOPEO_IMAGE: quay.io/skopeo/stable@sha256:4a16d57b37617a04b3d643079a477a2848efe892dffcdf0ce56df4262b65f810
 
     steps:
-      # A manual republish may only target the newest published frontend
-      # release, so the moving latest tag never goes backwards.
+      # Automatic and manual publishers may only target the newest published
+      # frontend release, so the moving latest tag never goes backwards. The
+      # check runs inside the job's concurrency group.
       - id: requested-release
         name: Resolve the requested release
         shell: bash
@@ -61,8 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${CREATED}" = "true" ]; then
-            echo "tag=${CREATED_TAG}" >> "${GITHUB_OUTPUT}"
-            exit 0
+            REQUESTED_TAG="${CREATED_TAG}"
           fi
           if ! [[ "${REQUESTED_TAG}" =~ ^frontend-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::release_tag must look like frontend-v1.2.3."
