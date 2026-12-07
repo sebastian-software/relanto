@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/sebastian-software/relanto/compare/backend-v0.20.3...backend-v0.21.0) (2026-12-07)
+
+
+### Features
+
+* implement adaptive dashboard for applications and profiles ([#73](https://github.com/sebastian-software/relanto/issues/73)) ([6c43452](https://github.com/sebastian-software/relanto/commit/6c4345218ee230a4d21ff53f248c44470d18c70b))
+
 ## [0.20.3](https://github.com/sebastian-software/relanto/compare/backend-v0.20.2...backend-v0.20.3) (2026-12-07)
 
 
