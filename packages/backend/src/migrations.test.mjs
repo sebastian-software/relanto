@@ -5,6 +5,7 @@ import { join } from "node:path";
 import BetterSqlite3 from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { getDashboardSenderDnsSettings } from "./dashboard-sender-dns.ts";
 import { getDatabase, resetDatabase } from "./db.ts";
 
 // These tests exercise the schema and data migrations run by getDatabase() against
@@ -918,5 +919,64 @@ describe("handoff marker migration (v12 to v13)", () => {
     expect(marker("job-processing")).toBe("2024-04-01T12:00:00.000Z");
     expect(marker("job-processing-no-start")).toBe("2024-04-03T00:00:00.000Z");
     expect(marker("job-queued")).toBeNull();
+  });
+});
+
+describe("DKIM selector column migration", () => {
+  function selectorColumn(database) {
+    return database
+      .prepare("PRAGMA table_info(smtp_configs)")
+      .all()
+      .find((column) => column.name === "dkim_selector");
+  }
+
+  it("creates a nullable text selector column on a fresh database", () => {
+    const database = getDatabase();
+
+    expect(selectorColumn(database)).toMatchObject({ notnull: 0, type: "TEXT" });
+  });
+
+  it("adds the column to an upgraded database and leaves existing configs unset", () => {
+    createPreAlterDatabase(databasePath);
+    const beforeUpgrade = new BetterSqlite3(databasePath);
+    try {
+      expect(selectorColumn(beforeUpgrade)).toBeUndefined();
+    } finally {
+      beforeUpgrade.close();
+    }
+    resetDatabase();
+
+    const database = getDatabase();
+
+    expect(selectorColumn(database)).toMatchObject({ notnull: 0, type: "TEXT" });
+    expect(
+      database.prepare("SELECT dkim_selector FROM smtp_configs WHERE id = 'config-2'").get(),
+    ).toEqual({ dkim_selector: null });
+    expect(getDashboardSenderDnsSettings("app-2")).toMatchObject({
+      configId: "config-2",
+      selector: null,
+    });
+  });
+
+  it("is idempotent, keeps a saved selector across reopen and restores a missing column", () => {
+    createPreAlterDatabase(databasePath);
+    resetDatabase();
+    getDatabase()
+      .prepare("UPDATE smtp_configs SET dkim_selector = 'sel1' WHERE id = 'config-2'")
+      .run();
+    resetDatabase();
+
+    expect(
+      getDatabase().prepare("SELECT dkim_selector FROM smtp_configs WHERE id = 'config-2'").get(),
+    ).toEqual({ dkim_selector: "sel1" });
+
+    getDatabase().exec("ALTER TABLE smtp_configs DROP COLUMN dkim_selector");
+    resetDatabase();
+
+    const reopened = getDatabase();
+    expect(selectorColumn(reopened)).toBeDefined();
+    expect(
+      reopened.prepare("SELECT dkim_selector FROM smtp_configs WHERE id = 'config-2'").get(),
+    ).toEqual({ dkim_selector: null });
   });
 });

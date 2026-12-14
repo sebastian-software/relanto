@@ -3,6 +3,7 @@ import { t } from "@palamedes/core/macro";
 import {
   getDashboardApplication,
   getDashboardIntegrationMode,
+  getDashboardSenderDnsSettings,
   getSendRateLimitPerMinute,
   getSmtpConfigByApplicationId,
   listApplicationAdminTokens,
@@ -65,12 +66,13 @@ export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
   return buildPageMeta(matches, "applications");
 }
 
-function loadSimpleProfile(profile: ReturnType<typeof profileSummary>) {
+function loadSimpleProfile(profile: ReturnType<typeof profileSummary>, section: string) {
   return {
+    ...profile,
     ...getDashboardApplication(profile.id),
     config: getSmtpConfigByApplicationId(profile.id),
-    lastSent: profile.lastSent,
-    status: profile.status,
+    // Nur die SMTP-Sektion zeigt die DNS-Prüfung.
+    senderDns: section === "smtp" ? getDashboardSenderDnsSettings(profile.id) : undefined,
     tokens: listApplicationTokensByApplication(profile.id),
   };
 }
@@ -94,7 +96,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
       managed && (section === "overview" || section === "management-tokens")
         ? listApplicationAdminTokens(group.id)
         : [],
-    profile: managed ? null : loadSimpleProfile(firstProfile),
+    profile: managed ? null : loadSimpleProfile(firstProfile, section),
     profiles,
     section,
     smtpConfigDefaults: { sendRateLimitPerMinute: getSendRateLimitPerMinute() },

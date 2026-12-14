@@ -456,7 +456,7 @@ function getMailerDiagnostics(result: {
   return diagnostics.length > 0 ? diagnostics : undefined;
 }
 
-export async function action({ request }: Route.ActionArgs): Promise<Response> {
+export async function action({ request }: Pick<Route.ActionArgs, "request">): Promise<Response> {
   requireMethod(request, "POST");
   ensureRuntimeStarted();
 

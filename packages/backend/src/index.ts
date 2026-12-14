@@ -5,6 +5,15 @@ export {
   getDashboardStats,
   listDashboardJobs,
 } from "./dashboard-queries.js";
+export type { DkimInvalidReason } from "./dashboard-sender-dns-dkim.js";
+export type {
+  DmarcInvalidReason,
+  DmarcPolicy,
+  DmarcPolicyProblem,
+} from "./dashboard-sender-dns-dmarc.js";
+export type { DkimSelectorError, SenderDomainError } from "./dashboard-sender-dns-names.js";
+export type { SpfInvalidReason } from "./dashboard-sender-dns-spf.js";
+export * from "./dashboard-sender-dns.js";
 export * from "./dashboard-setup.js";
 export { resetDatabase } from "./db.js";
 export {

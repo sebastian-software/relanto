@@ -98,6 +98,7 @@ Relanto eignet sich für Teams, die:
 - getrennte Rollen für System-Admins und Application-Admins
 - Token-Modell mit klaren Scopes für Versand, Status und Verwaltung
 - Job-Queue mit Retry-Logik und Statusverfolgung
+- DNS-Prüfung der Absenderdomain (SPF, DMARC, DKIM) mit Status je Eintrag direkt in der SMTP-Konfiguration
 - Admin-Oberfläche für Konfiguration, Tokens und Betriebsdaten
 - Backup- und Restore-Pfad für die persistenten Daten
 

@@ -1115,6 +1115,9 @@ function migrateDashboardSetupSchema(databaseInstance: DatabaseSync): void {
           "ALTER TABLE smtp_configs ADD COLUMN dashboard_revision INTEGER NOT NULL DEFAULT 0",
         );
       }
+      if (!hasColumn(databaseInstance, "smtp_configs", "dkim_selector")) {
+        execute(databaseInstance, "ALTER TABLE smtp_configs ADD COLUMN dkim_selector TEXT");
+      }
 
       execute(
         databaseInstance,
