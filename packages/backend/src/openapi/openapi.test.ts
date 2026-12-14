@@ -152,4 +152,21 @@ describe("openapi spec", () => {
       expect(Object.keys(operation.responses).length).toBeGreaterThan(0);
     }
   });
+
+  it("documents optional request text with its fallback and limits", () => {
+    const document = buildOpenApiDocument();
+    const schemas = (document.components as { schemas: Record<string, Record<string, unknown>> })
+      .schemas;
+    const sendMailInput = schemas.SendMailInput as {
+      properties: { text: { description: string; maxLength: number; minLength: number } };
+      required: string[];
+    };
+
+    expect((document.info as { version: string }).version).toBe("1.1.0");
+    expect(sendMailInput.required).toContain("html");
+    expect(sendMailInput.required).not.toContain("text");
+    expect(sendMailInput.properties.text.description).toContain("generated from `html`");
+    expect(sendMailInput.properties.text.minLength).toBe(1);
+    expect(sendMailInput.properties.text.maxLength).toBe(100_000);
+  });
 });

@@ -36,7 +36,7 @@ Bei strukturierten Jobs (siehe [Strukturierte Adressierung](#strukturierte-adres
 
 **Späte Ergebnisse**: Trifft das Ergebnis eines Versands erst ein, nachdem ein Recovery-Pfad den Job bereits eingeordnet hat, ergänzt es nur einen `job_events`-Eintrag (`lateOutcome`). Einzige Ausnahme ist ein später Erfolg: Er setzt einen `delivery_uncertain`-Job auf `sent`.
 
-Bei strukturierten Jobs gilt eine andere Regel, weil ein Versuch mehrere Empfänger mit unterschiedlichen Ergebnissen betreffen kann. Ein spätes Ergebnis wird nur übernommen, solange derselbe Versuch (`delivery_attempt_id`) den nicht gelöschten Job noch besitzt. Dann werden alle Empfängerergebnisse zusammengeführt, ein bereits erfasstes `accepted` bleibt unverändert. Der Job wird nur `sent`, wenn danach jeder Empfänger `accepted` ist. Andernfalls bleibt er `delivery_uncertain` und erhält keinen automatischen Retry. Ein manueller Retry löscht die Versuchsidentität und macht ein später eintreffendes Ergebnis des alten Versuchs damit ungültig: Es hinterlässt nur noch einen `lateOutcome`-Eintrag ohne Adressen und ohne Providertext.
+Bei strukturierten Jobs gilt eine andere Regel, weil ein Versuch mehrere Empfänger mit unterschiedlichen Ergebnissen betreffen kann. Ein spätes Ergebnis wird nur übernommen, solange derselbe Versuch (`delivery_attempt_id`) den nicht gelöschten Job noch besitzt. Dann werden alle Empfängerergebnisse zusammengeführt, ein bereits erfasstes `accepted` bleibt unverändert. Der Job wird nur `sent`, wenn danach jeder Empfänger `accepted` ist. Andernfalls bleibt er `delivery_uncertain` und erhält keinen automatischen Retry; noch `pending` oder `deferred` Empfänger werden `exhausted`. Ein manueller Retry löscht die Versuchsidentität und macht ein später eintreffendes Ergebnis des alten Versuchs damit ungültig: Es hinterlässt nur noch einen `lateOutcome`-Eintrag ohne Adressen und ohne Providertext.
 
 **Manueller Retry**: Ein `delivery_uncertain`-Job mit `handoff_interrupted` lässt sich unverändert über `POST /api/v1/jobs/:jobId/retry` bzw. „Erneut versuchen“ im Dashboard erneut versenden. Das Dashboard weist darauf hin, dass die Nachricht möglicherweise bereits zugestellt wurde. Bei einem strukturierten Job setzt der manuelle Retry alle nicht angenommenen Empfänger (auch `rejected`, `uncertain` und `exhausted`) wieder auf `pending` und setzt `retryCount` auf 0. Empfänger mit `accepted` bleiben ausgeschlossen. Für Empfänger mit `uncertain` kann der Retry ein Duplikat erzeugen. Sind die gespeicherten Empfängerdaten nicht lesbar, lehnt der Retry mit HTTP 409 ab.
 
@@ -86,30 +86,31 @@ Skalare und ältere Jobs behalten in allen vier Spalten `NULL` und lesen ihren e
 
 ## Domänenkern
 
-| Modul                  | Datei                                                                         | Aufgabe                                                                                           |
-| ---------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Dienste                | `src/service.ts`                                                              | Jobs anlegen/verarbeiten, SMTP-Configs verwalten, Token-Logik, Send-/Retry-Logik                  |
-| Empfänger              | `src/recipients.ts`                                                           | Strukturierte Adressierung normalisieren, Empfängerergebnisse speichern, lesen und zusammenführen |
-| SMTP-Evidenz           | `src/smtp-evidence.ts`                                                        | SMTP-Transaktionslog auf Phasen und Antwortcodes reduzieren, Ergebnis je Empfänger klassifizieren |
-| Sicherheit             | `src/security.ts`                                                             | AES-256-GCM für SMTP-Passwörter, JWT HS256, Token-Hashing (SHA-256)                               |
-| Typen                  | `src/types.ts`                                                                | Zod-Schemas für alle öffentlichen Datenstrukturen                                                 |
-| Metriken               | `src/metrics.ts`                                                              | Datenbankgesundheit und Queue-Zähler für den `/metrics`-Endpunkt                                  |
-| Strukturiertes Logging | `src/structured-log.ts`                                                       | Ein JSON-Objekt pro Event auf stdout (`job_result`, `api_request_rejected`)                       |
-| Bounce-Versandseite    | `src/bounce-tracking.ts`, `src/smtp-handoffs.ts`                              | Welche Sends verfolgt werden, DSN-Optionen, Bereinigung von SMTP-Fehlern, Handoff-Persistenz      |
-| Bounce-Eingang         | `src/bounce-intake.ts`, `src/bounce-imap-client.ts`, `src/delivery-report.ts` | IMAP-Polling, Parser für Zustellberichte und Zuordnung zum Empfänger                              |
-| Retention              | `src/job-retention.ts`                                                        | SQL-Bedingungen für abgelaufene Jobs, gemeinsam für Sweep und Bounce-Schreibschutz                |
-| Datenbank              | `src/db.ts`                                                                   | SQLite-Verbindung, Migrationen                                                                    |
-| Umgebung               | `src/env.ts`                                                                  | Parsen und Validieren aller Umgebungsvariablen, Fail-fast beim Start                              |
-| Worker                 | `src/worker.ts`                                                               | Mail-Job- und Retention-Loop                                                                      |
-| OpenAPI                | `src/openapi/`                                                                | Spec-Generator, Routen-Registry, Antwort-Schemas                                                  |
+| Modul                  | Datei                                                                         | Aufgabe                                                                                               |
+| ---------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Dienste                | `src/service.ts`                                                              | Jobs anlegen/verarbeiten, SMTP-Configs verwalten, Token-Logik, Send-/Retry-Logik                      |
+| Empfänger              | `src/recipients.ts`                                                           | Strukturierte Adressierung normalisieren, Empfängerergebnisse speichern, lesen und zusammenführen     |
+| SMTP-Evidenz           | `src/smtp-evidence.ts`                                                        | SMTP-Transaktionslog auf Phasen und Antwortcodes reduzieren, Ergebnis je Empfänger klassifizieren     |
+| Sicherheit             | `src/security.ts`                                                             | AES-256-GCM für SMTP-Passwörter, JWT HS256, Token-Hashing (SHA-256)                                   |
+| Typen                  | `src/types.ts`                                                                | Zod-Schemas für alle öffentlichen Datenstrukturen                                                     |
+| Metriken               | `src/metrics.ts`                                                              | Datenbankgesundheit und Queue-Zähler für den `/metrics`-Endpunkt                                      |
+| Strukturiertes Logging | `src/structured-log.ts`                                                       | Ein JSON-Objekt pro Event auf stdout (`job_result`, `api_request_rejected`, `html_conversion_failed`) |
+| Bounce-Versandseite    | `src/bounce-tracking.ts`, `src/smtp-handoffs.ts`                              | Welche Sends verfolgt werden, DSN-Optionen, Bereinigung von SMTP-Fehlern, Handoff-Persistenz          |
+| Bounce-Eingang         | `src/bounce-intake.ts`, `src/bounce-imap-client.ts`, `src/delivery-report.ts` | IMAP-Polling, Parser für Zustellberichte und Zuordnung zum Empfänger                                  |
+| Retention              | `src/job-retention.ts`                                                        | SQL-Bedingungen für abgelaufene Jobs, gemeinsam für Sweep und Bounce-Schreibschutz                    |
+| Datenbank              | `src/db.ts`                                                                   | SQLite-Verbindung, Migrationen                                                                        |
+| Umgebung               | `src/env.ts`                                                                  | Parsen und Validieren aller Umgebungsvariablen, Fail-fast beim Start                                  |
+| Worker                 | `src/worker.ts`                                                               | Mail-Job- und Retention-Loop                                                                          |
+| OpenAPI                | `src/openapi/`                                                                | Spec-Generator, Routen-Registry, Antwort-Schemas                                                      |
 
 ## Send-Flow
 
 1. Client tauscht `client_id` und `client_secret` gegen ein kurzlebiges JWT: `POST /api/v1/token`.
 2. Client sendet `POST /api/v1/send` mit `Authorization: Bearer <jwt>`.
-3. Der Job wird in `mail_jobs` eingereiht (Modus `queued`) oder direkt zugestellt (Modus `direct`).
-4. Der Worker ruft `processDueJobs()` auf und sendet die Mail per SMTP.
-5. Status lässt sich über `GET /api/v1/jobs/:jobId` abfragen. Den Zustellstatus samt Empfängerergebnissen liefern `GET /api/v1/jobs/:jobId/delivery-status` und der Batch-Endpunkt `POST /api/v1/jobs/delivery-status`.
+3. Fehlt `text`, leitet `enqueueMail` den Klartext lokal aus `html` ab (`src/html-to-plain-text.ts`). Bei einem wiederholten `idempotencyKey` entfällt die Ableitung, und der ursprüngliche Job wird zurückgegeben. Schlägt die Ableitung fehl, endet die Anfrage mit HTTP 400 am Pfad `text`, ohne dass ein Job entsteht.
+4. Der Job wird mit dem endgültigen `text` in `mail_jobs` eingereiht (Modus `queued`) oder direkt zugestellt (Modus `direct`). Jeder Zustellversuch sendet denselben gespeicherten Text.
+5. Der Worker ruft `processDueJobs()` auf und sendet die Mail per SMTP.
+6. Status lässt sich über `GET /api/v1/jobs/:jobId` abfragen. Den Zustellstatus samt Empfängerergebnissen liefern `GET /api/v1/jobs/:jobId/delivery-status` und der Batch-Endpunkt `POST /api/v1/jobs/delivery-status`.
 
 ### Strukturierte Adressierung
 
@@ -135,7 +136,7 @@ Ein Request ist strukturiert, sobald `to` eine Liste ist oder `cc`, `bcc` oder `
 **Aggregierter Job-Status** (`writeStructuredTransition`):
 
 - Sind alle Empfänger `accepted`, wird der Job `sent`.
-- Ist mindestens ein Empfänger `uncertain`, wird der Job `delivery_uncertain` mit `errorCode: "handoff_interrupted"` und erhält keinen automatischen Retry.
+- Ist mindestens ein Empfänger `uncertain`, wird der Job `delivery_uncertain` mit `errorCode: "handoff_interrupted"` und erhält keinen automatischen Retry. Verbliebene `pending` und `deferred` Empfänger werden dabei `exhausted` (ein vorhandener SMTP-Code bleibt erhalten), weil kein automatischer Versuch mehr folgt.
 - Bleiben `pending` oder `deferred` Empfänger übrig und ist das Limit von 5 automatischen Versuchen nicht erreicht, wird der Job `retry_scheduled` mit dem bestehenden Backoff.
 - Sonst wird der Job `failed`; verbliebene `pending` und `deferred` Empfänger werden `exhausted`. Ein strukturierter Job endet nach ausgeschöpften Versuchen also in `failed`, nicht in `delivery_uncertain`. Hat das Relay mindestens einen Empfänger angenommen, meldet die Delivery-Status-API `permanently_failed`.
 

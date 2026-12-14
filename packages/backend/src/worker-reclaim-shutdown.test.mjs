@@ -1164,7 +1164,7 @@ describe("structured recipients: recovery, restart and late results", () => {
 
       expect(recipientStates(job.id)).toEqual({
         [BCC]: "rejected:550",
-        [CC]: "deferred:450",
+        [CC]: "exhausted:450",
         [TO]: "accepted",
       });
       expect(jobRow(job.id)).toMatchObject({

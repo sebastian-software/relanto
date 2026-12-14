@@ -328,6 +328,7 @@ expected_backend_inventory="$(cat <<'EOF'
 ./src/db.ts
 ./src/delivery-report.ts
 ./src/env.ts
+./src/html-to-plain-text.ts
 ./src/index.ts
 ./src/job-retention.ts
 ./src/metrics.ts
