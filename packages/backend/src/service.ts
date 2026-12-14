@@ -1,10 +1,11 @@
 /* cspell:ignore oxlint sonarjs */
 /* oxlint-disable no-magic-numbers, no-shadow, typescript/explicit-function-return-type, unicorn/no-array-callback-reference, unicorn/no-await-expression-member, unicorn/numeric-separators-style, unicorn/prefer-native-coercion-functions -- This legacy service boundary still mixes validation, persistence, and orchestration details. */
-/* eslint-disable @typescript-eslint/prefer-nullish-coalescing, @typescript-eslint/strict-boolean-expressions, complexity, max-lines, max-lines-per-function, max-params, max-statements, no-await-in-loop, no-negated-condition, no-nested-ternary, sonarjs/cognitive-complexity, sonarjs/no-duplicate-string -- This service module is the legacy persistence/API boundary; narrowing database rows and decomposing workflows requires a separate behavior-preserving refactor. */
+/* eslint-disable @typescript-eslint/prefer-nullish-coalescing, @typescript-eslint/strict-boolean-expressions, complexity, max-lines, max-lines-per-function, max-params, max-statements, no-await-in-loop, no-nested-ternary, sonarjs/cognitive-complexity, sonarjs/no-duplicate-string -- This service module is the legacy persistence/API boundary; narrowing database rows and decomposing workflows requires a separate behavior-preserving refactor. */
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { createTransport } from "nodemailer";
 
+import { acquireAttachmentDownloadSlot, downloadAttachments } from "./attachment-download.js";
 import { dashboardSendCutoff } from "./dashboard-queries.js";
 import { getDatabase } from "./db.js";
 import {
@@ -54,6 +55,7 @@ import {
   issueClientAccessTokenInputSchema,
   type IssuedAccessToken,
   type ListApiFailuresFilter,
+  type MailAttachment,
   type MailAttachmentStatusMetadata,
   type MailerDebugAttempt,
   type MailerDebugInfo,
@@ -64,12 +66,14 @@ import {
   type MailJob,
   mailJobStatusSchema,
   type MailJobStatusView,
+  parseSendMailRequest,
   type RenameApplicationAdminInput,
   renameApplicationAdminInputSchema,
   type RenameApplicationInput,
   renameApplicationInputSchema,
   type SendMailInput,
   sendMailInputSchema,
+  type SendMailRequest,
   type SmtpConfigSecret,
   type SmtpConfigView,
   storedAttachmentsSchema,
@@ -3362,53 +3366,159 @@ export function enqueueMail(
     from: parsed.from ?? config.defaultFromAddress,
   };
   const retentionPolicy = getTokenRetentionPolicy(authToken.tokenId, authToken.kind);
-  const existing =
-    resolvedInput.idempotencyKey !== undefined
-      ? databaseGet(
-          `SELECT
-            id,
-            application_id,
-            config_id,
-            token_id,
-            token_kind,
-            idempotency_key,
-            message_id,
-            from_address,
-            to_address,
-            subject,
-            html,
-            text_body,
-            headers_json,
-            attachments_json,
-            status,
-            delivery_mode,
-            retry_count,
-            next_retry_at,
-            last_error,
-            error_category,
-            error_permanent,
-            error_code,
-            provider_response_code,
-            provider_message_id,
-            created_at,
-            updated_at,
-            accepted_at,
-            processing_started_at,
-            sent_at,
-            deleted_at
-          FROM mail_jobs
-          WHERE application_id = ?
-            AND idempotency_key = ?
-            AND deleted_at IS NULL`,
-          authToken.applicationId,
-          resolvedInput.idempotencyKey,
-        )
-      : undefined;
 
-  if (existing) {
-    return mapMailJob(existing);
+  return (
+    findIdempotentJob(authToken.applicationId, resolvedInput.idempotencyKey) ??
+    createApplicationMailJob(authToken, resolvedInput, deliveryMode, retentionPolicy)
+  );
+}
+
+/**
+ * Accepts a mail submission from the API, including attachments referenced by URL.
+ *
+ * URL attachments are downloaded before the job is created, so the job stores the
+ * resolved content and neither the worker nor an SMTP retry fetches anything. A
+ * submission without URL attachments behaves like {@link enqueueMail}. A replayed
+ * `idempotencyKey` returns the existing job without a download. If the download or the
+ * job creation fails while another submission with the same key has created its job
+ * in the meantime, that job is returned instead of the error.
+ *
+ * The authorization at entry covers the whole call: revoking or deleting the token
+ * during the download does not stop the job from being created.
+ *
+ * @param authToken - The authenticated application token.
+ * @param input - Mail content whose attachments carry either Base64 content or a URL.
+ * @param deliveryMode - `"queued"` to hand off to the worker, `"direct"` to process inline.
+ * @returns The newly created (or idempotently matched) mail job.
+ * @throws {Error} If `authToken` is not an application token, or an `AttachmentDownloadError`
+ *   if an attachment cannot be resolved or the download capacity is exhausted.
+ */
+export async function submitMail(
+  authToken: AuthenticatedToken,
+  input: SendMailRequest,
+  deliveryMode: DeliveryMode,
+): Promise<MailJob> {
+  if (authToken.kind !== "application") {
+    throw new Error("Only application tokens can enqueue mail");
   }
 
+  const { attachments, ...mail } = parseSendMailRequest(input);
+
+  // Fail on a missing config before any download. Read the retention settings now,
+  // because the token record may be gone once the downloads have finished.
+  getSmtpConfig(authToken.configId);
+  const retentionPolicy = getTokenRetentionPolicy(authToken.tokenId, authToken.kind);
+  const createJob = (resolvedAttachments: MailAttachment[]): MailJob => {
+    const config = getSmtpConfig(authToken.configId);
+
+    return createApplicationMailJob(
+      authToken,
+      {
+        ...mail,
+        attachments: resolvedAttachments,
+        from: mail.from ?? config.defaultFromAddress,
+      },
+      deliveryMode,
+      retentionPolicy,
+    );
+  };
+  const existing = findIdempotentJob(authToken.applicationId, mail.idempotencyKey);
+
+  if (existing) {
+    return existing;
+  }
+
+  const base64Attachments = attachments.filter(
+    (attachment): attachment is MailAttachment => !("url" in attachment),
+  );
+
+  if (base64Attachments.length === attachments.length) {
+    return createJob(base64Attachments);
+  }
+
+  const slot = acquireAttachmentDownloadSlot(authToken.applicationId);
+
+  try {
+    const resolvedAttachments = await downloadAttachments(attachments, slot);
+
+    // Another submission with the same key may have finished during the download.
+    return (
+      findIdempotentJob(authToken.applicationId, mail.idempotencyKey) ??
+      createJob(resolvedAttachments)
+    );
+  } catch (error) {
+    // Whether the download failed or the insert lost a race against the same key,
+    // another submission may have created the job meanwhile; a retry then gets
+    // that job instead of an error that no longer describes its outcome.
+    const winner = findIdempotentJob(authToken.applicationId, mail.idempotencyKey);
+
+    if (winner) {
+      return winner;
+    }
+
+    throw error;
+  } finally {
+    slot.release();
+  }
+}
+
+function findIdempotentJob(
+  applicationId: string,
+  idempotencyKey: string | undefined,
+): MailJob | undefined {
+  if (idempotencyKey === undefined) {
+    return undefined;
+  }
+
+  const existing = databaseGet(
+    `SELECT
+      id,
+      application_id,
+      config_id,
+      token_id,
+      token_kind,
+      idempotency_key,
+      message_id,
+      from_address,
+      to_address,
+      subject,
+      html,
+      text_body,
+      headers_json,
+      attachments_json,
+      status,
+      delivery_mode,
+      retry_count,
+      next_retry_at,
+      last_error,
+      error_category,
+      error_permanent,
+      error_code,
+      provider_response_code,
+      provider_message_id,
+      created_at,
+      updated_at,
+      accepted_at,
+      processing_started_at,
+      sent_at,
+      deleted_at
+    FROM mail_jobs
+    WHERE application_id = ?
+      AND idempotency_key = ?
+      AND deleted_at IS NULL`,
+    applicationId,
+    idempotencyKey,
+  );
+
+  return existing ? mapMailJob(existing) : undefined;
+}
+
+function createApplicationMailJob(
+  authToken: Extract<AuthenticatedToken, { kind: "application" }>,
+  resolvedInput: SendMailInput & { from: string },
+  deliveryMode: DeliveryMode,
+  retentionPolicy: TokenRetentionPolicy,
+): MailJob {
   return createMailJob({
     applicationId: authToken.applicationId,
     auditActorId: authToken.applicationId,

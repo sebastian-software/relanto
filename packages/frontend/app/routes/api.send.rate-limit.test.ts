@@ -27,7 +27,7 @@ vi.mock("./api._shared", async () => {
 
   return {
     ...actual,
-    mailerApi: { enqueueMail },
+    mailerApi: { submitMail: enqueueMail },
     mapDomainErrorToJsonResponse,
     requireAdminOrScope,
   };
@@ -164,5 +164,44 @@ describe("api.send per-application rate limiting", () => {
 
     expect(responses.map((response) => response.status)).toStrictEqual([200, 200, 200]);
     expect(enqueueMail).toHaveBeenCalledTimes(3);
+  });
+
+  it("distinguishes the download saturation from the send quota by reason and Retry-After", async () => {
+    authAs("tok_saturation");
+    const { AttachmentDownloadError } = await import("@relanto/backend");
+    const { action } = await import("./api.send");
+
+    enqueueMail.mockRejectedValueOnce(new AttachmentDownloadError("saturated"));
+
+    const saturated = await action({ request: sendRequest() });
+    const allowed = await action({ request: sendRequest() });
+    const quota = await action({ request: sendRequest() });
+
+    expect(saturated.status).toBe(429);
+    expect(saturated.headers.get("Retry-After")).toBe("10");
+    await expect(saturated.json()).resolves.toStrictEqual({
+      error: "Too many concurrent attachment downloads",
+      ok: false,
+    });
+    expect(allowed.status).toBe(200);
+
+    expect(quota.status).toBe(429);
+    expect(quota.headers.get("Retry-After")).not.toBe("10");
+    await expect(quota.json()).resolves.toStrictEqual({ error: "Rate limit exceeded", ok: false });
+    expect(logApiFailureMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reasonCategory: "rate_limited",
+        reasonMessage: "Too many concurrent attachment downloads",
+        status: 429,
+      }),
+    );
+    expect(logApiFailureMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reasonCategory: "rate_limited",
+        reasonMessage: "Rate limit exceeded",
+      }),
+    );
+    // The quota rejection never reached the submission, and with it no download.
+    expect(enqueueMail).toHaveBeenCalledTimes(2);
   });
 });

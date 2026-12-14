@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/only-throw-error -- Tests exercise React Router handlers that intentionally throw Response objects. */
+import type { AttachmentDownloadErrorCode } from "@relanto/backend";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => {
@@ -28,7 +30,7 @@ vi.mock("./api._shared", async () => {
   return {
     ...actual,
     mailerApi: {
-      enqueueMail,
+      submitMail: enqueueMail,
     },
     requireAdminOrScope,
   };
@@ -415,4 +417,311 @@ describe("api.send action", () => {
       });
     },
   );
+});
+
+function authenticateApplicationToken(): void {
+  requireAdminOrScope.mockResolvedValue({
+    kind: "token",
+    token: {
+      applicationId: "app_1",
+      configId: "cfg_1",
+      kind: "application",
+      scopes: ["send"],
+      tokenId: "tok_1",
+    },
+  });
+}
+
+function buildSendRequest(overrides: Record<string, unknown> = {}): Request {
+  return new Request("http://localhost/api/v1/send", {
+    body: JSON.stringify({
+      attachments: [
+        {
+          contentType: "application/pdf",
+          filename: "report.pdf",
+          url: "https://files.example.com/report.pdf?X-Signature=s3cr3t",
+        },
+      ],
+      from: "sender@example.com",
+      html: "<p>Hello</p>",
+      messageId: "msg-1",
+      subject: "Subject",
+      text: "Hello",
+      to: "recipient@example.com",
+      ...overrides,
+    }),
+    headers: { "content-type": "application/json" },
+    method: "POST",
+  });
+}
+
+describe("api.send action with attachments referenced by URL", () => {
+  beforeEach(() => {
+    enqueueMail.mockReset();
+    getSendRateLimitPerMinuteForConfig.mockReset();
+    getSendRateLimitPerMinuteForConfig.mockReturnValue(1_000);
+    processJob.mockReset();
+    requireAdminOrScope.mockReset();
+    logApiFailureMock.mockReset();
+    authenticateApplicationToken();
+  });
+
+  it.each<[AttachmentDownloadErrorCode, number, string]>([
+    ["connection_failed", 502, "other"],
+    ["invalid_response", 502, "other"],
+    ["empty_response", 502, "other"],
+    ["deadline_exceeded", 504, "other"],
+    ["file_too_large", 413, "validation"],
+    ["total_too_large", 413, "validation"],
+    ["target_not_allowed", 400, "validation"],
+    ["too_many_redirects", 400, "validation"],
+  ])(
+    "maps the download failure %s to HTTP %i with the attachment index in the error envelope",
+    async (code, status, reasonCategory) => {
+      const { AttachmentDownloadError } = await import("@relanto/backend");
+      const failure = new AttachmentDownloadError(code, 2);
+
+      enqueueMail.mockRejectedValue(failure);
+
+      const { action } = await import("./api.send");
+      const response = await action({ request: buildSendRequest() });
+
+      expect(response.status).toBe(status);
+      expect(response.headers.get("Retry-After")).toBeNull();
+      await expect(response.json()).resolves.toStrictEqual({
+        error: failure.message,
+        issues: [{ message: failure.message, path: ["attachments", 2] }],
+        ok: false,
+      });
+      expect(logApiFailureMock).toHaveBeenCalledExactlyOnceWith({
+        applicationId: "app_1",
+        details: { issueCount: 1, issuePaths: ["attachments.2"] },
+        method: "POST",
+        path: "/api/v1/send",
+        reasonCategory,
+        reasonMessage: failure.message,
+        status,
+        tokenId: "tok_1",
+        tokenKind: "application",
+      });
+      expect(JSON.stringify(logApiFailureMock.mock.calls)).not.toContain("s3cr3t");
+    },
+  );
+
+  it("maps the saturation to HTTP 429 with a fixed Retry-After and no attachment index", async () => {
+    const { AttachmentDownloadError } = await import("@relanto/backend");
+
+    enqueueMail.mockRejectedValue(new AttachmentDownloadError("saturated"));
+
+    const { action } = await import("./api.send");
+    const response = await action({ request: buildSendRequest() });
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("10");
+    await expect(response.json()).resolves.toStrictEqual({
+      error: "Too many concurrent attachment downloads",
+      ok: false,
+    });
+    expect(logApiFailureMock).toHaveBeenCalledExactlyOnceWith({
+      applicationId: "app_1",
+      details: undefined,
+      method: "POST",
+      path: "/api/v1/send",
+      reasonCategory: "rate_limited",
+      reasonMessage: "Too many concurrent attachment downloads",
+      status: 429,
+      tokenId: "tok_1",
+      tokenKind: "application",
+    });
+  });
+
+  it.each([
+    [
+      "a missing or ambiguous source",
+      [
+        {
+          message: "Each attachment must have exactly one of contentBase64 or url",
+          params: { rule: "attachment_input" },
+          path: ["attachments", 0],
+        },
+      ],
+      400,
+    ],
+    [
+      "a malformed URL",
+      [
+        {
+          message: "url must be an absolute HTTPS URL",
+          params: { rule: "attachment_input" },
+          path: ["attachments", 1, "url"],
+        },
+      ],
+      400,
+    ],
+    [
+      "another field of a URL entry",
+      [
+        {
+          message: "filename is required",
+          params: { rule: "attachment_input" },
+          path: ["attachments", 1, "filename"],
+        },
+      ],
+      400,
+    ],
+    [
+      "the size of a Base64 entry",
+      [
+        {
+          message: "Each attachment must not exceed 5242880 bytes",
+          path: ["attachments", 0, "contentBase64"],
+        },
+      ],
+      413,
+    ],
+    [
+      "another field of a Base64 entry",
+      [{ message: "filename is required", path: ["attachments", 0, "filename"] }],
+      413,
+    ],
+    [
+      "the attachment count",
+      [{ message: "Attachments must not exceed 10 items", path: ["attachments"] }],
+      413,
+    ],
+    [
+      "the combined size",
+      [{ message: "Attachments must not exceed 20971520 bytes in total", path: ["attachments"] }],
+      413,
+    ],
+    [
+      "a message that equals the source selection text but carries no marker",
+      [
+        {
+          message: "Each attachment must have exactly one of contentBase64 or url",
+          path: ["attachments", 0],
+        },
+      ],
+      413,
+    ],
+    [
+      "a size issue ahead of a marked issue",
+      [
+        { message: "Attachments must not exceed 10 items", path: ["attachments"] },
+        {
+          message: "url must be an absolute HTTPS URL",
+          params: { rule: "attachment_input" },
+          path: ["attachments", 1, "url"],
+        },
+      ],
+      413,
+    ],
+    [
+      "a marked issue ahead of a size issue",
+      [
+        {
+          message: "url must be an absolute HTTPS URL",
+          params: { rule: "attachment_input" },
+          path: ["attachments", 1, "url"],
+        },
+        { message: "Attachments must not exceed 10 items", path: ["attachments"] },
+      ],
+      400,
+    ],
+    ["a field outside the attachments", [{ message: "html is required", path: ["html"] }], 400],
+  ])("answers a validation failure about %s with HTTP %i", async (_name, issues, status) => {
+    enqueueMail.mockImplementation(() => {
+      throw { issues };
+    });
+
+    const { action } = await import("./api.send");
+    const response = await action({ request: buildSendRequest() });
+
+    expect(response.status).toBe(status);
+    await expect(response.json()).resolves.toStrictEqual({
+      error: "Validation failed",
+      issues,
+      ok: false,
+    });
+    expect(logApiFailureMock).toHaveBeenCalledWith(
+      expect.objectContaining({ reasonCategory: "validation", status }),
+    );
+  });
+
+  it("passes the untouched payload and the delivery mode to the submission and delivers a queued job only by the worker", async () => {
+    enqueueMail.mockResolvedValue({
+      acceptedAt: "2026-12-14T00:00:00.000Z",
+      id: "job_1",
+      status: "queued",
+    });
+
+    const { action } = await import("./api.send");
+    const response = await action({ request: buildSendRequest() });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toStrictEqual({
+      acceptedAt: "2026-12-14T00:00:00.000Z",
+      jobId: "job_1",
+      ok: true,
+      status: "queued",
+    });
+    expect(enqueueMail).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ applicationId: "app_1", kind: "application" }),
+      expect.objectContaining({
+        attachments: [
+          {
+            contentType: "application/pdf",
+            filename: "report.pdf",
+            url: "https://files.example.com/report.pdf?X-Signature=s3cr3t",
+          },
+        ],
+      }),
+      "queued",
+    );
+    expect(processJob).not.toHaveBeenCalled();
+  });
+
+  it("processes a direct job only after its attachments were resolved", async () => {
+    enqueueMail.mockResolvedValue({
+      acceptedAt: "2026-12-14T00:00:00.000Z",
+      id: "job_1",
+      status: "queued",
+    });
+    processJob.mockResolvedValue({
+      acceptedAt: "2026-12-14T00:00:00.000Z",
+      id: "job_1",
+      status: "sent",
+    });
+
+    const { action } = await import("./api.send");
+    const response = await action({ request: buildSendRequest({ deliveryMode: "direct" }) });
+
+    expect(response.status).toBe(200);
+    expect(enqueueMail).toHaveBeenCalledWith(expect.anything(), expect.anything(), "direct");
+    expect(processJob).toHaveBeenCalledExactlyOnceWith("job_1");
+  });
+
+  it("does not process a direct job when an attachment cannot be retrieved", async () => {
+    const { AttachmentDownloadError } = await import("@relanto/backend");
+
+    enqueueMail.mockRejectedValue(new AttachmentDownloadError("connection_failed", 0));
+
+    const { action } = await import("./api.send");
+    const response = await action({ request: buildSendRequest({ deliveryMode: "direct" }) });
+
+    expect(response.status).toBe(502);
+    expect(processJob).not.toHaveBeenCalled();
+  });
+
+  it("keeps an unexpected failure of the submission out of the response", async () => {
+    enqueueMail.mockRejectedValue(
+      new Error("boom for https://files.example.com/?X-Signature=s3cr3t"),
+    );
+
+    const { action } = await import("./api.send");
+    const response = await action({ request: buildSendRequest() });
+
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toContain("s3cr3t");
+  });
 });

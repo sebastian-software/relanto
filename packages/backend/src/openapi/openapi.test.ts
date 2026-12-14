@@ -3,7 +3,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
+import { attachmentDownloadLimits } from "../attachment-download.js";
+import { parseSendMailRequest, sendMailPayloadLimits } from "../types.js";
 import { buildOpenApiDocument } from "./generate.js";
 import { operations } from "./registry.js";
 
@@ -151,5 +154,230 @@ describe("openapi spec", () => {
       expect(["bearer", "none"]).toContain(operation.security);
       expect(Object.keys(operation.responses).length).toBeGreaterThan(0);
     }
+  });
+});
+
+type JsonObject = Record<string, unknown>;
+
+function getSendOperation(): JsonObject {
+  const document = buildOpenApiDocument();
+  const paths = document.paths as Record<string, Record<string, JsonObject>>;
+
+  return paths["/api/v1/send"].post;
+}
+
+// Evaluates the documented request schema, not the runtime schema: the component
+// schemas of the generated document become a Zod schema again.
+function buildDocumentedSendSchema(): z.ZodType {
+  const document = buildOpenApiDocument();
+  const { schemas } = document.components as { schemas: Record<string, JsonObject> };
+
+  // `fromJSONSchema` resolves references below `$defs`, not below `components`.
+  const rooted = JSON.stringify({ ...schemas.SendMailInput, $defs: schemas }).replaceAll(
+    "#/components/schemas/",
+    "#/$defs/",
+  );
+
+  return z.fromJSONSchema(JSON.parse(rooted) as Parameters<typeof z.fromJSONSchema>[0]);
+}
+
+function description(): string {
+  return String(getSendOperation().description);
+}
+
+function responses(): Record<string, { description: string }> {
+  return getSendOperation().responses as Record<string, { description: string }>;
+}
+
+function createSendRequest(attachments: unknown[]): JsonObject {
+  return {
+    attachments,
+    from: "sender@example.com",
+    html: "<p>Hello</p>",
+    messageId: "msg-1",
+    subject: "Subject",
+    text: "Hello",
+    to: "recipient@example.com",
+  };
+}
+
+function createUrlAttachments(count: number): unknown[] {
+  return Array.from({ length: count }, () => ({ ...metadata, ...urlSource }));
+}
+
+function acceptsAtRuntime(input: JsonObject): boolean {
+  try {
+    parseSendMailRequest(input as Parameters<typeof parseSendMailRequest>[0]);
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const metadata = { contentType: "application/pdf", filename: "report.pdf" };
+const base64Source = { contentBase64: Buffer.from("content").toString("base64") };
+const urlSource = { url: "https://files.example.com/report.pdf?X-Signature=abc" };
+
+describe("openapi send request schema", () => {
+  it.each([
+    ["a URL only", [{ ...metadata, ...urlSource }], true],
+    ["Base64 only", [{ ...metadata, ...base64Source }], true],
+    [
+      "a mix of both sources in one request",
+      [
+        { ...metadata, ...urlSource },
+        { ...metadata, ...base64Source },
+      ],
+      true,
+    ],
+    ["both sources in one entry", [{ ...metadata, ...base64Source, ...urlSource }], false],
+    ["neither source", [{ ...metadata }], false],
+    [
+      "both sources in a later entry",
+      [
+        { ...metadata, ...base64Source },
+        { ...metadata, ...base64Source, ...urlSource },
+      ],
+      false,
+    ],
+    ["a plain HTTP URL", [{ ...metadata, url: "http://files.example.com/report.pdf" }], false],
+    ["an empty URL", [{ ...metadata, url: "" }], false],
+    ["a URL entry without a filename", [{ contentType: "application/pdf", ...urlSource }], false],
+    ["a Base64 entry without a content type", [{ filename: "a.txt", ...base64Source }], false],
+    ["an unknown key next to a URL", [{ ...metadata, ...urlSource, unknown: true }], true],
+    ["no attachments", [], true],
+  ])("documents the same acceptance as the runtime for %s", (_name, attachments, expected) => {
+    const input = createSendRequest(attachments);
+
+    expect(buildDocumentedSendSchema().safeParse(input).success).toBe(expected);
+    expect(acceptsAtRuntime(input)).toBe(expected);
+  });
+
+  it("documents the same attachment count limit as the runtime", () => {
+    const documented = buildDocumentedSendSchema();
+
+    for (const [count, expected] of [
+      [sendMailPayloadLimits.maxAttachmentCount, true],
+      [sendMailPayloadLimits.maxAttachmentCount + 1, false],
+    ] as const) {
+      const input = createSendRequest(createUrlAttachments(count));
+
+      expect(documented.safeParse(input).success).toBe(expected);
+      expect(acceptsAtRuntime(input)).toBe(expected);
+    }
+  });
+
+  it("expresses the exclusive sources as two structural alternatives", () => {
+    const document = buildOpenApiDocument();
+    const { schemas } = document.components as { schemas: Record<string, JsonObject> };
+    const alternatives = schemas.SendMailAttachment.anyOf as JsonObject[];
+
+    expect(alternatives).toHaveLength(2);
+
+    const [base64Alternative, urlAlternative] = alternatives;
+    const base64Properties = base64Alternative.properties as Record<string, JsonObject>;
+    const urlProperties = urlAlternative.properties as Record<string, JsonObject>;
+
+    expect(base64Alternative.required).toStrictEqual(["contentBase64", "contentType", "filename"]);
+    expect(base64Properties.url).toStrictEqual({ not: {} });
+    expect(urlAlternative.required).toStrictEqual(["contentType", "filename", "url"]);
+    expect(urlProperties.contentBase64).toStrictEqual({ not: {} });
+    expect(urlProperties.url).toMatchObject({ format: "uri", type: "string" });
+  });
+
+  it("references the attachment schema from the request body of sendMail", () => {
+    const operation = getSendOperation();
+    const { schemas } = buildOpenApiDocument().components as {
+      schemas: Record<string, JsonObject>;
+    };
+    const body = operation.requestBody as {
+      content: Record<string, { schema: JsonObject }>;
+    };
+    const properties = schemas.SendMailInput.properties as Record<string, { items: JsonObject }>;
+
+    expect(body.content["application/json"].schema).toStrictEqual({
+      $ref: "#/components/schemas/SendMailInput",
+    });
+    expect(properties.attachments.items).toStrictEqual({
+      $ref: "#/components/schemas/SendMailAttachment",
+    });
+  });
+});
+
+describe("openapi send operation contract", () => {
+  it("describes both sources, their exclusivity and mixing", () => {
+    expect(description()).toContain("exactly one source");
+    expect(description()).toContain("`contentBase64`");
+    expect(description()).toContain("`url`");
+    expect(description()).toContain("mixed");
+  });
+
+  it("states the numeric limits of attachments and downloads", () => {
+    expect(description()).toContain(
+      `at most ${sendMailPayloadLimits.maxAttachmentCount} attachments`,
+    );
+    expect(description()).toContain(`${sendMailPayloadLimits.maxAttachmentBytes} bytes each`);
+    expect(description()).toContain(
+      `${sendMailPayloadLimits.maxTotalAttachmentBytes} bytes in total`,
+    );
+    expect(description()).toContain(`${attachmentDownloadLimits.deadlineMs / 1000} seconds`);
+    expect(description()).toContain(`${attachmentDownloadLimits.maxRedirects} redirects`);
+    expect(description()).toContain(
+      `${attachmentDownloadLimits.maxConcurrentSubmissions} requests with URL attachments`,
+    );
+    expect(description()).toContain(
+      `at most ${attachmentDownloadLimits.maxConcurrentSubmissionsPerApplication} of them per application`,
+    );
+  });
+
+  it("states the allowed destinations", () => {
+    expect(description()).toContain("public HTTPS on port 443 without credentials");
+    expect(description()).toContain("public addresses");
+  });
+
+  it("states the acceptance timing, the retry rule, the replay rule and the token semantics", () => {
+    expect(description()).toContain(
+      "In both delivery modes the server downloads every URL before it accepts the mail",
+    );
+    expect(description()).toContain("no job is created and no mail is sent");
+    expect(description()).toContain("same `idempotencyKey` can be used for a retry");
+    expect(description()).toContain("returns that job without downloading anything");
+    expect(description()).toContain(
+      "revoking or deleting the token during a download does not stop that request",
+    );
+  });
+
+  it("documents the retrieval errors next to the existing statuses", () => {
+    expect(Object.keys(responses())).toStrictEqual(
+      expect.arrayContaining([
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "413",
+        "429",
+        "500",
+        "502",
+        "504",
+      ]),
+    );
+    expect(responses()["400"].description).toContain("no source or both sources");
+    expect(responses()["400"].description).toContain("redirect");
+    expect(responses()["413"].description).toContain("downloaded files");
+    expect(responses()["502"].description).toContain("could not be retrieved");
+    expect(responses()["504"].description).toContain(
+      `${attachmentDownloadLimits.deadlineMs / 1000} seconds`,
+    );
+  });
+
+  it("distinguishes the download saturation from the send quota in the 429 response", () => {
+    expect(responses()["429"].description).toContain("Rate limit exceeded");
+    expect(responses()["429"].description).toContain("Too many concurrent attachment downloads");
+    expect(responses()["429"].description).toContain(
+      `Retry-After: ${attachmentDownloadLimits.saturationRetryAfterSeconds}`,
+    );
   });
 });

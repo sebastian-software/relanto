@@ -154,6 +154,113 @@ export const attachmentSchema = z.object({
   filename: requiredString("filename"),
 });
 
+/**
+ * Static destination policy for attachment URLs: HTTPS on port 443 without
+ * embedded credentials. `URL` normalizes an explicit `:443` to an empty port.
+ *
+ * @param url - The parsed attachment URL or redirect target.
+ * @returns `true` if the URL itself is permitted. Resolved addresses are checked separately.
+ */
+export function isPermittedAttachmentUrl(url: URL): boolean {
+  return url.protocol === "https:" && url.port === "" && url.username === "" && url.password === "";
+}
+
+const HTTPS_URL_PATTERN = /^[Hh][Tt][Tt][Pp][Ss]:\/\//u;
+const ATTACHMENT_URL_MESSAGE = "url must be an absolute HTTPS URL";
+
+const urlAttachmentSchema = attachmentSchema.omit({ contentBase64: true }).extend({
+  url: requiredString("url")
+    .regex(HTTPS_URL_PATTERN, { abort: true, error: ATTACHMENT_URL_MESSAGE })
+    .refine((value) => URL.parse(value) !== null, { abort: true, error: ATTACHMENT_URL_MESSAGE })
+    .refine(
+      (value) => isPermittedAttachmentUrl(new URL(value)),
+      "url must use port 443 and must not contain credentials",
+    ),
+});
+
+/**
+ * Marks validation issues about the choice of an attachment source or about a
+ * URL entry. The HTTP layer uses it to tell them apart from size and count
+ * limits, which share the `attachments` path.
+ */
+const ATTACHMENT_INPUT_RULE = "attachment_input";
+
+/**
+ * Returns whether a validation issue concerns the attachment source selection or
+ * a field of a URL attachment, as opposed to a size or count limit.
+ *
+ * @param issue - A validation issue raised by {@link parseSendMailRequest}.
+ * @param issue.params - Custom issue parameters, if any.
+ * @returns `true` if the issue describes malformed attachment input.
+ */
+export function isAttachmentInputIssue(issue: { params?: Record<string, unknown> }): boolean {
+  return issue.params?.rule === ATTACHMENT_INPUT_RULE;
+}
+
+function getAttachmentSources(entry: unknown): { hasBase64: boolean; hasUrl: boolean } {
+  if (typeof entry !== "object" || entry === null) {
+    return { hasBase64: false, hasUrl: false };
+  }
+
+  return {
+    hasBase64: "contentBase64" in entry && entry.contentBase64 !== undefined,
+    hasUrl: "url" in entry && entry.url !== undefined,
+  };
+}
+
+function parseBase64Entry(entry: unknown, context: z.RefinementCtx): MailAttachment {
+  const result = attachmentSchema.safeParse(entry);
+
+  if (result.success) {
+    return result.data;
+  }
+
+  for (const issue of result.error.issues) {
+    context.addIssue({ ...issue });
+  }
+
+  return z.NEVER;
+}
+
+function parseUrlEntry(entry: unknown, context: z.RefinementCtx): MailUrlAttachment {
+  const result = urlAttachmentSchema.safeParse(entry);
+
+  if (result.success) {
+    return result.data;
+  }
+
+  for (const issue of result.error.issues) {
+    context.addIssue({
+      code: "custom",
+      message: issue.message,
+      params: { rule: ATTACHMENT_INPUT_RULE },
+      path: issue.path,
+    });
+  }
+
+  return z.NEVER;
+}
+
+// Selects the branch before validating any field. A union would report both
+// branches at once and change the issues of Base64 entries.
+const requestAttachmentSchema = z
+  .unknown()
+  .transform((entry, context): MailAttachment | MailUrlAttachment => {
+    const { hasBase64, hasUrl } = getAttachmentSources(entry);
+
+    if (hasBase64 === hasUrl) {
+      context.addIssue({
+        code: "custom",
+        message: "Each attachment must have exactly one of contentBase64 or url",
+        params: { rule: ATTACHMENT_INPUT_RULE },
+      });
+
+      return z.NEVER;
+    }
+
+    return hasBase64 ? parseBase64Entry(entry, context) : parseUrlEntry(entry, context);
+  });
+
 // Boundary schemas used to validate JSON columns and token scope arrays read
 // back from SQLite. They mirror the structures produced on the write path, so a
 // corrupted or unexpected row fails fast instead of flowing through as `any`.
@@ -315,6 +422,112 @@ export const sendMailInputSchema = z
     }
   });
 
+/**
+ * Sums the bytes that the Base64 entries of a request take from the combined
+ * attachment budget. A malformed entry can have a negative size estimate, which
+ * must not grant extra download capacity.
+ *
+ * @param attachments - The validated request attachments.
+ * @returns The number of bytes already used before any download.
+ */
+export function getReservedAttachmentBytes(attachments: MailRequestAttachment[]): number {
+  let reservedBytes = 0;
+
+  for (const attachment of attachments) {
+    if (!("url" in attachment)) {
+      reservedBytes += Math.max(0, getDecodedBase64Size(attachment.contentBase64));
+    }
+  }
+
+  return reservedBytes;
+}
+
+/**
+ * Request schema of `POST /api/v1/send` for submissions with URL attachments.
+ * It only checks the request; {@link sendMailInputSchema} keeps describing the
+ * resolved mail with Base64 content. Use {@link parseSendMailRequest} to parse
+ * untrusted input.
+ */
+export const sendMailRequestSchema = z
+  .object({
+    ...sendMailInputSchema.shape,
+    attachments: z
+      .array(requestAttachmentSchema)
+      .max(MAX_ATTACHMENT_COUNT, `Attachments must not exceed ${MAX_ATTACHMENT_COUNT} items`)
+      .default([]),
+  })
+  .superRefine((value, context) => {
+    if (getReservedAttachmentBytes(value.attachments) > MAX_TOTAL_ATTACHMENT_BYTES) {
+      context.addIssue({
+        code: "custom",
+        message: `Attachments must not exceed ${MAX_TOTAL_ATTACHMENT_BYTES} bytes in total`,
+        path: ["attachments"],
+      });
+    }
+  });
+
+const CONTENT_BASE64_DESCRIPTION = `Base64-encoded file content, at most ${MAX_ATTACHMENT_BYTES} bytes after decoding.`;
+const ATTACHMENT_URL_DESCRIPTION = `Public HTTPS URL on port 443 without credentials. The server downloads the file before it accepts the mail, at most ${MAX_ATTACHMENT_BYTES} bytes.`;
+
+/**
+ * Documented form of a request attachment. JSON Schema conversion drops
+ * refinements and transforms, so each alternative forbids the other source
+ * structurally. It must accept the same source combinations as
+ * {@link sendMailRequestSchema}.
+ */
+export const sendMailAttachmentDocumentSchema = z
+  .union([
+    attachmentSchema.extend({
+      contentBase64: attachmentSchema.shape.contentBase64.describe(CONTENT_BASE64_DESCRIPTION),
+      url: z.never().optional(),
+    }),
+    urlAttachmentSchema.extend({
+      contentBase64: z.never().optional(),
+      url: urlAttachmentSchema.shape.url.meta({
+        description: ATTACHMENT_URL_DESCRIPTION,
+        format: "uri",
+      }),
+    }),
+  ])
+  .describe("An attachment with exactly one source: either `contentBase64` or `url`.");
+
+/** Documented form of {@link sendMailRequestSchema} for the OpenAPI specification. */
+export const sendMailRequestDocumentSchema = z.object({
+  ...sendMailInputSchema.shape,
+  attachments: z
+    .array(sendMailAttachmentDocumentSchema)
+    .max(MAX_ATTACHMENT_COUNT)
+    .default([])
+    .describe(
+      `Up to ${MAX_ATTACHMENT_COUNT} attachments with at most ${MAX_TOTAL_ATTACHMENT_BYTES} bytes in total, counting decoded Base64 content and downloaded files together. Both sources can be mixed.`,
+    ),
+});
+
+/**
+ * Validates a mail submission that may reference attachments by URL.
+ *
+ * Submissions without a URL or an ambiguous entry use the unchanged
+ * {@link sendMailInputSchema}, so their issues and their size check stay the same.
+ *
+ * @param input - The untrusted request payload.
+ * @returns The validated submission with its attachments still unresolved.
+ * @throws {z.ZodError} If the submission is invalid.
+ */
+export function parseSendMailRequest(input: SendMailRequest): SendMailRequest {
+  const entries: unknown = input.attachments;
+  const hasOnlyBase64Sources =
+    !Array.isArray(entries) ||
+    entries.every((entry: unknown) => {
+      const { hasBase64, hasUrl } = getAttachmentSources(entry);
+
+      return hasBase64 && !hasUrl;
+    });
+
+  return hasOnlyBase64Sources
+    ? sendMailInputSchema.parse(input)
+    : sendMailRequestSchema.parse(input);
+}
+
 export const sendMailPayloadLimits = {
   maxAttachmentBytes: MAX_ATTACHMENT_BYTES,
   maxAttachmentCount: MAX_ATTACHMENT_COUNT,
@@ -344,6 +557,8 @@ export type CreateApplicationTokenInput = z.infer<typeof createApplicationTokenI
 export type UpdateTokenScopesInput = z.infer<typeof updateTokenScopesInputSchema>;
 export type IssueClientAccessTokenInput = z.infer<typeof issueClientAccessTokenInputSchema>;
 export type SendMailInput = z.infer<typeof sendMailInputSchema>;
+/** A mail submission whose attachments may still reference a URL. */
+export type SendMailRequest = z.infer<typeof sendMailRequestSchema>;
 
 export type ApplicationAdmin = {
   createdAt: string;
@@ -432,6 +647,11 @@ export type IssuedAccessToken = {
 };
 
 export type MailAttachment = z.infer<typeof attachmentSchema>;
+
+/** A request attachment whose content the server still has to download. */
+export type MailUrlAttachment = z.infer<typeof urlAttachmentSchema>;
+
+export type MailRequestAttachment = MailAttachment | MailUrlAttachment;
 
 export type MailAttachmentStatusMetadata = Omit<MailAttachment, "contentBase64">;
 

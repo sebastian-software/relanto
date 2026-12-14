@@ -1393,35 +1393,77 @@
         "type": "object"
       },
       "SendMailAttachment": {
-        "properties": {
-          "cid": {
-            "type": "string"
+        "anyOf": [
+          {
+            "properties": {
+              "cid": {
+                "type": "string"
+              },
+              "contentBase64": {
+                "description": "Base64-encoded file content, at most 5242880 bytes after decoding.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "contentDisposition": {
+                "default": "attachment",
+                "enum": ["attachment", "inline"],
+                "type": "string"
+              },
+              "contentType": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "filename": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "url": {
+                "not": {}
+              }
+            },
+            "required": ["contentBase64", "contentType", "filename"],
+            "type": "object"
           },
-          "contentBase64": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "contentDisposition": {
-            "default": "attachment",
-            "enum": ["attachment", "inline"],
-            "type": "string"
-          },
-          "contentType": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "filename": {
-            "minLength": 1,
-            "type": "string"
+          {
+            "properties": {
+              "cid": {
+                "type": "string"
+              },
+              "contentBase64": {
+                "not": {}
+              },
+              "contentDisposition": {
+                "default": "attachment",
+                "enum": ["attachment", "inline"],
+                "type": "string"
+              },
+              "contentType": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "filename": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "url": {
+                "description": "Public HTTPS URL on port 443 without credentials. The server downloads the file before it accepts the mail, at most 5242880 bytes.",
+                "format": "uri",
+                "minLength": 1,
+                "pattern": "^[Hh][Tt][Tt][Pp][Ss]:\\/\\/",
+                "type": "string"
+              }
+            },
+            "required": ["contentType", "filename", "url"],
+            "type": "object"
           }
-        },
-        "required": ["contentBase64", "contentType", "filename"],
-        "type": "object"
+        ],
+        "description": "An attachment with exactly one source: either `contentBase64` or `url`."
       },
       "SendMailInput": {
         "properties": {
           "attachments": {
             "default": [],
+            "description": "Up to 10 attachments with at most 20971520 bytes in total, counting decoded Base64 content and downloaded files together. Both sources can be mixed.",
             "items": {
               "$ref": "#/components/schemas/SendMailAttachment"
             },
@@ -3290,7 +3332,7 @@
     },
     "/api/v1/send": {
       "post": {
-        "description": "Enqueues a mail job (or sends it directly). Only application tokens may send. Requires the `send` scope.",
+        "description": "Enqueues a mail job (or sends it directly). Only application tokens may send.\n\nEach attachment has exactly one source, `contentBase64` or `url`, and both can be mixed in one request: at most 10 attachments, 5242880 bytes each and 20971520 bytes in total across decoded Base64 content and downloaded files.\n\nA `url` must be public HTTPS on port 443 without credentials. The host and up to 3 redirects per attachment must resolve only to public addresses. The storage host must answer a plain GET with a complete, non-empty HTTP 200 response without content encoding that carries a Content-Length header or uses chunked transfer encoding; a body delimited only by the connection close is rejected.\n\nIn both delivery modes the server downloads every URL before it accepts the mail, with a shared time limit of 10 seconds per request. The job stores the downloaded content, so a URL may expire after acceptance. If any download fails, no job is created and no mail is sent; the same `idempotencyKey` can be used for a retry. If a request with an `idempotencyKey` fails while another request with the same key has created a job, that existing job is returned instead of the error.\n\nReplaying the `idempotencyKey` of an existing job returns that job without downloading anything.\n\nAuthorization is checked when the request starts: revoking or deleting the token during a download does not stop that request, but later requests with the token are rejected.\n\nA server process handles 4 requests with URL attachments at a time, at most 2 of them per application. Requires the `send` scope.",
         "operationId": "sendMail",
         "requestBody": {
           "content": {
@@ -3321,7 +3363,7 @@
                 }
               }
             },
-            "description": "Validation error."
+            "description": "Validation error, including an attachment with no source or both sources. Also returned if an attachment URL or redirect target is not allowed or the redirect limit is exceeded; `issues[].path` then contains the zero-based attachment index."
           },
           "401": {
             "content": {
@@ -3371,7 +3413,7 @@
                 }
               }
             },
-            "description": "Attachment or payload size exceeded."
+            "description": "Attachment or payload size exceeded, including downloaded files."
           },
           "429": {
             "content": {
@@ -3381,7 +3423,7 @@
                 }
               }
             },
-            "description": "Rate limit exceeded."
+            "description": "Either the send quota is used up (`Rate limit exceeded`) or too many attachment downloads are running (`Too many concurrent attachment downloads`, with `Retry-After: 10`)."
           },
           "500": {
             "content": {
@@ -3392,6 +3434,26 @@
               }
             },
             "description": "Unexpected server error."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An attachment could not be retrieved from its URL. `issues[].path` contains the zero-based attachment index."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The attachment downloads exceeded the shared time limit of 10 seconds. `issues[].path` contains the zero-based index of the attachment being downloaded."
           }
         },
         "security": [

@@ -1,9 +1,17 @@
+import BetterSqlite3 from "better-sqlite3";
+import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { Readable } from "node:stream";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+  acquireAttachmentDownloadSlot,
+  resetAttachmentDownloadTestDependencies,
+  setAttachmentDownloadTestDependencies,
+} from "./attachment-download.ts";
 import { getDashboardStats } from "./dashboard-queries.ts";
 import { getDatabase, resetDatabase } from "./db.ts";
 import {
@@ -13,6 +21,8 @@ import {
   createApplication,
   createApplicationAdmin,
   createApplicationToken,
+  deleteJob,
+  deleteToken,
   getApplicationAdminById,
   getApplicationById,
   getDashboardTestAttempt,
@@ -20,6 +30,7 @@ import {
   getJobDeliveryStatus,
   getJobDeliveryStatusForToken,
   getJob,
+  getJobStatusView,
   getSmtpConfig,
   assertSafeResolvedAddress,
   enqueueMail,
@@ -36,9 +47,11 @@ import {
   resetSmtpTestDependencies,
   resumeJob,
   retryJob,
+  revokeToken,
   runDashboardTestMail,
   sendSystemAdminTestMail,
   setSmtpTestDependencies,
+  submitMail,
   upsertSmtpConfig,
   validateSmtpConfig,
 } from "./service.ts";
@@ -2012,5 +2025,571 @@ describe("authenticateAccessToken with a non-writable database", () => {
       getDatabase().pragma("query_only = false");
       consoleError.mockRestore();
     }
+  });
+});
+
+describe("submitMail with attachments referenced by URL", () => {
+  const PUBLIC_ADDRESS = "93.184.216.34";
+  let tempDir = "";
+
+  function createFakeRequest(createResponse) {
+    const request = new EventEmitter();
+
+    request.destroy = () => request;
+    request.end = () => {
+      queueMicrotask(() => {
+        const socket = new EventEmitter();
+
+        request.emit("socket", socket);
+        socket.emit("secureConnect");
+        request.emit("response", createResponse());
+      });
+
+      return request;
+    };
+
+    return request;
+  }
+
+  function createFakeResponse(content, statusCode = 200) {
+    return Object.assign(Readable.from([Buffer.from(content)], { objectMode: true }), {
+      complete: true,
+      headers: { "transfer-encoding": "chunked" },
+      statusCode,
+    });
+  }
+
+  // `files` maps a request path to its content. Unknown paths answer with HTTP 404.
+  function installDownloadFakes(files) {
+    const lookup = vi.fn(async () => [{ address: PUBLIC_ADDRESS }]);
+    const transport = vi.fn((options) =>
+      createFakeRequest(() => {
+        const [path] = options.path.split("?");
+
+        return path in files ? createFakeResponse(files[path]) : createFakeResponse("", 404);
+      }),
+    );
+
+    setAttachmentDownloadTestDependencies({
+      lookupAttachmentHost: lookup,
+      requestAttachment: transport,
+    });
+
+    return { lookup, transport };
+  }
+
+  // A lookup that answers only when the test says so. It makes a download pause.
+  function createPausedLookup() {
+    const waiting = [];
+    const started = [];
+    const lookup = vi.fn(
+      async () =>
+        new Promise((resolve) => {
+          waiting.push(() => {
+            resolve([{ address: PUBLIC_ADDRESS }]);
+          });
+          for (const notify of started.splice(0)) {
+            notify();
+          }
+        }),
+    );
+
+    return {
+      lookup,
+      release: () => {
+        for (const answer of waiting.splice(0)) {
+          answer();
+        }
+      },
+      waitUntil: async (count) => {
+        while (waiting.length < count) {
+          await new Promise((resolve) => {
+            started.push(resolve);
+          });
+        }
+      },
+    };
+  }
+
+  function mail(attachments, overrides = {}) {
+    return {
+      attachments,
+      from: "sender@example.com",
+      headers: {},
+      html: "<p>Hello</p>",
+      messageId: "msg-url",
+      subject: "Subject",
+      text: "Hello",
+      to: "recipient@example.com",
+      ...overrides,
+    };
+  }
+
+  function urlEntry(path, overrides = {}) {
+    return {
+      contentType: "application/pdf",
+      filename: "report.pdf",
+      url: `https://files.example.com${path}?X-Signature=s3cr3t`,
+      ...overrides,
+    };
+  }
+
+  function createSmtpDouble(sendMail) {
+    setSmtpTestDependencies({
+      createMailerTransport: () => ({ close: vi.fn(), sendMail, verify: vi.fn() }),
+      lookupSmtpHost: vi.fn().mockResolvedValue([{ address: "203.0.114.42", family: 4 }]),
+    });
+  }
+
+  function createExtraToken(application, retainAttachmentsDays = 30) {
+    const token = createApplicationToken("system-admin-1", "systemAdmin", {
+      applicationId: application.id,
+      label: "Revocable Token",
+      retainAttachmentsDays,
+      retainErrorDetailsDays: 30,
+      retainFailedJobsDays: 30,
+      retainSentJobsDays: 30,
+      scopes: ["send"],
+    });
+    const { accessToken } = issueClientAccessToken({
+      clientId: token.clientId,
+      clientSecret: token.clientSecret,
+    });
+
+    return { accessToken, authToken: authenticateAccessToken(accessToken, "send"), token };
+  }
+
+  function countJobs() {
+    return getDatabase().prepare("SELECT COUNT(*) AS count FROM mail_jobs").get().count;
+  }
+
+  beforeEach(() => {
+    tempDir = mkdtempSync(join(tmpdir(), "relanto-submit-mail-test-"));
+    process.env.MAILER_DB_PATH = join(tempDir, "mailer.sqlite");
+    process.env.MAILER_SECRET_KEY = "test-mailer-secret-with-at-least-32-chars";
+    resetDatabase();
+  });
+
+  afterEach(() => {
+    resetAttachmentDownloadTestDependencies();
+    resetSmtpTestDependencies();
+    // The reset keeps held slots: every test must have settled its downloads.
+    const slots = [
+      acquireAttachmentDownloadSlot("guard-a"),
+      acquireAttachmentDownloadSlot("guard-a"),
+      acquireAttachmentDownloadSlot("guard-b"),
+      acquireAttachmentDownloadSlot("guard-b"),
+    ];
+
+    expect(() => acquireAttachmentDownloadSlot("guard-c")).toThrowError(
+      expect.objectContaining({ code: "saturated" }),
+    );
+
+    for (const slot of slots) {
+      slot.release();
+    }
+
+    resetDatabase();
+    delete process.env.MAILER_DB_PATH;
+    delete process.env.MAILER_SECRET_KEY;
+    rmSync(tempDir, { force: true, recursive: true });
+  });
+
+  it("hands the stored snapshot to SMTP and to every retry after the URL has expired", async () => {
+    const { authToken } = createSendContext();
+    const fakes = installDownloadFakes({ "/report.pdf": "pdf-content" });
+    const sendMail = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error("Connection timeout"), { code: "ETIMEDOUT" }))
+      .mockResolvedValue({ messageId: "provider-1" });
+
+    createSmtpDouble(sendMail);
+
+    const job = await submitMail(
+      authToken,
+      mail([
+        urlEntry("/report.pdf", { cid: "doc", contentDisposition: "inline" }),
+        {
+          contentBase64: Buffer.from("inline-content").toString("base64"),
+          contentType: "text/plain",
+          filename: "note.txt",
+        },
+      ]),
+      "queued",
+    );
+
+    expect(job.status).toBe("queued");
+    expect(fakes.transport).toHaveBeenCalledTimes(1);
+    expect(sendMail).not.toHaveBeenCalled();
+
+    // The storage URL has expired from now on: any further fetch would fail.
+    const expired = installDownloadFakes({});
+
+    expect((await processJob(job.id)).status).toBe("retry_scheduled");
+    getDatabase()
+      .prepare("UPDATE mail_jobs SET next_retry_at = ? WHERE id = ?")
+      .run("2000-01-01T00:00:00.000Z", job.id);
+    expect((await processJob(job.id)).status).toBe("sent");
+
+    const expectedAttachments = [
+      {
+        cid: "doc",
+        content: Buffer.from("pdf-content"),
+        contentDisposition: "inline",
+        contentType: "application/pdf",
+        filename: "report.pdf",
+      },
+      {
+        cid: undefined,
+        content: Buffer.from("inline-content"),
+        contentDisposition: "attachment",
+        contentType: "text/plain",
+        filename: "note.txt",
+      },
+    ];
+
+    expect(sendMail).toHaveBeenCalledTimes(2);
+    expect(sendMail.mock.calls[0][0].attachments).toStrictEqual(expectedAttachments);
+    expect(sendMail.mock.calls[1][0].attachments).toStrictEqual(expectedAttachments);
+    expect(expired.lookup).not.toHaveBeenCalled();
+    expect(expired.transport).not.toHaveBeenCalled();
+  });
+
+  it("creates a direct job with the resolved content and makes no SMTP call before the caller processes it", async () => {
+    const { authToken } = createSendContext();
+
+    installDownloadFakes({ "/report.pdf": "direct-content" });
+    const sendMail = vi.fn().mockResolvedValue({ messageId: "provider-direct" });
+
+    createSmtpDouble(sendMail);
+
+    const job = await submitMail(authToken, mail([urlEntry("/report.pdf")]), "direct");
+
+    expect(job.deliveryMode).toBe("direct");
+    expect(job.attachments[0].contentBase64).toBe(Buffer.from("direct-content").toString("base64"));
+    expect(sendMail).not.toHaveBeenCalled();
+
+    expect((await processJob(job.id)).status).toBe("sent");
+    expect(sendMail.mock.calls[0][0].attachments[0].content).toStrictEqual(
+      Buffer.from("direct-content"),
+    );
+  });
+
+  it("makes no SMTP call and creates no job when a download fails in either delivery mode", async () => {
+    const { authToken } = createSendContext();
+
+    installDownloadFakes({ "/report.pdf": "pdf-content" });
+    const sendMail = vi.fn().mockResolvedValue({ messageId: "never" });
+
+    createSmtpDouble(sendMail);
+
+    for (const mode of ["queued", "direct"]) {
+      await expect(
+        submitMail(
+          authToken,
+          mail([urlEntry("/report.pdf"), urlEntry("/missing.pdf")], { messageId: `msg-${mode}` }),
+          mode,
+        ),
+      ).rejects.toMatchObject({ attachmentIndex: 1, code: "invalid_response" });
+    }
+
+    expect(countJobs()).toBe(0);
+    expect(await processDueJobs()).toStrictEqual([]);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("exposes only metadata of a resolved attachment in the status view", async () => {
+    const { authToken } = createSendContext();
+
+    installDownloadFakes({ "/report.pdf": "pdf-content" });
+
+    const job = await submitMail(authToken, mail([urlEntry("/report.pdf")]), "queued");
+    const serialized = JSON.stringify(getJobStatusView(job.id));
+
+    expect(serialized).toContain("report.pdf");
+    expect(serialized).not.toContain(Buffer.from("pdf-content").toString("base64"));
+    expect(serialized).not.toContain("files.example.com");
+    expect(serialized).not.toContain("s3cr3t");
+  });
+
+  describe("idempotency", () => {
+    it("replays an existing job without a download, a slot or a validation of the new URLs", async () => {
+      const { authToken } = createSendContext();
+      const fakes = installDownloadFakes({ "/report.pdf": "pdf-content" });
+      const first = await submitMail(
+        authToken,
+        mail([urlEntry("/report.pdf")], { idempotencyKey: "key-1" }),
+        "queued",
+      );
+
+      expect(fakes.transport).toHaveBeenCalledTimes(1);
+
+      // The URL is gone, and the process cannot take any download.
+      const expired = installDownloadFakes({});
+      const held = [
+        acquireAttachmentDownloadSlot(authToken.applicationId),
+        acquireAttachmentDownloadSlot(authToken.applicationId),
+      ];
+
+      try {
+        for (const mode of ["queued", "direct"]) {
+          const replay = await submitMail(
+            authToken,
+            mail([urlEntry("/report.pdf"), urlEntry("/other.pdf")], { idempotencyKey: "key-1" }),
+            mode,
+          );
+
+          expect(replay).toStrictEqual(first);
+        }
+      } finally {
+        for (const slot of held) {
+          slot.release();
+        }
+      }
+
+      expect(expired.lookup).not.toHaveBeenCalled();
+      expect(expired.transport).not.toHaveBeenCalled();
+      expect(countJobs()).toBe(1);
+    });
+
+    it("creates one job from the same key for a URL and a Base64-only submission", async () => {
+      const { authToken } = createSendContext();
+
+      installDownloadFakes({ "/report.pdf": "pdf-content" });
+
+      const first = await submitMail(
+        authToken,
+        mail([urlEntry("/report.pdf")], { idempotencyKey: "key-mixed" }),
+        "queued",
+      );
+      const second = await submitMail(
+        authToken,
+        mail([], { idempotencyKey: "key-mixed" }),
+        "queued",
+      );
+
+      expect(second.id).toBe(first.id);
+      expect(countJobs()).toBe(1);
+    });
+
+    it("downloads again once a job with the key was deleted", async () => {
+      const { authToken } = createSendContext();
+      const fakes = installDownloadFakes({ "/report.pdf": "pdf-content" });
+      const first = await submitMail(
+        authToken,
+        mail([urlEntry("/report.pdf")], { idempotencyKey: "key-deleted" }),
+        "queued",
+      );
+
+      deleteJob("system-admin-1", "systemAdmin", first.id);
+      const second = await submitMail(
+        authToken,
+        mail([urlEntry("/report.pdf")], { idempotencyKey: "key-deleted" }),
+        "queued",
+      );
+
+      expect(second.id).not.toBe(first.id);
+      expect(fakes.transport).toHaveBeenCalledTimes(2);
+    });
+
+    it("lets a retry with the same key succeed after a failed fetch", async () => {
+      const { authToken } = createSendContext();
+
+      installDownloadFakes({});
+      await expect(
+        submitMail(
+          authToken,
+          mail([urlEntry("/report.pdf")], { idempotencyKey: "key-retry" }),
+          "queued",
+        ),
+      ).rejects.toMatchObject({ code: "invalid_response" });
+      expect(countJobs()).toBe(0);
+
+      installDownloadFakes({ "/report.pdf": "now-available" });
+      const job = await submitMail(
+        authToken,
+        mail([urlEntry("/report.pdf")], { idempotencyKey: "key-retry" }),
+        "queued",
+      );
+
+      expect(job.idempotencyKey).toBe("key-retry");
+      expect(job.attachments[0].contentBase64).toBe(
+        Buffer.from("now-available").toString("base64"),
+      );
+      expect(countJobs()).toBe(1);
+    });
+
+    it("produces one job for two concurrent submissions with the same key", async () => {
+      const { authToken } = createSendContext();
+      const paused = createPausedLookup();
+
+      installDownloadFakes({ "/report.pdf": "pdf-content" });
+      setAttachmentDownloadTestDependencies({ lookupAttachmentHost: paused.lookup });
+
+      const first = submitMail(
+        authToken,
+        mail([urlEntry("/report.pdf")], { idempotencyKey: "key-race" }),
+        "queued",
+      );
+      const second = submitMail(
+        authToken,
+        mail([urlEntry("/report.pdf")], { idempotencyKey: "key-race" }),
+        "queued",
+      );
+
+      await paused.waitUntil(2);
+      expect(countJobs()).toBe(0);
+      paused.release();
+
+      const [firstJob, secondJob] = await Promise.all([first, second]);
+
+      expect(secondJob.id).toBe(firstJob.id);
+      expect(countJobs()).toBe(1);
+    });
+
+    it("returns the job of a concurrent submission with the same key instead of its own failed download", async () => {
+      const { authToken } = createSendContext();
+      const paused = createPausedLookup();
+
+      // The URL answers with HTTP 404, so the paused download fails once it resumes.
+      installDownloadFakes({});
+      setAttachmentDownloadTestDependencies({ lookupAttachmentHost: paused.lookup });
+
+      const pending = submitMail(
+        authToken,
+        mail([urlEntry("/missing.pdf")], { idempotencyKey: "key-failed-download" }),
+        "queued",
+      );
+
+      await paused.waitUntil(1);
+      const winner = await submitMail(
+        authToken,
+        mail([], { idempotencyKey: "key-failed-download" }),
+        "queued",
+      );
+
+      paused.release();
+
+      await expect(pending).resolves.toStrictEqual(winner);
+      expect(countJobs()).toBe(1);
+    });
+
+    it("returns the winning job when another writer takes the key between the lookup and the insert", async () => {
+      const { application, authToken, config } = createSendContext();
+
+      installDownloadFakes({ "/report.pdf": "pdf-content" });
+
+      const database = getDatabase();
+      let configReads = 0;
+      let isCompetitorInserted = false;
+
+      // The unique index can only be hit when a second connection commits after the last
+      // lookup of the submission. Reading the application label of the SMTP config is the
+      // last step before the insert, so the hook inserts the competing job there.
+      database.function("relanto_competing_insert", () => {
+        configReads += 1;
+
+        if (configReads === 2) {
+          const competitor = new BetterSqlite3(process.env.MAILER_DB_PATH);
+
+          try {
+            competitor
+              .prepare(
+                `INSERT INTO mail_jobs (
+                  id, application_id, config_id, idempotency_key, message_id, from_address,
+                  to_address, subject, html, text_body, headers_json, attachments_json, status,
+                  delivery_mode, retry_count, created_at, updated_at, accepted_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', '[]', 'queued', 'queued', 0, ?, ?, ?)`,
+              )
+              .run(
+                "job_competitor",
+                application.id,
+                config.id,
+                "key-conflict",
+                "msg-competitor",
+                "sender@example.com",
+                "recipient@example.com",
+                "Competitor",
+                "<p>Competitor</p>",
+                "Competitor",
+                "2026-01-01T00:00:00.000Z",
+                "2026-01-01T00:00:00.000Z",
+                "2026-01-01T00:00:00.000Z",
+              );
+            isCompetitorInserted = true;
+          } finally {
+            competitor.close();
+          }
+        }
+
+        return 1;
+      });
+      database.exec(`CREATE TEMP VIEW applications AS
+        SELECT
+          id,
+          application_admin_id,
+          CASE WHEN relanto_competing_insert() THEN label END AS label
+        FROM main.applications`);
+
+      let winner;
+
+      try {
+        winner = await submitMail(
+          authToken,
+          mail([urlEntry("/report.pdf")], { idempotencyKey: "key-conflict" }),
+          "queued",
+        );
+      } finally {
+        database.exec("DROP VIEW temp.applications");
+      }
+
+      expect(isCompetitorInserted).toBe(true);
+      expect(winner.id).toBe("job_competitor");
+      expect(winner.attachments).toStrictEqual([]);
+      expect(countJobs()).toBe(1);
+    });
+  });
+
+  describe("authorization at request entry", () => {
+    it.each([
+      ["revoked", (tokenId) => revokeToken("system-admin-1", "systemAdmin", tokenId)],
+      ["deleted", (tokenId) => deleteToken("system-admin-1", "systemAdmin", tokenId)],
+    ])(
+      "completes a request whose token was %s during the download and rejects the next one",
+      async (_name, removeToken) => {
+        const { application } = createSendContext();
+        const { accessToken, authToken, token } = createExtraToken(application, 7);
+        const paused = createPausedLookup();
+
+        installDownloadFakes({ "/report.pdf": "pdf-content" });
+        setAttachmentDownloadTestDependencies({ lookupAttachmentHost: paused.lookup });
+
+        const pending = submitMail(authToken, mail([urlEntry("/report.pdf")]), "queued");
+
+        await paused.waitUntil(1);
+        removeToken(token.id);
+        paused.release();
+
+        const job = await pending;
+        const stored = getDatabase()
+          .prepare(
+            "SELECT token_id, token_kind, retain_attachments_days FROM mail_jobs WHERE id = ?",
+          )
+          .get(job.id);
+
+        expect(job.attachments[0].contentBase64).toBe(
+          Buffer.from("pdf-content").toString("base64"),
+        );
+        // The retention policy of the token was read before the token disappeared.
+        expect(stored).toStrictEqual({
+          retain_attachments_days: 7,
+          token_id: token.id,
+          token_kind: "application",
+        });
+        expect(() => authenticateAccessToken(accessToken, "send")).toThrowError(
+          "Invalid or revoked token",
+        );
+      },
+    );
   });
 });

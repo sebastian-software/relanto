@@ -15,6 +15,7 @@
  */
 import { z } from "zod";
 
+import { attachmentDownloadLimits } from "../attachment-download.js";
 import {
   attachmentSchema,
   createApplicationInputSchema,
@@ -25,7 +26,9 @@ import {
   issueClientAccessTokenInputSchema,
   mailerErrorCategorySchema,
   mailJobStatusSchema,
-  sendMailInputSchema,
+  sendMailAttachmentDocumentSchema,
+  sendMailPayloadLimits,
+  sendMailRequestDocumentSchema,
   tlsVersionSchema,
   tokenKindSchema,
   type TokenScope,
@@ -131,8 +134,8 @@ export const requestComponentSchemas: Record<string, z.ZodType> = {
   CreateConfigTokenRequest: createConfigTokenRequestSchema,
   DeliveryStatusBatchInput: deliveryStatusBatchInputSchema,
   IssueClientAccessTokenInput: issueClientAccessTokenInputSchema,
-  SendMailAttachment: attachmentSchema,
-  SendMailInput: sendMailInputSchema,
+  SendMailAttachment: sendMailAttachmentDocumentSchema,
+  SendMailInput: sendMailRequestDocumentSchema,
   TlsVersion: tlsVersionSchema,
   TokenScope: tokenScopeSchema,
   UpdateTokenScopesInput: updateTokenScopesInputSchema,
@@ -301,6 +304,18 @@ const AUTH_ERRORS = {
   500: error(MSG_SERVER_ERROR),
 } as const;
 
+const DOWNLOAD_DEADLINE_SECONDS = attachmentDownloadLimits.deadlineMs / 1000;
+
+const SEND_MAIL_DESCRIPTION = [
+  "Enqueues a mail job (or sends it directly). Only application tokens may send.",
+  `Each attachment has exactly one source, \`contentBase64\` or \`url\`, and both can be mixed in one request: at most ${sendMailPayloadLimits.maxAttachmentCount} attachments, ${sendMailPayloadLimits.maxAttachmentBytes} bytes each and ${sendMailPayloadLimits.maxTotalAttachmentBytes} bytes in total across decoded Base64 content and downloaded files.`,
+  `A \`url\` must be public HTTPS on port 443 without credentials. The host and up to ${attachmentDownloadLimits.maxRedirects} redirects per attachment must resolve only to public addresses. The storage host must answer a plain GET with a complete, non-empty HTTP 200 response without content encoding that carries a Content-Length header or uses chunked transfer encoding; a body delimited only by the connection close is rejected.`,
+  `In both delivery modes the server downloads every URL before it accepts the mail, with a shared time limit of ${DOWNLOAD_DEADLINE_SECONDS} seconds per request. The job stores the downloaded content, so a URL may expire after acceptance. If any download fails, no job is created and no mail is sent; the same \`idempotencyKey\` can be used for a retry. If a request with an \`idempotencyKey\` fails while another request with the same key has created a job, that existing job is returned instead of the error.`,
+  "Replaying the `idempotencyKey` of an existing job returns that job without downloading anything.",
+  "Authorization is checked when the request starts: revoking or deleting the token during a download does not stop that request, but later requests with the token are rejected.",
+  `A server process handles ${attachmentDownloadLimits.maxConcurrentSubmissions} requests with URL attachments at a time, at most ${attachmentDownloadLimits.maxConcurrentSubmissionsPerApplication} of them per application.`,
+].join("\n\n");
+
 /**
  * The complete list of API operations that make up the Relanto Mailer HTTP API.
  *
@@ -330,21 +345,31 @@ export const operations: ApiOperation[] = [
     tags: ["Authentication"],
   },
   {
-    description: "Enqueues a mail job (or sends it directly). Only application tokens may send.",
+    description: SEND_MAIL_DESCRIPTION,
     method: "post",
     operationId: "sendMail",
     path: "/api/v1/send",
     requestBody: "SendMailInput",
     responses: {
       200: { description: "Mail accepted (queued) or sent (direct).", schema: "SendMailResponse" },
-      400: error(MSG_VALIDATION),
+      400: error(
+        "Validation error, including an attachment with no source or both sources. Also returned if an attachment URL or redirect target is not allowed or the redirect limit is exceeded; `issues[].path` then contains the zero-based attachment index.",
+      ),
       401: error(MSG_UNAUTHENTICATED),
       403: error("System-admin session or application-admin token cannot send mail."),
       404: error("SMTP config or application not found."),
       409: { description: "Direct send did not end in 'sent'.", schema: "SendMailResponse" },
-      413: error("Attachment or payload size exceeded."),
-      429: error("Rate limit exceeded."),
+      413: error("Attachment or payload size exceeded, including downloaded files."),
+      429: error(
+        `Either the send quota is used up (\`Rate limit exceeded\`) or too many attachment downloads are running (\`Too many concurrent attachment downloads\`, with \`Retry-After: ${attachmentDownloadLimits.saturationRetryAfterSeconds}\`).`,
+      ),
       500: error(MSG_SERVER_ERROR),
+      502: error(
+        "An attachment could not be retrieved from its URL. `issues[].path` contains the zero-based attachment index.",
+      ),
+      504: error(
+        `The attachment downloads exceeded the shared time limit of ${DOWNLOAD_DEADLINE_SECONDS} seconds. \`issues[].path\` contains the zero-based index of the attachment being downloaded.`,
+      ),
     },
     scope: "send",
     security: "bearer",

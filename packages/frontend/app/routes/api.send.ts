@@ -1,12 +1,18 @@
 /* eslint-disable @typescript-eslint/no-unsafe-type-assertion, @typescript-eslint/only-throw-error, @typescript-eslint/prefer-nullish-coalescing, @typescript-eslint/strict-boolean-expressions -- Send route normalizes untyped HTTP payloads before backend validation and asserts the send input shape; Response throws are React Router control flow. */
 import {
+  type ApiFailureReason,
+  AttachmentDownloadError,
+  type AttachmentDownloadErrorCode,
+  attachmentDownloadLimits,
   type AuthenticatedToken,
+  type DeliveryMode,
   deliveryModeSchema,
   getSendMaxRequestBodyBytes,
   getSendRateLimitPerMinute,
   getSendRateLimitPerMinuteForConfig,
+  isAttachmentInputIssue,
   processJob,
-  type SendMailInput,
+  type SendMailRequest,
 } from "@relanto/backend";
 
 import { logApiFailure } from "../lib/server/api-failure-log.server";
@@ -59,6 +65,85 @@ function enforceSendRateLimit(
   return buildRateLimitResponse(rateLimit.retryAfterMs);
 }
 
+const ATTACHMENT_ERROR_OUTCOMES: Record<
+  AttachmentDownloadErrorCode,
+  { reasonCategory: ApiFailureReason; status: number }
+> = {
+  connection_failed: { reasonCategory: "other", status: 502 },
+  deadline_exceeded: { reasonCategory: "other", status: 504 },
+  empty_response: { reasonCategory: "other", status: 502 },
+  file_too_large: { reasonCategory: "validation", status: 413 },
+  invalid_response: { reasonCategory: "other", status: 502 },
+  saturated: { reasonCategory: "rate_limited", status: 429 },
+  target_not_allowed: { reasonCategory: "validation", status: 400 },
+  too_many_redirects: { reasonCategory: "validation", status: 400 },
+  total_too_large: { reasonCategory: "validation", status: 413 },
+};
+
+/**
+ * Logs a failed attachment download and maps it to the JSON error envelope. The
+ * error carries only a fixed reason and an index, so no URL reaches the response,
+ * the log, or the failure record.
+ */
+function buildAttachmentErrorResponse(
+  request: Request,
+  token: AuthenticatedToken,
+  error: AttachmentDownloadError,
+): Response {
+  const { reasonCategory, status } = ATTACHMENT_ERROR_OUTCOMES[error.code];
+  const path =
+    error.attachmentIndex === undefined ? undefined : ["attachments", error.attachmentIndex];
+
+  logApiFailure({
+    applicationId: token.kind === "application" ? token.applicationId : undefined,
+    details: path && { issueCount: 1, issuePaths: [path.join(".")] },
+    method: request.method,
+    path: getRequestPath(request),
+    reasonCategory,
+    reasonMessage: error.message,
+    status,
+    tokenId: token.tokenId,
+    tokenKind: token.kind,
+  });
+
+  return Response.json(
+    {
+      error: error.message,
+      issues: path && [{ message: error.message, path }],
+      ok: false,
+    },
+    {
+      headers:
+        error.code === "saturated"
+          ? { "Retry-After": String(attachmentDownloadLimits.saturationRetryAfterSeconds) }
+          : undefined,
+      status,
+    },
+  );
+}
+
+async function submitAndDeliver(
+  token: AuthenticatedToken,
+  input: SendMailRequest,
+  deliveryMode: DeliveryMode,
+): Promise<Response> {
+  const job = await mailerApi.submitMail(token, input, deliveryMode);
+  const finalJob = deliveryMode === "direct" ? await processJob(job.id) : job;
+  const directSendSucceeded = deliveryMode !== "direct" || finalJob.status === "sent";
+
+  return Response.json(
+    {
+      acceptedAt: finalJob.acceptedAt,
+      jobId: finalJob.id,
+      ok: directSendSucceeded,
+      status: finalJob.status,
+    },
+    {
+      status: deliveryMode === "direct" && !directSendSucceeded ? 409 : 200,
+    },
+  );
+}
+
 /**
  * POST /api/send — Accepts a mail request and enqueues or immediately delivers it.
  *
@@ -68,7 +153,8 @@ function enforceSendRateLimit(
  * **Request body** (JSON, `SendMailInput`): standard mail fields plus an optional
  * `deliveryMode` (`"queued"` | `"direct"`, default `"queued"`). The total body size
  * must not exceed `SEND_MAX_REQUEST_BODY_BYTES`; payloads with oversized attachments
- * return HTTP 413.
+ * return HTTP 413. Each attachment carries either `contentBase64` or a public HTTPS
+ * `url`, which the server downloads before it creates the job.
  *
  * **Delivery modes:**
  * - `"queued"` — persists the job and returns HTTP 200 immediately.
@@ -79,11 +165,13 @@ function enforceSendRateLimit(
  *
  * **Status codes:**
  * - `200` — job accepted (queued) or sent (direct)
- * - `400` — request body validation failed
+ * - `400` — request body validation failed, or an attachment URL is not allowed
  * - `403` — not an application token
  * - `409` — direct delivery attempted but the send failed
  * - `413` — attachment payload exceeds size limit
- * - `429` — per-token send rate limit exceeded
+ * - `429` — per-token send rate limit exceeded, or too many concurrent downloads
+ * - `502` — an attachment could not be retrieved from its URL
+ * - `504` — attachment downloads exceeded the shared time limit
  *
  * @param root0 - Route arguments provided by React Router.
  * @param root0.request - The incoming HTTP request.
@@ -113,26 +201,22 @@ export async function action({ request }: { request: Request }): Promise<Respons
         });
       }
 
-      const job = mailerApi.enqueueMail(auth.token, payload as SendMailInput, deliveryMode);
-      const finalJob = deliveryMode === "direct" ? await processJob(job.id) : job;
-      const directSendSucceeded = deliveryMode !== "direct" || finalJob.status === "sent";
+      try {
+        return await submitAndDeliver(auth.token, payload as SendMailRequest, deliveryMode);
+      } catch (error) {
+        if (error instanceof AttachmentDownloadError) {
+          return buildAttachmentErrorResponse(request, auth.token, error);
+        }
 
-      return Response.json(
-        {
-          acceptedAt: finalJob.acceptedAt,
-          jobId: finalJob.id,
-          ok: directSendSucceeded,
-          status: finalJob.status,
-        },
-        {
-          status: deliveryMode === "direct" && !directSendSucceeded ? 409 : 200,
-        },
-      );
+        throw error;
+      }
     },
     {
       // Oversized attachments are surfaced as a `413` rather than the default
-      // `400`, preserving the previous send-specific contract.
-      validationStatus: (issues) => (issues[0]?.path?.[0] === "attachments" ? 413 : 400),
+      // `400`, preserving the previous send-specific contract. A missing or
+      // ambiguous source and an invalid URL attachment are ordinary input errors.
+      validationStatus: ([firstIssue]) =>
+        firstIssue.path?.[0] === "attachments" && !isAttachmentInputIssue(firstIssue) ? 413 : 400,
     },
   );
 }

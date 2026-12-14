@@ -69,25 +69,38 @@ Der Worker besteht aus zwei unabhängigen Loops:
 
 ## Domänenkern
 
-| Modul                  | Datei                   | Aufgabe                                                                          |
-| ---------------------- | ----------------------- | -------------------------------------------------------------------------------- |
-| Dienste                | `src/service.ts`        | Jobs anlegen/verarbeiten, SMTP-Configs verwalten, Token-Logik, Send-/Retry-Logik |
-| Sicherheit             | `src/security.ts`       | AES-256-GCM für SMTP-Passwörter, JWT HS256, Token-Hashing (SHA-256)              |
-| Typen                  | `src/types.ts`          | Zod-Schemas für alle öffentlichen Datenstrukturen                                |
-| Metriken               | `src/metrics.ts`        | Datenbankgesundheit und Queue-Zähler für den `/metrics`-Endpunkt                 |
-| Strukturiertes Logging | `src/structured-log.ts` | Ein JSON-Objekt pro Event auf stdout (`job_result`, `api_request_rejected`)      |
-| Datenbank              | `src/db.ts`             | SQLite-Verbindung, Migrationen                                                   |
-| Umgebung               | `src/env.ts`            | Parsen und Validieren aller Umgebungsvariablen, Fail-fast beim Start             |
-| Worker                 | `src/worker.ts`         | Mail-Job- und Retention-Loop                                                     |
-| OpenAPI                | `src/openapi/`          | Spec-Generator, Routen-Registry, Antwort-Schemas                                 |
+| Modul                  | Datei                        | Aufgabe                                                                                                         |
+| ---------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Dienste                | `src/service.ts`             | Jobs anlegen/verarbeiten, SMTP-Configs verwalten, Token-Logik, Send-/Retry-Logik                                |
+| Anhang-Download        | `src/attachment-download.ts` | Lädt Anhänge per HTTPS-URL vor der Annahme herunter: Zielprüfung, gepinnte Adresse, Limits, Parallelitäts-Slots |
+| Sicherheit             | `src/security.ts`            | AES-256-GCM für SMTP-Passwörter, JWT HS256, Token-Hashing (SHA-256)                                             |
+| Typen                  | `src/types.ts`               | Zod-Schemas für alle öffentlichen Datenstrukturen                                                               |
+| Metriken               | `src/metrics.ts`             | Datenbankgesundheit und Queue-Zähler für den `/metrics`-Endpunkt                                                |
+| Strukturiertes Logging | `src/structured-log.ts`      | Ein JSON-Objekt pro Event auf stdout (`job_result`, `api_request_rejected`)                                     |
+| Datenbank              | `src/db.ts`                  | SQLite-Verbindung, Migrationen                                                                                  |
+| Umgebung               | `src/env.ts`                 | Parsen und Validieren aller Umgebungsvariablen, Fail-fast beim Start                                            |
+| Worker                 | `src/worker.ts`              | Mail-Job- und Retention-Loop                                                                                    |
+| OpenAPI                | `src/openapi/`               | Spec-Generator, Routen-Registry, Antwort-Schemas                                                                |
 
 ## Send-Flow
 
 1. Client tauscht `client_id` und `client_secret` gegen ein kurzlebiges JWT: `POST /api/v1/token`.
-2. Client sendet `POST /api/v1/send` mit `Authorization: Bearer <jwt>`.
-3. Der Job wird in `mail_jobs` eingereiht (Modus `queued`) oder direkt zugestellt (Modus `direct`).
-4. Der Worker ruft `processDueJobs()` auf und sendet die Mail per SMTP.
-5. Status lässt sich über `GET /api/v1/jobs/:jobId` abfragen.
+2. Client sendet `POST /api/v1/send` mit `Authorization: Bearer <jwt>`. Jeder Anhang trägt genau eine Quelle: `contentBase64` oder `url`.
+3. Enthält die Anfrage `url`-Anhänge, lädt `submitMail()` in `service.ts` sie über `attachment-download.ts` herunter, bevor der Job entsteht. Das gilt in beiden Modi. Ein bereits vorhandener Job zum selben `idempotencyKey` wird ohne Download zurückgegeben. Schlägt ein Download fehl, entsteht kein Job; die Route bildet den Fehler auf `400`, `413`, `429`, `502` oder `504` ab.
+4. Der Job wird mit den heruntergeladenen Inhalten in `mail_jobs` eingereiht (Modus `queued`) oder direkt zugestellt (Modus `direct`).
+5. Der Worker ruft `processDueJobs()` auf und sendet die Mail per SMTP.
+6. Status lässt sich über `GET /api/v1/jobs/:jobId` abfragen.
+
+### Anhänge per URL
+
+`src/attachment-download.ts` ist für das Auflösen von `url`-Anhängen zuständig: Zielprüfung, Download, Redirects, Größen- und Zeitlimits sowie die Begrenzung paralleler Downloads. Die Anhänge stehen danach als Base64-Inhalt im Job.
+
+- **Der Worker lädt nie nach.** Der Download findet ausschließlich vor der Annahme statt. SMTP-Retries und manuelle Retries verwenden die gespeicherte Kopie, auch wenn die URL inzwischen abgelaufen ist. Ein Worker-Tick enthält dadurch keine ausgehenden Aufrufe an beliebige Hosts.
+- **Gepinnte Adresse (SSRF-Grenze).** Die URL und jedes Redirect-Ziel müssen HTTPS auf Port 443 ohne Zugangsdaten sein. Der Hostname wird aufgelöst, alle Antworten müssen öffentlich sein (nur globale Unicast-Adressen; ein verbotener Treffer verwirft den Hop), und die Verbindung geht an genau diese geprüfte Adresse, mit dem Hostnamen als SNI und für die Zertifikatsprüfung. Eine zweite Namensauflösung kann das Ziel nicht mehr ändern. Jeder Redirect durchläuft dieselbe Prüfung, erlaubt sind höchstens 3 je Anhang; Hosts, die nur über NAT64 (`64:ff9b::/96`) erreichbar sind, werden abgelehnt.
+- **Getrennt vom SMTP-Guard.** Diese Prüfung ist unabhängig von `assertSafeResolvedAddress()` in `service.ts`, das nur die SMTP-Ziele absichert. Beide Grenzen haben eigene Regeln und eigene Tests.
+- **Limits.** Maximal 10 Anhänge, 5 MiB je Datei und 20 MiB gesamt (Base64 und Downloads zusammen), eine gemeinsame Frist von 10 s je Anfrage, höchstens 4 gleichzeitige URL-Anfragen je Serverprozess und 2 je Anwendung. Ist die Kapazität erschöpft, antwortet die Route mit `429` und `Retry-After: 10`.
+- **Autorisierung.** Sie wird zu Beginn der Anfrage geprüft. Wird das Token während des Downloads widerrufen oder gelöscht, läuft die begonnene Anfrage zu Ende.
+- **Fehler.** `AttachmentDownloadError` trägt nur einen festen Code und den Anhang-Index, nie die URL, da sie vorsignierte Parameter enthalten kann. Antwort, Log und Fehlerprotokoll enthalten die URL deshalb nicht.
 
 ## Auth und Scopes
 
