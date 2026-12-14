@@ -25,6 +25,7 @@ import {
   issueClientAccessTokenInputSchema,
   mailerErrorCategorySchema,
   mailJobStatusSchema,
+  rescheduleJobInputSchema,
   sendMailInputSchema,
   smtpDeliveryStatusSchema,
   tlsVersionSchema,
@@ -68,6 +69,7 @@ import {
   okResponseSchema,
   publicSmtpConfigSchema,
   recipientOutcomeSchema,
+  rescheduleJobResponseSchema,
   revokedTokenResponseSchema,
   sendMailResponseSchema,
   smtpConfigViewSchema,
@@ -140,6 +142,7 @@ export const requestComponentSchemas: Record<string, z.ZodType> = {
   CreateConfigTokenRequest: createConfigTokenRequestSchema,
   DeliveryStatusBatchInput: deliveryStatusBatchInputSchema,
   IssueClientAccessTokenInput: issueClientAccessTokenInputSchema,
+  RescheduleJobInput: rescheduleJobInputSchema,
   SendMailAttachment: attachmentSchema,
   SendMailInput: sendMailInputSchema,
   TlsVersion: tlsVersionSchema,
@@ -195,6 +198,7 @@ export const responseComponentSchemas: Record<string, z.ZodType> = {
   OkResponse: okResponseSchema,
   PublicSmtpConfig: publicSmtpConfigSchema,
   RecipientOutcome: recipientOutcomeSchema,
+  RescheduleJobResponse: rescheduleJobResponseSchema,
   RevokedTokenResponse: revokedTokenResponseSchema,
   SendMailResponse: sendMailResponseSchema.meta({
     examples: [
@@ -310,6 +314,9 @@ const MSG_OWNERSHIP = "Ownership violation.";
 const MSG_CONFIG_NOT_FOUND = "SMTP config not found.";
 const MSG_TOKEN_NOT_FOUND = "Token not found.";
 const MSG_JOB_NOT_FOUND = "Job not found.";
+const MSG_BODY_TOO_LARGE = "Request body exceeds the maximum allowed size.";
+const MSG_SCHEDULE_FORBIDDEN = "System-admin session, or scope or ownership violation.";
+const MSG_SCHEDULE_CONFLICT = "The job has no schedule or is no longer pending.";
 
 const jobIdParameter = pathParameter("jobId", "Identifier of the mail job.");
 const configIdParameter = pathParameter("configId", "Identifier of the SMTP config.");
@@ -342,7 +349,7 @@ export const operations: ApiOperation[] = [
       200: { description: "Access token issued.", schema: "IssuedAccessToken" },
       400: error("Missing or empty clientId/clientSecret."),
       401: error("Invalid or revoked client credentials."),
-      413: error("Request body exceeds the maximum allowed size."),
+      413: error(MSG_BODY_TOO_LARGE),
       429: error("Rate limit exceeded."),
       500: error(MSG_SERVER_ERROR),
     },
@@ -353,7 +360,7 @@ export const operations: ApiOperation[] = [
   },
   {
     description:
-      "Enqueues a mail job (or sends it directly). Only application tokens may send. `to` takes one address or a non-empty list; `cc`, `bcc` and `replyTo` are optional. `to`, `cc` and `bcc` together accept at most 100 submitted recipients. The send rate limit counts requests, not recipients. With a `to` list, `cc`, `bcc` or `replyTo`, custom headers must have valid names and must not set To, Cc, Bcc, Reply-To or Resent-*. Recipient outcomes describe acceptance by the SMTP relay, not delivery to the mailbox. Only deferred or not yet reached recipients are retried automatically; accepted recipients are excluded from every retry. Repeating a request with the same `idempotencyKey` returns the stored job without another delivery attempt for these jobs.",
+      "Enqueues a mail job (or sends it directly). Only application tokens may send. `to` takes one address or a non-empty list; `cc`, `bcc` and `replyTo` are optional. `to`, `cc` and `bcc` together accept at most 100 submitted recipients. The send rate limit counts requests, not recipients. With a `to` list, `cc`, `bcc` or `replyTo`, custom headers must have valid names and must not set To, Cc, Bcc, Reply-To or Resent-*. Recipient outcomes describe acceptance by the SMTP relay, not delivery to the mailbox. Only deferred or not yet reached recipients are retried automatically; accepted recipients are excluded from every retry. Repeating a request with the same `idempotencyKey` returns the stored job without another delivery attempt for these jobs. An optional `scheduledAt` sets the earliest delivery time for queued delivery and cannot be combined with direct delivery. Repeating an `idempotencyKey` returns the existing job with its current schedule; a direct repeat never sends a scheduled job inline.",
     method: "post",
     operationId: "sendMail",
     path: "/api/v1/send",
@@ -441,7 +448,7 @@ export const operations: ApiOperation[] = [
       400: error("Invalid batch request."),
       401: error(MSG_UNAUTHENTICATED),
       403: error("Scope or ownership violation."),
-      413: error("Request body exceeds the maximum allowed size."),
+      413: error(MSG_BODY_TOO_LARGE),
       500: error(MSG_SERVER_ERROR),
     },
     scope: "readStatus",
@@ -496,6 +503,50 @@ export const operations: ApiOperation[] = [
     scope: "manageApplications",
     security: "bearer",
     summary: "Delete a mail job",
+    tags: ["Jobs"],
+  },
+  {
+    description:
+      "Changes the earliest delivery time of a pending scheduled mail job owned by the calling application. A current or past timestamp makes the job eligible immediately.",
+    method: "patch",
+    operationId: "rescheduleJob",
+    parameters: [jobIdParameter],
+    path: "/api/v1/jobs/{jobId}/schedule",
+    requestBody: "RescheduleJobInput",
+    responses: {
+      200: {
+        description: "The job ID and the normalized schedule.",
+        schema: "RescheduleJobResponse",
+      },
+      400: error(MSG_VALIDATION),
+      ...AUTH_ERRORS,
+      403: error(MSG_SCHEDULE_FORBIDDEN),
+      404: error(MSG_JOB_NOT_FOUND),
+      409: error(MSG_SCHEDULE_CONFLICT),
+      413: error(MSG_BODY_TOO_LARGE),
+    },
+    scope: "send",
+    security: "bearer",
+    summary: "Reschedule a mail job",
+    tags: ["Jobs"],
+  },
+  {
+    description:
+      "Cancels a pending scheduled mail job owned by the calling application. The job is deleted without being sent, its content, custom headers and attachments are cleared, and its idempotency key is released.",
+    method: "post",
+    operationId: "cancelScheduledJob",
+    parameters: [jobIdParameter],
+    path: "/api/v1/jobs/{jobId}/cancel",
+    responses: {
+      200: { description: "Scheduled job cancelled.", schema: "OkResponse" },
+      ...AUTH_ERRORS,
+      403: error(MSG_SCHEDULE_FORBIDDEN),
+      404: error(MSG_JOB_NOT_FOUND),
+      409: error(MSG_SCHEDULE_CONFLICT),
+    },
+    scope: "send",
+    security: "bearer",
+    summary: "Cancel a scheduled mail job",
     tags: ["Jobs"],
   },
   {

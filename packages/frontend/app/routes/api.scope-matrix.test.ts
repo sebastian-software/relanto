@@ -1,23 +1,32 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const cancelScheduledJob = vi.fn();
 const canTokenAccessConfig = vi.fn();
 const canTokenAccessToken = vi.fn();
 const getSmtpConfig = vi.fn();
 const getTokenById = vi.fn();
 const listSmtpConfigs = vi.fn();
 const listTokensByConfig = vi.fn();
+const rescheduleJob = vi.fn();
 const requireAdminOrScope = vi.fn();
 
 vi.mock("./api._shared", () => ({
   mailerApi: {
+    cancelScheduledJob,
     canTokenAccessConfig,
     canTokenAccessToken,
     getSmtpConfig,
     getTokenById,
     listSmtpConfigs,
     listTokensByConfig,
+    rescheduleJob,
   },
   methodNotAllowedHandler: () => () => new Response(null, { status: 405 }),
+  async readJsonBody(request: Request) {
+    const parsed: unknown = await request.json();
+
+    return parsed;
+  },
   requireAdminOrScope,
   withDomainErrorJson: async (_request: Request, handler: () => Promise<Response>) => handler(),
 }));
@@ -25,6 +34,8 @@ vi.mock("./api._shared", () => ({
 describe("API scope matrix", () => {
   beforeEach(() => {
     vi.resetModules();
+    cancelScheduledJob.mockReset();
+    rescheduleJob.mockReset();
     canTokenAccessConfig.mockReset();
     canTokenAccessToken.mockReset();
     getSmtpConfig.mockReset();
@@ -174,5 +185,78 @@ describe("API scope matrix", () => {
       expect.objectContaining({ kind: "application" }),
       "tok_foreign",
     );
+  });
+
+  const sendToken = {
+    applicationId: "app_1",
+    configId: "cfg_1",
+    kind: "application",
+    scopes: ["send"],
+    tokenId: "tok_1",
+  };
+
+  it("requires send for rescheduling and passes the token, job and body to the backend", async () => {
+    requireAdminOrScope.mockResolvedValue({ kind: "token", token: sendToken });
+    rescheduleJob.mockReturnValue({ jobId: "job_1", scheduledAt: "2026-12-20T10:00:00.000Z" });
+
+    const { action } = await import("./api.jobs.$jobId.schedule");
+    const response = await action({
+      params: { jobId: "job_1" },
+      request: new Request("http://localhost/api/v1/jobs/job_1/schedule", {
+        body: JSON.stringify({ scheduledAt: "2026-12-20T11:00:00+01:00" }),
+        method: "PATCH",
+      }),
+    });
+
+    expect(requireAdminOrScope).toHaveBeenCalledWith(expect.any(Request), "send");
+    expect(rescheduleJob).toHaveBeenCalledWith(sendToken, "job_1", {
+      scheduledAt: "2026-12-20T11:00:00+01:00",
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toStrictEqual({
+      jobId: "job_1",
+      ok: true,
+      scheduledAt: "2026-12-20T10:00:00.000Z",
+    });
+  });
+
+  it("requires send for cancelling and answers with exactly ok true", async () => {
+    requireAdminOrScope.mockResolvedValue({ kind: "token", token: sendToken });
+
+    const { action } = await import("./api.jobs.$jobId.cancel");
+    const response = await action({
+      params: { jobId: "job_1" },
+      request: new Request("http://localhost/api/v1/jobs/job_1/cancel", { method: "POST" }),
+    });
+
+    expect(requireAdminOrScope).toHaveBeenCalledWith(expect.any(Request), "send");
+    expect(cancelScheduledJob).toHaveBeenCalledWith(sendToken, "job_1");
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toStrictEqual({ ok: true });
+  });
+
+  it("rejects system admin sessions on both schedule operations before touching a job", async () => {
+    requireAdminOrScope.mockResolvedValue({ kind: "systemAdmin", principalId: "sys_1" });
+
+    const { action: scheduleAction } = await import("./api.jobs.$jobId.schedule");
+    const { action: cancelAction } = await import("./api.jobs.$jobId.cancel");
+
+    await expect(
+      scheduleAction({
+        params: { jobId: "job_1" },
+        request: new Request("http://localhost/api/v1/jobs/job_1/schedule", {
+          body: JSON.stringify({ scheduledAt: "2026-12-20T10:00:00Z" }),
+          method: "PATCH",
+        }),
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      cancelAction({
+        params: { jobId: "job_1" },
+        request: new Request("http://localhost/api/v1/jobs/job_1/cancel", { method: "POST" }),
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(rescheduleJob).not.toHaveBeenCalled();
+    expect(cancelScheduledJob).not.toHaveBeenCalled();
   });
 });

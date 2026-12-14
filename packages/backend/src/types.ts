@@ -328,6 +328,75 @@ export const listApiFailuresFilterSchema = z.object({
   toTimestamp: optionalString("toTimestamp").optional(),
 });
 
+const MAX_SCHEDULE_HORIZON_MS = 365 * 24 * 60 * 60 * 1000;
+const RFC3339_DATE_TIME_PATTERN =
+  /^(?<date>\d{4}-\d{2}-\d{2})t(?<time>\d{2}:\d{2}:\d{2})(?<fraction>\.\d{3}|\.\d{2}|\.\d|)(?<zone>z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i;
+const SCHEDULED_AT_FORMAT_MESSAGE =
+  "scheduledAt must be a valid RFC 3339 date-time with an explicit time zone";
+const SCHEDULED_AT_HORIZON_MESSAGE = "scheduledAt must not be more than 365 days in the future";
+
+/**
+ * Normalizes an RFC 3339 date-time to `YYYY-MM-DDTHH:MM:SS.sssZ`.
+ *
+ * `Date.parse` silently rolls over invalid calendar days (Feb 30) and hour 24, so the
+ * wall-clock part must survive a round trip unchanged before the offset is applied.
+ *
+ * @param value - The timestamp as supplied by the client.
+ * @returns The UTC timestamp, or `undefined` if the value is not acceptable.
+ */
+function normalizeRfc3339(value: string): string | undefined {
+  const groups = RFC3339_DATE_TIME_PATTERN.exec(value)?.groups;
+
+  // RFC 3339 reserves `-00:00` for "local offset unknown".
+  if (!groups || groups.zone === "-00:00") {
+    return undefined;
+  }
+
+  const { date, fraction, time, zone } = groups;
+  const wallClock = `${date}T${time}.${fraction.slice(1).padEnd(3, "0")}`;
+  const wallClockMs = Date.parse(`${wallClock}Z`);
+
+  if (Number.isNaN(wallClockMs) || new Date(wallClockMs).toISOString().slice(0, -1) !== wallClock) {
+    return undefined;
+  }
+
+  const normalized = new Date(`${wallClock}${zone.toUpperCase()}`).toISOString();
+
+  // An offset can move the instant out of years 0000-9999, which adds a sign prefix.
+  return /^\d/.test(normalized) ? normalized : undefined;
+}
+
+// Accepts an RFC 3339 instant and normalizes it to fixed-width UTC milliseconds, so
+// the stored TEXT values compare chronologically.
+const scheduledAtSchema = z
+  .string({ error: SCHEDULED_AT_FORMAT_MESSAGE })
+  .meta({
+    description:
+      "Earliest delivery time as an RFC 3339 date-time with `Z` or a numeric UTC offset and at most three fractional digits. Past values are eligible immediately; values more than 365 days ahead are rejected.",
+    format: "date-time",
+  })
+  .transform((value, context) => {
+    const normalized = normalizeRfc3339(value);
+
+    if (normalized === undefined) {
+      context.addIssue({ code: "custom", message: SCHEDULED_AT_FORMAT_MESSAGE });
+
+      return z.NEVER;
+    }
+
+    if (Date.parse(normalized) - Date.now() > MAX_SCHEDULE_HORIZON_MS) {
+      context.addIssue({ code: "custom", message: SCHEDULED_AT_HORIZON_MESSAGE });
+
+      return z.NEVER;
+    }
+
+    return normalized;
+  });
+
+export const rescheduleJobInputSchema = z.object({
+  scheduledAt: scheduledAtSchema,
+});
+
 type AddressingInput = {
   bcc?: string[];
   cc?: string[];
@@ -474,6 +543,7 @@ const sendMailObjectSchema = z
       description: "Single address for the generated `Reply-To` header.",
       examples: ["support@example.com"],
     }),
+    scheduledAt: scheduledAtSchema.optional(),
     subject: headerSafeString("subject"),
     text: requiredString("text").max(
       MAX_TEXT_LENGTH,
@@ -483,20 +553,22 @@ const sendMailObjectSchema = z
       "A single recipient or a non-empty list. `to`, `cc` and `bcc` together accept at most 100 submitted entries; duplicates are collapsed after this check.",
     ),
   })
+  .refine(
+    (value) =>
+      value.attachments.reduce(
+        (sum, attachment) => sum + getDecodedBase64Size(attachment.contentBase64),
+        0,
+      ) <= MAX_TOTAL_ATTACHMENT_BYTES,
+    {
+      error: `Attachments must not exceed ${MAX_TOTAL_ATTACHMENT_BYTES} bytes in total`,
+      path: ["attachments"],
+      // Same as Zod's default (skip after an aborting issue), except that an invalid
+      // scheduledAt does not hide an exceeded attachment limit.
+      when: ({ issues }) =>
+        issues.every((issue) => issue.continue === true || issue.path?.[0] === "scheduledAt"),
+    },
+  )
   .superRefine((value, context) => {
-    const totalAttachmentBytes = value.attachments.reduce(
-      (sum, attachment) => sum + getDecodedBase64Size(attachment.contentBase64),
-      0,
-    );
-
-    if (totalAttachmentBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
-      context.addIssue({
-        code: "custom",
-        message: `Attachments must not exceed ${MAX_TOTAL_ATTACHMENT_BYTES} bytes in total`,
-        path: ["attachments"],
-      });
-    }
-
     if (usesStructuredAddressing(value)) {
       const addIssue: AddIssue = (issue) => {
         context.addIssue(issue);
@@ -557,6 +629,7 @@ export type CreateApplicationAdminTokenInput = z.infer<
 export type CreateApplicationTokenInput = z.infer<typeof createApplicationTokenInputSchema>;
 export type UpdateTokenScopesInput = z.infer<typeof updateTokenScopesInputSchema>;
 export type IssueClientAccessTokenInput = z.infer<typeof issueClientAccessTokenInputSchema>;
+export type RescheduleJobInput = z.infer<typeof rescheduleJobInputSchema>;
 export type SendMailInput = z.infer<typeof sendMailInputSchema>;
 
 export type ApplicationAdmin = {
@@ -716,6 +789,7 @@ export type MailJob = {
   providerMessageId?: string;
   providerResponseCode?: number;
   retryCount: number;
+  scheduledAt?: string;
   sentAt?: string;
   status: MailJobStatus;
   subject: string;
@@ -764,6 +838,7 @@ export type DeliveryStatusResult = {
   providerResponseCode?: number;
   recipientOutcomes?: RecipientOutcome[];
   retryCount?: number;
+  scheduledAt?: string;
   sentAt?: string;
   smtpDelivery?: SmtpDelivery;
   terminal: boolean;

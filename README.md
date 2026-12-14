@@ -152,7 +152,7 @@ Das JWT ist `15 Minuten` gültig. Es gibt keine Refresh-Tokens. Der Login in die
 
 Anwendungstoken können je nach Scope für unterschiedliche Integrationen verwendet werden:
 
-- `send`: E-Mails über `POST /api/v1/send` versenden oder einreihen
+- `send`: E-Mails über `POST /api/v1/send` versenden, einreihen oder mit `scheduledAt` planen sowie eigene geplante Jobs über `PATCH /api/v1/jobs/:jobId/schedule` verschieben und über `POST /api/v1/jobs/:jobId/cancel` stornieren
 - `readStatus`: Job-Status über `GET /api/v1/jobs` und `GET /api/v1/jobs/:jobId` lesen sowie Delivery-Status über `GET /api/v1/jobs/:jobId/delivery-status` oder `POST /api/v1/jobs/delivery-status` pollen
 - `readConfig`: die aktuelle SMTP-Konfiguration der Anwendung über `GET /api/v1/config` lesen
 - `validate`: SMTP-Verbindung validieren

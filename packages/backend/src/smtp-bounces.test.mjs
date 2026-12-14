@@ -15,6 +15,7 @@ import { listDashboardJobs } from "./dashboard-queries.ts";
 import { getDatabase, resetDatabase } from "./db.ts";
 import { getSmtpBounceConfig } from "./env.ts";
 import {
+  cancelScheduledJob,
   createApplication,
   createApplicationAdmin,
   createApplicationToken,
@@ -866,6 +867,43 @@ describe("bounce intake", () => {
     expect(getJobDeliveryStatus(job.id).jobStatus).toBe("delivery_uncertain");
     expect(smtpDelivery(job.id)).toMatchObject({ status: "bounced" });
     expect(smtpDelivery(job.id)).not.toHaveProperty("relayAcceptedAt");
+  });
+
+  it("discards the open handoff of a cancelled scheduled job and ignores its later report", async () => {
+    // Only `Date` is faked: the MIME parser of the intake needs the real `setImmediate`.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const mailbox = useMailbox();
+    useTransport(async () => {
+      throw smtpError({ code: "ETIMEDOUT" });
+    });
+    const scheduledAt = new Date(Date.now() + 60_000).toISOString();
+    const job = enqueue({ scheduledAt });
+    vi.setSystemTime(new Date(scheduledAt));
+    await processDueJobs();
+
+    // The timed-out attempt leaves a pending scheduled retry with an open handoff.
+    expect(getJobDeliveryStatus(job.id)).toMatchObject({ jobStatus: "retry_scheduled" });
+    const [handoff] = handoffs();
+    expect(handoff).toMatchObject({ acceptance: "unresolved", job_id: job.id });
+    // A report for the open handoff is stored provisionally, so the ID did match.
+    mailbox.add(report(handoff.envelope_id, { action: "delayed" }));
+    await mailbox.poll();
+    expect(handoffs()).toMatchObject([{ dsn_disposition: "delayed" }]);
+
+    cancelScheduledJob(fixture.authToken, job.id);
+    expect(handoffs()).toEqual([]);
+
+    mailbox.add(report(handoff.envelope_id));
+    await mailbox.poll();
+    expect(handoffs()).toEqual([]);
+    expect(getDatabase().prepare("SELECT last_uid FROM smtp_bounce_cursors").pluck().all()).toEqual(
+      [2],
+    );
+    expect(getJobDeliveryStatus(job.id).smtpDelivery).toBeUndefined();
+    expect(listDashboardJobs().jobs.find((entry) => entry.id === job.id)?.smtpDelivery).toBe(
+      undefined,
+    );
+    expect(loggedText()).not.toContain(handoff.envelope_id);
   });
 
   it("still applies reports to tracked handoffs after the approval was removed", async () => {
