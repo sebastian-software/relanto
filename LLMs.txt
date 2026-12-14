@@ -136,8 +136,8 @@ Request body fields:
 - `text` (optional, string) — plain-text body, max `100000` characters after trimming. If omitted, Relanto derives it from `html` when the job is created and stores it, so every delivery attempt sends the same text. A supplied `text` always wins over derivation. An explicit `null`, an empty string, a whitespace-only string, or a value over `100000` characters is rejected with HTTP `400` at path `text`; omit the field instead of sending an empty value. Derivation fails with HTTP `400` at path `text` when `html` has no readable content, the derived text exceeds `100000` characters, `html` nests deeper than `256` elements, or the HTML cannot be processed. In that case, send the request again with an explicit `text`.
 - `from` (optional, string, email) — sender address. If omitted, Relanto uses the SMTP config's `defaultFromAddress`. Must be a syntactically valid email.
 - `headers` (optional, `Record<string, string>`) — extra mail headers. Default: `{}`. The map's keys and values are passed through verbatim; the header names are case-insensitive in SMTP. On structured requests (a `to` array, or any of `cc`, `bcc`, `replyTo` present) header names must be valid RFC 5322 field names and must not be `To`, `Cc`, `Bcc`, `Reply-To` or `Resent-*` (any case); such a request is rejected with `400` before anything is stored.
-- `attachments` (optional, array) — up to `10` items. Default: `[]`. Each entry uses the attachment object below.
-- `idempotencyKey` (optional, string) — opaque key, max `255` characters. If supplied, a second `POST /api/v1/send` for the same `(applicationId, idempotencyKey)` while the original job is alive does not create another job: Relanto returns the existing job (same `jobId`) instead. The repeated request body is not compared with the stored job. The job keeps the `text` stored when it was created; the repeated request does not change it. Reusing the key after the previous job is deleted or cancelled is allowed. See "Idempotency".
+- `attachments` (optional, array) — up to `10` items. Default: `[]`. Each entry uses the attachment object below. Base64 and URL entries can be mixed in one request.
+- `idempotencyKey` (optional, string) — opaque key, max `255` characters. If supplied, a second `POST /api/v1/send` for the same `(applicationId, idempotencyKey)` while the original job is alive does not create another job: Relanto returns the existing job (same `jobId`) instead, and URL attachments are not downloaded again. The repeated request body is not compared with the stored job. The job keeps the `text` stored when it was created; the repeated request does not change it. Reusing the key after the previous job is deleted or cancelled is allowed. See "Idempotency".
 - `deliveryMode` (optional, string) — `"queued"` or `"direct"`. Default: `"queued"`. With `"queued"`, the API accepts the job and returns immediately. With `"direct"`, the API waits for the SMTP attempt and returns the final status.
 - `scheduledAt` (optional, string) — earliest delivery time. Only valid with `deliveryMode` `"queued"` (or the default); see "Scheduled delivery" below.
 
@@ -157,9 +157,39 @@ Attachment fields (each entry under `attachments`):
 
 - `filename` (required, string) — file name shown to recipients.
 - `contentType` (required, string) — MIME type, e.g. `text/plain`, `application/pdf`.
-- `contentBase64` (required, string) — base64-encoded payload. Max decoded size per attachment: `5 MiB`. The sum of decoded sizes across all attachments must not exceed `20 MiB`.
+- `contentBase64` (string) — base64-encoded payload. Max decoded size per attachment: `5 MiB`.
+- `url` (string) — public HTTPS URL that Relanto downloads. Max size per file: `5 MiB`.
+
+Each attachment has exactly one source: `contentBase64` or `url`. Neither or both is a `400`. The sum of all attachment sizes (decoded Base64 content plus downloaded files) must not exceed `20 MiB`.
+
 - `contentDisposition` (optional, string) — `"attachment"` or `"inline"`. Default: `"attachment"`.
 - `cid` (optional, string) — content-ID, useful when referencing inline attachments from the HTML body.
+
+URL attachments:
+
+- The URL must be `https` on port `443` and must not contain credentials. The host and every redirect target must resolve only to public addresses; private, loopback, link-local and other special-purpose ranges are rejected, and so are hosts reachable only through NAT64 (`64:ff9b::/96`). Up to `3` redirects per attachment are followed.
+- The storage host must answer a plain `GET` with a complete, non-empty HTTP `200` response without content encoding. The response must carry a `Content-Length` header or use chunked transfer encoding; a body that ends only when the connection closes is rejected, because its completeness cannot be verified. Presigned URLs work.
+- Relanto downloads every URL before it accepts the mail, in both delivery modes, so the request takes longer. All downloads of one request share a `10` second deadline. The job stores the downloaded content: the URL may expire after acceptance, and SMTP retries use the stored copy and never fetch again.
+- A server process handles `4` requests with URL attachments at a time, at most `2` per application.
+- Authorization is checked when the request starts. Revoking or deleting the token during a download does not stop that request; later requests with the token are rejected.
+- If a download fails, no job is created and no mail is sent. The same `idempotencyKey` can be used for a retry. If a request with an `idempotencyKey` fails while another request with the same key has created a job, the response returns that existing job instead of the error.
+- Failures: `400` for an attachment without a source or with both, an invalid or disallowed URL or redirect target, or too many redirects; `413` for a file or the total above the size limits; `429` when too many downloads run (`Too many concurrent attachment downloads`, with `Retry-After: 10`); `502` when the file cannot be retrieved or the response is not a complete, non-empty `200` without encoding; `504` when the shared deadline is exceeded. Download errors carry `issues[].path` with the zero-based attachment index, e.g. `["attachments", 1]`. The `429` for an exhausted send quota (`Rate limit exceeded`) is a different case.
+
+Request example (URL attachment):
+
+```json
+{
+  "messageId": "<invoice-7@your-domain.example>",
+  "to": "customer@example.com",
+  "subject": "Your invoice",
+  "html": "<p>Invoice attached.</p>",
+  "text": "Invoice attached.",
+  "attachments": [
+    { "filename": "invoice.pdf", "contentType": "application/pdf", "url": "https://files.example.com/invoices/7.pdf" }
+  ],
+  "idempotencyKey": "invoice-7"
+}
+```
 
 Request example (queued, no attachments):
 
@@ -234,7 +264,7 @@ Important request behavior:
 - Every address field (`from`, `to`, `cc`, `bcc`, `replyTo`) is validated as an email address. Lists, `replyTo` and the `to` of a structured request reject line breaks; `from` and the `to` of a scalar request are trimmed first and only reject line breaks inside the address. Validation errors name the field and, for lists, the index in `issues[].path`, e.g. `["bcc", 0]`.
 - `html` is required. `text` is optional: when omitted, the plain-text part is derived from `html` (see the `text` field). Multipart parts are built from the stored values.
 - Derived text keeps paragraph and line breaks. Links appear as `Label [target]`; a link whose label equals its target appears once, a link without a readable label (for example an image without `alt`) appears as its bare target, and the target of a fragment-only link (`href="#…"`) is omitted. List items keep their markers, and images contribute only their `alt` text, never the image source. Hidden elements, scripts, styles and the document title are omitted.
-- A direct send returns inside the same request. Use it sparingly because it ties up the calling thread for the duration of the SMTP attempt.
+- A direct send returns inside the same request. Use it sparingly because it ties up the calling thread for the duration of the SMTP attempt. URL attachments are downloaded before that, in either mode.
 
 Important response behavior:
 
@@ -245,7 +275,7 @@ Important response behavior:
 - `recipientOutcomes` states what the SMTP relay did with each recipient. Relay acceptance is not delivery to the mailbox: a later bounce or spam decision is not tracked.
 - The send rate limit counts requests per application, not recipients. One request with 100 recipients costs the same as one with a single recipient.
 - A `direct` request whose `idempotencyKey` matches an existing scheduled job never sends inline, not even after the scheduled time has passed. For a job with a single string `to` it returns the existing job with HTTP `200` if that job is already `sent`, otherwise HTTP `409` (`ok: false`). A structured job is answered from the stored job like every structured replay (see "Idempotency"). Only the worker delivers scheduled jobs.
-- Common error codes: `400` for validation (including an invalid `scheduledAt` or `scheduledAt` with `direct`), `403` if a system-admin session calls this endpoint, `409` for a non-successful direct send, `413` for oversized attachments, `429` when the rate limit is exceeded.
+- Common error codes: `400` for validation (including an invalid `scheduledAt` or `scheduledAt` with `direct`), `403` if a system-admin session calls this endpoint, `409` for a non-successful direct send, `413` for oversized attachments, `429` for an exhausted send quota or too many concurrent attachment downloads, `502`/`504` for attachment URLs that cannot be retrieved in time.
 
 ## Endpoint: Read application SMTP config
 
@@ -1237,8 +1267,8 @@ Relanto enforces server-side limits before persisting a job:
 - HTML body: max `200000` characters
 - Text body: max `100000` characters, supplied or derived from `html` (see the `text` field)
 - Attachments: max `10`
-- Single attachment size: max `5 MiB` decoded
-- Total decoded attachment size: max `20 MiB`
+- Single attachment size: max `5 MiB` (decoded Base64 content or downloaded file)
+- Total attachment size: max `20 MiB` across Base64 content and downloaded files
 
 Expect oversized payloads to fail with business-level 4xx responses (`400` for body/header size, `413` for attachment size).
 
@@ -1254,9 +1284,11 @@ Status code semantics:
 - `404`: unknown resource (`Job not found`, `Token not found`, `SMTP config not found`, `Application not found`).
 - `405`: unsupported HTTP method on the route.
 - `409`: valid request shape, but domain rule violation or non-successful direct-send result. For a structured direct send this means that no recipient was accepted; a partial acceptance returns `200`.
-- `413`: attachment or payload size issue.
+- `413`: attachment or payload size issue, including downloaded files.
 - `423`: resource is locked (SMTP config lock).
+- `429`: send quota used up, or too many concurrent attachment downloads (`Retry-After: 10`).
 - `500`: unexpected server error.
+- `502` / `504`: an attachment URL could not be retrieved, or the shared download deadline was exceeded.
 
 Error response shape:
 
@@ -1311,7 +1343,7 @@ Useful status values include `queued`, `processing`, `paused`, `retry_scheduled`
 `POST /api/v1/send` honors an optional `idempotencyKey`:
 
 - Keys are scoped to `(applicationId, idempotencyKey)`.
-- A second send with the same key while the original job exists is not rejected and does not create a job: the response describes the existing job (same `jobId`). The repeated body is not compared with the stored job.
+- A second send with the same key while the original job exists is not rejected and does not create a job or download URL attachments again: the response describes the existing job (same `jobId`). The repeated body is not compared with the stored job.
 - The job keeps the `text` stored when it was created; the repeated request does not change it. The repeated request must still pass validation, so an invalid explicit `text` is rejected with `400`.
 - A replay never changes the schedule. The existing job keeps its current `scheduledAt`, also after a `PATCH /api/v1/jobs/:jobId/schedule`, and also when the replay carries a different valid `scheduledAt` or none (an invalid value is rejected with `400` before the lookup). Change the schedule only through `PATCH`.
 - For a structured job (see "Multiple recipients, outcomes and retries") a replay never starts a delivery attempt. It answers from the stored job and ignores a different `deliveryMode` or addressing in the repeated request, so a caller can safely repeat a request after a timeout and then read `recipientOutcomes`.
