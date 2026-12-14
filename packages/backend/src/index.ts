@@ -51,6 +51,7 @@ export {
   getJob,
   getJobDeliveryStatus,
   getJobDeliveryStatusForToken,
+  getJobRecipientOutcomes,
   getJobStatusView,
   getSendRateLimitPerMinuteForConfig,
   getSmtpConfig,
