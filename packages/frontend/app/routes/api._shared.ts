@@ -57,6 +57,7 @@ const DOMAIN_ERROR_STATUS_BY_MESSAGE = new Map<string, number>([
   ["Application tokens cannot include management scopes", 400],
   ["Job has no schedule", 409],
   ["Job not found", 404],
+  ["Job recipient data is unreadable and cannot be retried", 409],
   ["Only failed or uncertain jobs can be retried manually", 409],
   ["Only paused jobs can be resumed", 409],
   ["Only pending jobs can be paused", 409],

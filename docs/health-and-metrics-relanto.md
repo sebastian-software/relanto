@@ -131,27 +131,27 @@ Relanto läuft als einzelner Node.js-Prozess (React Router SSR + In-Process-Work
 
 Die `mail_jobs`-Tabelle verwendet folgende Status-Werte (definiert in `packages/backend/src/types.ts` als `mailJobStatusSchema`):
 
-| Status               | Beschreibung                                                                               |
-| -------------------- | ------------------------------------------------------------------------------------------ |
-| `queued`             | Wartet auf Verarbeitung durch den Worker-Loop; mit `scheduled_at` erst ab diesem Zeitpunkt |
-| `paused`             | Manuell pausiert (via API: `POST /api/v1/jobs/:jobId/pause`)                               |
-| `processing`         | Wird gerade durch den Worker verarbeitet                                                   |
-| `retry_scheduled`    | SMTP-Versand fehlgeschlagen, nächster Versuch geplant (`next_retry_at`)                    |
-| `sent`               | Erfolgreich an den SMTP-Server übergeben                                                   |
-| `failed`             | Endgültig fehlgeschlagen (permanenter Fehler oder max. Retries erreicht)                   |
-| `delivery_uncertain` | Zustellung unklar: Retry-Schwelle erreicht oder SMTP-Übergabe unterbrochen                 |
-| `cancelled`          | Abgebrochen                                                                                |
+| Status               | Beschreibung                                                                                             |
+| -------------------- | -------------------------------------------------------------------------------------------------------- |
+| `queued`             | Wartet auf Verarbeitung durch den Worker-Loop; mit `scheduled_at` erst ab diesem Zeitpunkt               |
+| `paused`             | Manuell pausiert (via API: `POST /api/v1/jobs/:jobId/pause`)                                             |
+| `processing`         | Wird gerade durch den Worker verarbeitet                                                                 |
+| `retry_scheduled`    | SMTP-Versand fehlgeschlagen, nächster Versuch geplant (`next_retry_at`)                                  |
+| `sent`               | Erfolgreich an den SMTP-Server übergeben                                                                 |
+| `failed`             | Endgültig fehlgeschlagen (permanenter Fehler oder max. Retries erreicht)                                 |
+| `delivery_uncertain` | Zustellung unklar: Retry-Schwelle erreicht (nur Jobs mit einem einzelnen `to`) oder SMTP-Ergebnis unklar |
+| `cancelled`          | Abgebrochen                                                                                              |
 
 #### Unterbrochene SMTP-Übergabe
 
 Der Worker setzt vor der Übergabe an den SMTP-Transport intern den Marker `handoff_started_at` (nicht in der API sichtbar). Findet der Startup-Reclaim oder der Per-Tick-Reaper (`MAILER_PROCESSING_TIMEOUT_MS`) einen Job in `processing` vor:
 
 - ohne Marker: Der Job wird erneut eingeplant (`queued` beim Startup-Reclaim, `retry_scheduled` beim Reaper).
-- mit Marker: Der Job wird nicht automatisch erneut versendet, sondern erhält `delivery_uncertain` mit `error_code = 'handoff_interrupted'`, `error_category = 'unknown'` und `error_permanent = 0`. Die Nachricht kann bereits zugestellt worden sein. Ein manueller Retry bleibt möglich; ein spät eintreffender Versanderfolg setzt den Job auf `sent`.
+- mit Marker: Der Job wird nicht automatisch erneut versendet, sondern erhält `delivery_uncertain` mit `error_code = 'handoff_interrupted'`, `error_category = 'unknown'` und `error_permanent = 0`. Die Nachricht kann bereits zugestellt worden sein. Ein manueller Retry bleibt möglich; ein spät eintreffender Versanderfolg setzt den Job auf `sent`. Bei Jobs mit strukturierter Adressierung gilt das nur, wenn der Relay alle Empfänger angenommen hat; andernfalls werden die Einzelergebnisse übernommen und der Job bleibt `delivery_uncertain`.
 
 Die Garantie gilt für Prozessabbrüche, OOM-Kills und Drain-Timeouts beim Shutdown. Bei Absturz des Betriebssystems oder Stromausfall kann das Commit des Markers verloren gehen (WAL mit `synchronous = NORMAL`); dann ist ein einzelnes Duplikat weiterhin möglich.
 
-Retention-Randfälle: Nach `retain_error_details_days` wird `error_code` per Redaction geleert, der Hinweis auf `handoff_interrupted` verschwindet, der Retry bleibt möglich. Nach `retain_attachments_days` versendet ein manueller Retry ohne die bereits entfernten Anhänge.
+Retention-Randfälle: Nach `retain_error_details_days` wird `error_code` per Redaction geleert, ebenso die SMTP-Codes der einzelnen Empfänger, der Hinweis auf `handoff_interrupted` verschwindet, der Retry bleibt möglich. Nach `retain_attachments_days` versendet ein manueller Retry ohne die bereits entfernten Anhänge.
 
 ### Queue-Zählung SQL
 

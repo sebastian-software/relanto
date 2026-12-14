@@ -577,22 +577,22 @@ describe("claim gate", () => {
     expect(sendMail).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps a job without a schedule eligible after the v13 to v14 migration", async () => {
+  it("keeps a job without a schedule eligible after the v14 to v15 migration", async () => {
     const { authToken } = createFixture();
     const job = enqueueMail(authToken, createSendMailInput(), "queued");
 
-    // Rewind the on-disk database to the v13 shape: no scheduled_at column.
+    // Rewind the on-disk database to the v14 shape: no scheduled_at column.
     resetDatabase();
     const legacy = new BetterSqlite3(process.env.MAILER_DB_PATH);
     legacy.pragma("foreign_keys = OFF");
     legacy.exec("DROP INDEX mail_jobs_due_lookup");
     legacy.exec("ALTER TABLE mail_jobs DROP COLUMN scheduled_at");
-    legacy.pragma("user_version = 13");
+    legacy.pragma("user_version = 14");
     legacy.close();
 
     const migrated = getDatabase();
 
-    expect(migrated.prepare("PRAGMA user_version").get().user_version).toBe(14);
+    expect(migrated.prepare("PRAGMA user_version").get().user_version).toBe(15);
     expect(jobRow(job.id).scheduled_at).toBeNull();
     expect(getJob(job.id).scheduledAt).toBeUndefined();
 
