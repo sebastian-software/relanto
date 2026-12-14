@@ -29,6 +29,27 @@ type TrackedMessage = Pick<MailJob, "from" | "headers" | "to">;
 const reportedRevisions = new Set<string>();
 
 /**
+ * Reads the effective envelope using the same composer as the SMTP transport.
+ *
+ * @param message - Message addressing and its original headers.
+ * @returns The sender and actual routing destinations.
+ */
+export function composeLegacyEnvelope(message: TrackedMessage): {
+  from: false | string;
+  to: string[];
+} {
+  const { from, to } = new MailComposer({
+    from: message.from,
+    headers: message.headers,
+    to: message.to,
+  })
+    .compile()
+    .getEnvelope();
+
+  return { from, to: typeof to === "string" ? [to] : to };
+}
+
+/**
  * Determines the SMTP recipient as nodemailer does for the same message. Caller headers can
  * add `Cc` and `Bcc` recipients in any spelling, so nodemailer's own composer decides.
  *
@@ -36,14 +57,7 @@ const reportedRevisions = new Set<string>();
  * @returns The only SMTP recipient if it is the job's `to`, otherwise `undefined`.
  */
 function getSingleRecipient(message: TrackedMessage): string | undefined {
-  const { to } = new MailComposer({
-    from: message.from,
-    headers: message.headers,
-    to: message.to,
-  })
-    .compile()
-    .getEnvelope();
-  const recipients = typeof to === "string" ? [to] : to;
+  const { to: recipients } = composeLegacyEnvelope(message);
   const recipient = recipients.at(0);
 
   return recipients.length === 1 &&

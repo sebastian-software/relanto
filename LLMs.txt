@@ -1410,3 +1410,25 @@ Relanto also has an admin frontend for operators. That frontend is used to:
 - perform operational actions
 
 If your task is application integration, prefer the API and do not assume that frontend-only workflows expose additional secrets.
+
+## Recipient suppressions
+
+`GET /api/v1/suppressions`, `POST /api/v1/suppressions`, and
+`DELETE /api/v1/suppressions/:suppressionId` require a system-admin session cookie.
+Application bearer tokens have no access. Mutations also require a same-origin request.
+
+- List results contain `entries` and an optional `nextBefore` cursor for the `before` query parameter.
+- Create accepts `email` and a nonblank `reason` of up to 500 characters. It returns the existing entry for a duplicate mailbox.
+- Each entry contains `id`, `email`, `reason`, `source` (`manual` or `bounce`), and `createdAt`.
+- Deletion is idempotent and removes the entry by its ID. It does not schedule another delivery.
+
+The list applies to all applications in the installation. Relanto removes suppressed
+mailboxes from the SMTP envelope and keeps other mailboxes eligible. Authorized
+per-recipient results use `suppressed` for the skipped mailbox. A suppression-only
+failure uses `recipient_suppressed` in the direct response and delivery status.
+A direct send with any accepted recipient returns HTTP 200. A direct send without
+acceptance returns HTTP 409. Queued admission still returns HTTP 200.
+
+The existing tracked SMTP handoff can add an entry after a reliably attributed,
+settled permanent bounce with a 5.x status. Temporary failures do not add entries.
+Replaying an applied bounce does not restore an entry an administrator removed.

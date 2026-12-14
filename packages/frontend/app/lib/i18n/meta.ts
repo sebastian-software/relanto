@@ -10,7 +10,8 @@ export type RouteMetaPage =
   | "dashboard"
   | "jobs"
   | "login"
-  | "owners";
+  | "owners"
+  | "suppressions";
 
 type PageLabels = {
   description?: string;
@@ -43,6 +44,7 @@ const PAGE_LABELS: Record<Locale, Record<RouteMetaPage, PageLabels>> = {
       title: "Anmeldung — Relanto",
     },
     owners: { title: "Verantwortliche — Relanto" },
+    suppressions: { title: "Empfängersperren — Relanto" },
   },
   en: {
     "api-failures": {
@@ -61,6 +63,7 @@ const PAGE_LABELS: Record<Locale, Record<RouteMetaPage, PageLabels>> = {
       title: "Sign In — Relanto",
     },
     owners: { title: "Owners — Relanto" },
+    suppressions: { title: "Recipient suppressions — Relanto" },
   },
 };
 

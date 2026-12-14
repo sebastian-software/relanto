@@ -114,6 +114,7 @@ export {
   logApiRequestRejected,
   logJobResult,
 } from "./structured-log.js";
+export * from "./suppressions.js";
 export * from "./types.js";
 export {
   getLastTickAt,

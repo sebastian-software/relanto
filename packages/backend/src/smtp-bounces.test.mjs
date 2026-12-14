@@ -36,6 +36,7 @@ import {
   upsertSmtpConfig,
 } from "./service.ts";
 import { resetPendingSmtpCallbacks } from "./smtp-handoffs.ts";
+import { addSuppression, listSuppressions, removeSuppression } from "./suppressions.ts";
 import { shutdownWorker, startWorkerLoop, stopWorkerLoop } from "./worker.ts";
 
 const BOUNCE_ENV = {
@@ -631,6 +632,44 @@ describe("bounce intake", () => {
     expect(loggedText()).not.toContain("ecipient@example.com");
   });
 
+  it("blocks a queued single recipient before SMTP resolution", async () => {
+    const lookup = vi.fn(async () => []);
+    const send = vi.fn(async (message) => accept(message));
+    useTransport(send, lookup);
+    const job = enqueue();
+    const entry = addSuppression({ email: job.to, reason: "Manual" });
+
+    await processDueJobs();
+
+    expect(lookup).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(getJobDeliveryStatus(job.id)).toMatchObject({
+      errorCode: "recipient_suppressed",
+      failureCategory: "recipient_suppressed",
+      jobStatus: "failed",
+    });
+    removeSuppression(entry.id);
+  });
+
+  it("suppresses on permanent DSNs once even after removal and mailbox replay", async () => {
+    const mailbox = useMailbox();
+    const { envelopeId, job } = await sendTracked();
+    mailbox.add(report(envelopeId, { action: "delayed" }));
+    await mailbox.poll();
+    expect(listSuppressions().entries).toEqual([]);
+
+    mailbox.add(report(envelopeId, { status: "5.1.1" }));
+    await mailbox.poll();
+    const [suppression] = listSuppressions().entries;
+    expect(suppression).toMatchObject({ email: job.to, source: "bounce" });
+
+    removeSuppression(suppression.id);
+    mailbox.add(report(envelopeId, { status: "5.1.1" }));
+    mailbox.uidValidity = 2n;
+    await mailbox.poll();
+    expect(listSuppressions().entries).toEqual([]);
+  });
+
   it("processes only UIDs above the cursor and restarts for another mailbox", async () => {
     const mailbox = useMailbox();
     mailbox.add(Buffer.from("Subject: no report\r\n\r\nHello"));
@@ -798,6 +837,7 @@ describe("bounce intake", () => {
     mailbox.add(report(dsn.envid));
     await mailbox.poll();
     expect(smtpDelivery(job.id)).toBeUndefined();
+    expect(listSuppressions().entries).toEqual([]);
 
     reapTimedOutProcessingJobs(new Date(Date.now() + 1000).toISOString(), 0);
     expect(smtpDelivery(job.id)).toBeUndefined();
@@ -841,6 +881,7 @@ describe("bounce intake", () => {
 
     deleteJob("system", "systemAdmin", job.id);
     expect(handoffs()).toEqual([]);
+    expect(listSuppressions().entries).toMatchObject([{ email: job.to, source: "bounce" }]);
   });
 
   it("shows a stored report when the last retry fails before SMTP", async () => {

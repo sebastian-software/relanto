@@ -355,13 +355,14 @@ export const issuedAccessTokenResponseSchema = issuedAccessTokenSchema;
 
 export const sendMailResponseSchema = z.object({
   acceptedAt: z.string().optional(),
+  errorCode: z.literal("recipient_suppressed").optional(),
   jobId: z.string(),
   ok: z.boolean(),
   recipientOutcomes: z
     .array(recipientOutcomeSchema)
     .optional()
     .describe(
-      "Relay outcome per recipient of a direct send with a `to` list, `cc`, `bcc` or `replyTo`.",
+      "Delivery outcome per recipient of a direct send with structured addressing or a filtered legacy envelope.",
     ),
   status: mailJobStatusSchema,
 });

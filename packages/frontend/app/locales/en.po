@@ -133,6 +133,10 @@ msgstr "Add another sending profile"
 msgid "Add owner"
 msgstr "Add owner"
 
+#: packages/frontend/app/routes/dashboard.suppressions.tsx
+msgid "Add suppression"
+msgstr "Add suppression"
+
 #: packages/frontend/app/routes/dashboard.action.ts#action
 msgid "Admin token created"
 msgstr "Admin token created"
@@ -402,6 +406,10 @@ msgstr "Configuration error"
 #: packages/frontend/app/routes/dashboard.view.tsx#ConfirmableActionForm
 msgid "Confirm action"
 msgstr "Confirm action"
+
+#: packages/frontend/app/routes/dashboard.suppressions.tsx
+msgid "Confirm removal"
+msgstr "Confirm removal"
 
 #: packages/frontend/app/routes/dashboard.action.ts#action
 #: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
@@ -693,6 +701,10 @@ msgstr "Enter a name between 1 and 70 characters."
 msgid "Enter a valid date and time."
 msgstr "Enter a valid date and time."
 
+#: packages/frontend/app/routes/dashboard.suppressions.tsx
+msgid "Enter a valid email address and a reason."
+msgstr "Enter a valid email address and a reason."
+
 #: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#StatusFilter
 msgid "Enter all three digits. Showing the previous results."
 msgstr "Enter all three digits. Showing the previous results."
@@ -927,6 +939,10 @@ msgstr ""
 "Management tokens apply to this application and its sending profiles. Use a "
 "profile’s API token to send emails."
 
+#: packages/frontend/app/routes/dashboard.suppressions.tsx
+msgid "Manual"
+msgstr "Manual"
+
 #: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureTable
 msgid "Message"
 msgstr "Message"
@@ -1008,6 +1024,10 @@ msgstr "New application"
 msgid "Newest jobs"
 msgstr "Newest jobs"
 
+#: packages/frontend/app/routes/dashboard.suppressions.tsx
+msgid "Next page"
+msgstr "Next page"
+
 #: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureTable
 msgid "No API failures match the selected filters."
 msgstr "No API failures match the selected filters."
@@ -1057,6 +1077,10 @@ msgstr "No jobs match these filters."
 msgid "No profiles"
 msgstr "No profiles"
 
+#: packages/frontend/app/routes/dashboard.suppressions.tsx
+msgid "No recipients are suppressed on this page."
+msgstr "No recipients are suppressed on this page."
+
 #: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSpf
 #: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDmarc
 #: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkim
@@ -1090,6 +1114,10 @@ msgstr "Nothing needs attention."
 #: packages/frontend/app/routes/dashboard.jobs.tsx
 msgid "Older jobs"
 msgstr "Older jobs"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#JobTable
+msgid "One or more recipients are suppressed."
+msgstr "One or more recipients are suppressed."
 
 #: packages/frontend/app/routes/dashboard.action.ts#mapActionError
 msgid "Only failed jobs or jobs with uncertain delivery can be retried."
@@ -1166,6 +1194,10 @@ msgstr "Paused"
 #: packages/frontend/app/routes/dashboard.application-detail.tsx#formatTestStatus
 msgid "Pending"
 msgstr "Pending"
+
+#: packages/frontend/app/routes/dashboard.suppressions.tsx
+msgid "Permanent bounce"
+msgstr "Permanent bounce"
 
 #: packages/frontend/app/routes/dashboard.wizard.fields.tsx#TokenFields
 msgid "Permissions"
@@ -1278,6 +1310,7 @@ msgid "Ready"
 msgstr "Ready"
 
 #: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureTable
+#: packages/frontend/app/routes/dashboard.suppressions.tsx
 msgid "Reason"
 msgstr "Reason"
 
@@ -1289,9 +1322,19 @@ msgstr "Reason category"
 msgid "Recent jobs"
 msgstr "Recent jobs"
 
+#: packages/frontend/app/routes/dashboard.suppressions.tsx
 #: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#SendTestForm
 msgid "Recipient"
 msgstr "Recipient"
+
+#: packages/frontend/app/routes/dashboard.suppressions.tsx
+msgid "Recipient suppressed."
+msgstr "Recipient suppressed."
+
+#: packages/frontend/app/routes/dashboard.layout.tsx
+#: packages/frontend/app/routes/dashboard.suppressions.tsx
+msgid "Recipient suppressions"
+msgstr "Recipient suppressions"
 
 #: packages/frontend/app/routes/dashboard.view.tsx#SmtpDeliveryDetails
 msgid "Recipient: {recipient}"
@@ -1321,6 +1364,10 @@ msgid ""
 msgstr ""
 "Relanto receives email over HTTP and relays it over SMTP. Manage applications,"
 " delivery profiles and delivery jobs here."
+
+#: packages/frontend/app/routes/dashboard.suppressions.tsx
+msgid "Remove suppression"
+msgstr "Remove suppression"
 
 #: packages/frontend/app/routes/dashboard.view.tsx#AdminNameForm
 #: packages/frontend/app/routes/dashboard.view.tsx#RenameForm
@@ -1758,6 +1805,10 @@ msgstr "Subject"
 msgid "Successful"
 msgstr "Successful"
 
+#: packages/frontend/app/routes/dashboard.suppressions.tsx
+msgid "Suppression removed."
+msgstr "Suppression removed."
+
 #: packages/frontend/app/routes/dashboard.readiness.tsx#getReadinessLabel
 msgid "Test email pending"
 msgstr "Test email pending"
@@ -2141,6 +2192,10 @@ msgstr "The test job is no longer available."
 #: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#attemptMessage
 msgid "The test mail failed. Check the job for details."
 msgstr "The test mail failed. Check the job for details."
+
+#: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#AttemptStatus
+msgid "The test recipient is suppressed."
+msgstr "The test recipient is suppressed."
 
 #: packages/frontend/app/routes/dashboard.action.ts#action
 msgid "The token can no longer be used for API access."

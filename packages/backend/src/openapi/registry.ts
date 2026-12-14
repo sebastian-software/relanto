@@ -1,6 +1,9 @@
 /* oxlint-disable no-magic-numbers, sort-keys, typescript/explicit-function-return-type -- HTTP status codes are semantic literals; operation fields are grouped by meaning, not sorted; Zod builder return types are inferred. */
 /* eslint-disable max-lines -- The route→operation registry is intentionally a single source of truth. */
 
+import { z } from "zod";
+
+import { attachmentDownloadLimits } from "../attachment-download.js";
 /**
  * Single source of truth for the Relanto Mailer API's route→operation mapping.
  *
@@ -13,9 +16,7 @@
  * Adding a new endpoint requires only one entry here; the generated spec and
  * the coverage assertions update automatically on the next build/test run.
  */
-import { z } from "zod";
-
-import { attachmentDownloadLimits } from "../attachment-download.js";
+import { suppressionInputSchema, suppressionSchema } from "../suppressions.js";
 import {
   attachmentSchema,
   createApplicationInputSchema,
@@ -148,6 +149,7 @@ export const requestComponentSchemas: Record<string, z.ZodType> = {
   RescheduleJobInput: rescheduleJobInputSchema,
   SendMailAttachment: sendMailAttachmentDocumentSchema,
   SendMailInput: sendMailRequestDocumentSchema,
+  SuppressionInput: suppressionInputSchema,
   TlsVersion: tlsVersionSchema,
   TokenScope: tokenScopeSchema,
   UpdateTokenScopesInput: updateTokenScopesInputSchema,
@@ -217,6 +219,12 @@ export const responseComponentSchemas: Record<string, z.ZodType> = {
   SmtpConfigView: smtpConfigViewSchema,
   SmtpDelivery: smtpDeliverySchema,
   SmtpDeliveryStatus: smtpDeliveryStatusSchema,
+  SuppressionListResponse: z.object({
+    entries: z.array(suppressionSchema),
+    nextBefore: z.string().optional(),
+    ok: z.literal(true),
+  }),
+  SuppressionResponse: z.object({ entry: suppressionSchema, ok: z.literal(true) }),
   TlsVersion: tlsVersionSchema,
   TokenKind: tokenKindSchema,
   TokenScope: tokenScopeSchema,
@@ -288,7 +296,7 @@ export type ApiOperation = {
   requestBody?: string;
   responses: Record<number, OperationResponse>;
   scope: null | TokenScope;
-  security: "bearer" | "none";
+  security: "bearer" | "none" | "session";
   summary: string;
   tags: string[];
 };
@@ -355,6 +363,72 @@ const SEND_MAIL_DESCRIPTION = [
  * Configuration → Applications → Tokens → Monitoring.
  */
 export const operations: ApiOperation[] = [
+  {
+    description:
+      "Lists active recipient suppressions across all applications. Requires a system-admin session.",
+    method: "get",
+    operationId: "listRecipientSuppressions",
+    parameters: [
+      queryParameter("before", "Opaque cursor returned as nextBefore.", { type: "string" }),
+    ],
+    path: "/api/v1/suppressions",
+    responses: {
+      200: { description: "A page of active suppressions.", schema: "SuppressionListResponse" },
+      400: error("Invalid cursor."),
+      401: error(MSG_UNAUTHENTICATED),
+      500: error(MSG_SERVER_ERROR),
+    },
+    scope: null,
+    security: "session",
+    summary: "List recipient suppressions",
+    tags: ["Suppressions"],
+  },
+  {
+    description:
+      "Creates a manual suppression or returns the existing entry for the address. Requires a system-admin session and a same-origin request.",
+    method: "post",
+    operationId: "addRecipientSuppression",
+    path: "/api/v1/suppressions",
+    requestBody: "SuppressionInput",
+    responses: {
+      200: { description: "The active suppression entry.", schema: "SuppressionResponse" },
+      400: error("Invalid address or reason."),
+      401: error(MSG_UNAUTHENTICATED),
+      403: error("Cross-origin request."),
+      413: error("Request body exceeds the maximum allowed size."),
+      500: error(MSG_SERVER_ERROR),
+    },
+    scope: null,
+    security: "session",
+    summary: "Add a recipient suppression",
+    tags: ["Suppressions"],
+  },
+  {
+    description:
+      "Removes the active entry with the supplied ID. Repeated deletion succeeds. Requires a system-admin session and a same-origin request.",
+    method: "delete",
+    operationId: "removeRecipientSuppression",
+    parameters: [
+      {
+        description: "Opaque suppression entry ID.",
+        in: "path",
+        name: "suppressionId",
+        required: true,
+        schema: { type: "string" },
+      },
+    ],
+    path: "/api/v1/suppressions/{suppressionId}",
+    responses: {
+      200: { description: "The entry is absent.", schema: "OkResponse" },
+      401: error(MSG_UNAUTHENTICATED),
+      403: error("Cross-origin request."),
+      500: error(MSG_SERVER_ERROR),
+    },
+    scope: null,
+    security: "session",
+    summary: "Remove a recipient suppression",
+    tags: ["Suppressions"],
+  },
   {
     description: "Exchanges client credentials for a short-lived bearer access token.",
     method: "post",

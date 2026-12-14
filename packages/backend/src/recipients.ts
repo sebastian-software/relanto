@@ -23,6 +23,7 @@ const storedAddressingSchema = z.object({
   // Blind recipients are stored with their outcomes only; the count detects a lost entry.
   bccCount: z.number().int().min(0),
   cc: z.array(emailAddressSchema),
+  legacyEnvelopeFrom: z.union([z.string(), z.literal(false)]).optional(),
   replyTo: emailAddressSchema.optional(),
   to: z.array(emailAddressSchema).min(1),
 });
@@ -30,14 +31,13 @@ const storedAddressingSchema = z.object({
 const storedRecipientsSchema = z
   .array(
     z.object({
-      address: emailAddressSchema,
+      address: z.string().min(1),
       role: recipientRoleSchema,
       smtpCode: z.number().int().min(MIN_REPLY_CODE).max(MAX_REPLY_CODE).optional(),
       status: recipientOutcomeStatusSchema,
     }),
   )
-  .min(1)
-  .max(sendMailPayloadLimits.maxRecipientCount);
+  .min(1);
 
 const storedAttemptRecipientsSchema = z.array(z.string());
 
@@ -147,7 +147,13 @@ function matchesAddressing(recipients: RecipientOutcome[], addressing: VisibleAd
   const uniqueCount = new Set(recipients.map(({ address }) => recipientKey(address))).size;
   const bccCount = recipients.filter(({ role }) => role === "bcc").length;
 
+  if (addressing.legacyEnvelopeFrom !== undefined) {
+    return uniqueCount === recipients.length && bccCount === addressing.bccCount;
+  }
+
   return (
+    recipients.length <= sendMailPayloadLimits.maxRecipientCount &&
+    recipients.every(({ address }) => emailAddressSchema.safeParse(address).success) &&
     uniqueCount === recipients.length &&
     bccCount === addressing.bccCount &&
     hasSameAddresses(recipients, "to", addressing.to) &&
@@ -218,7 +224,7 @@ export function mergeAttemptResults(
   return recipients.map((recipient): RecipientOutcome => {
     const result = resultsByKey.get(recipientKey(recipient.address));
 
-    if (!result || recipient.status === "accepted") {
+    if (!result || recipient.status === "accepted" || recipient.status === "suppressed") {
       return recipient;
     }
 

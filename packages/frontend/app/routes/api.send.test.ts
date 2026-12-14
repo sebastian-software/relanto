@@ -16,6 +16,7 @@ const enqueueMail = vi.fn();
 const getSendRateLimitPerMinuteForConfig = vi.fn();
 const requireAdminOrScope = vi.fn();
 const processJob = vi.fn();
+const getJobRecipientOutcomes = vi.fn();
 const logApiFailureMock = vi.fn();
 
 vi.mock("../lib/server/api-failure-log.server", async () => {
@@ -46,6 +47,7 @@ vi.mock("@relanto/backend", async () => {
 
   return {
     ...actual,
+    getJobRecipientOutcomes,
     getSendRateLimitPerMinuteForConfig,
     processJob,
   };
@@ -1056,6 +1058,7 @@ describe("api.send with real backend: structured recipients", () => {
     enqueueMail.mockImplementation(actualBackend.submitMail);
     processJob.mockReset();
     processJob.mockImplementation(actualBackend.processJob);
+    getJobRecipientOutcomes.mockImplementation(actualBackend.getJobRecipientOutcomes);
     getSendRateLimitPerMinuteForConfig.mockReset();
     getSendRateLimitPerMinuteForConfig.mockReturnValue(1_000);
     requireAdminOrScope.mockReset();
@@ -1074,6 +1077,7 @@ describe("api.send with real backend: structured recipients", () => {
   afterEach(() => {
     resetSmtpTestDependencies();
     actualBackend.resetDatabase();
+    getJobRecipientOutcomes.mockReset();
     delete process.env.MAILER_DB_PATH;
     delete process.env.MAILER_SECRET_KEY;
     rmSync(tempDir, { force: true, recursive: true });
@@ -1125,6 +1129,37 @@ describe("api.send with real backend: structured recipients", () => {
   });
 
   describe("structured direct send", () => {
+    it("returns suppression separately from a confirmed direct delivery", async () => {
+      actualBackend.addSuppression({ email: BCC, reason: "Manual" });
+      sendMail.mockResolvedValue(relayResult({ accepted: [TO] }));
+
+      const { body, status } = await postSend({ bcc: [BCC], deliveryMode: "direct", to: [TO] });
+
+      expect(status).toBe(200);
+      expect(envelopeOf(sendMail)).toStrictEqual([TO]);
+      expect(body).toMatchObject({
+        ok: true,
+        recipientOutcomes: [
+          { address: TO, role: "to", status: "accepted" },
+          { address: BCC, role: "bcc", status: "suppressed" },
+        ],
+      });
+    });
+
+    it("returns the dedicated direct failure without calling SMTP when all are suppressed", async () => {
+      actualBackend.addSuppression({ email: TO, reason: "Manual" });
+
+      const { body, status } = await postSend({ deliveryMode: "direct", to: TO });
+
+      expect(status).toBe(409);
+      expect(body).toMatchObject({
+        errorCode: "recipient_suppressed",
+        ok: false,
+        status: "failed",
+      });
+      expect(sendMail).not.toHaveBeenCalled();
+    });
+
     it("returns every recipient outcome with HTTP 200 when all recipients are accepted", async () => {
       sendMail.mockResolvedValue(relayResult({ accepted: [TO, TO_SECOND, CC, BCC] }));
 

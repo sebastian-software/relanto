@@ -26,6 +26,7 @@ export default function DashboardLayout(): React.JSX.Element {
           <NavLink className={navLink} end to="/">{t`Overview`}</NavLink>
           <NavLink className={navLink} to="/applications">{t`Applications`}</NavLink>
           <NavLink className={navLink} to="/jobs">{t`Delivery jobs`}</NavLink>
+          <NavLink className={navLink} to="/suppressions">{t`Recipient suppressions`}</NavLink>
           <NavLink className={navLink} to="/api-failures">{t`API failures`}</NavLink>
         </nav>
         <details className={account}>
