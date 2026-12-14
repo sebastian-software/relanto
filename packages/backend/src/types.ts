@@ -323,6 +323,15 @@ export const listApiFailuresFilterSchema = z.object({
   toTimestamp: optionalString("toTimestamp").optional(),
 });
 
+const TEXT_NONEMPTY_MESSAGE = "text must be a nonempty string or be omitted";
+
+// Shared by supplied and derived text so that stored jobs meet one contract.
+export const mailTextSchema = z
+  .string({ error: TEXT_NONEMPTY_MESSAGE })
+  .trim()
+  .min(1, TEXT_NONEMPTY_MESSAGE)
+  .max(MAX_TEXT_LENGTH, `Text body must not exceed ${MAX_TEXT_LENGTH} characters`);
+
 const MAX_SCHEDULE_HORIZON_MS = 365 * 24 * 60 * 60 * 1000;
 const RFC3339_DATE_TIME_PATTERN =
   /^(?<date>\d{4}-\d{2}-\d{2})t(?<time>\d{2}:\d{2}:\d{2})(?<fraction>\.\d{3}|\.\d{2}|\.\d|)(?<zone>z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i;
@@ -540,10 +549,11 @@ const sendMailObjectSchema = z
     }),
     scheduledAt: scheduledAtSchema.optional(),
     subject: headerSafeString("subject"),
-    text: requiredString("text").max(
-      MAX_TEXT_LENGTH,
-      `Text body must not exceed ${MAX_TEXT_LENGTH} characters`,
-    ),
+    text: mailTextSchema
+      .optional()
+      .describe(
+        "Plain-text body. When omitted, it is generated from `html`. The request fails with HTTP 400 if no valid text can be generated; supply `text` in that case.",
+      ),
     to: toRecipientsSchema.describe(
       "A single recipient or a non-empty list. `to`, `cc` and `bcc` together accept at most 100 submitted entries; duplicates are collapsed after this check.",
     ),
@@ -625,6 +635,7 @@ export type UpdateTokenScopesInput = z.infer<typeof updateTokenScopesInputSchema
 export type IssueClientAccessTokenInput = z.infer<typeof issueClientAccessTokenInputSchema>;
 export type RescheduleJobInput = z.infer<typeof rescheduleJobInputSchema>;
 export type SendMailInput = z.infer<typeof sendMailInputSchema>;
+export type ResolvedSendMailInput = SendMailInput & { from: string; text: string };
 
 export type ApplicationAdmin = {
   createdAt: string;

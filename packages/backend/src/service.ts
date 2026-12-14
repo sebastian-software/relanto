@@ -13,6 +13,7 @@ import {
   getProcessingTimeoutMs,
   getSendRateLimitPerMinute,
 } from "./env.js";
+import { htmlToPlainText } from "./html-to-plain-text.js";
 import {
   createStructuredDelivery,
   exhaustEligibleRecipients,
@@ -94,6 +95,7 @@ import {
   renameApplicationInputSchema,
   type RescheduleJobInput,
   rescheduleJobInputSchema,
+  type ResolvedSendMailInput,
   type SendMailInput,
   sendMailInputSchema,
   type SmtpConfigSecret,
@@ -3436,8 +3438,9 @@ export function listJobDeliveryStatusesForToken(
  * an `idempotencyKey` and a non-deleted job with that key already exists for the same
  * application, the existing job is returned without creating a duplicate — enabling safe
  * retries from the caller. The `from` address falls back to the config's
- * `defaultFromAddress` when not provided. Retention settings are read from the token's
- * policy at enqueue time.
+ * `defaultFromAddress` when not provided. For a new job, a missing `text` is derived
+ * from `html` and stored, so every delivery attempt sends the same text. Retention
+ * settings are read from the token's policy at enqueue time.
  *
  * An optional `scheduledAt` sets the earliest delivery time and requires `"queued"`. An
  * idempotent match keeps the stored schedule.
@@ -3449,7 +3452,8 @@ export function listJobDeliveryStatusesForToken(
  *   For structured jobs `structuredAdmission` tells whether this call inserted the job; only
  *   then may the caller start an immediate delivery.
  * @throws {Error} If `authToken` is not an application token.
- * @throws {z.ZodError} If the input is invalid or combines `scheduledAt` with `"direct"`.
+ * @throws {z.ZodError} If the input is invalid, combines `scheduledAt` with `"direct"`, or
+ *   no valid `text` can be derived from `html`.
  */
 export function enqueueMail(
   authToken: AuthenticatedToken,
@@ -3473,13 +3477,9 @@ export function enqueueMail(
   }
 
   const config = getSmtpConfig(authToken.configId);
-  const resolvedInput: SendMailInput & { from: string } = {
-    ...parsed,
-    from: parsed.from ?? config.defaultFromAddress,
-  };
   const retentionPolicy = getTokenRetentionPolicy(authToken.tokenId, authToken.kind);
   const delivery = createStructuredDelivery(parsed);
-  const { idempotencyKey } = resolvedInput;
+  const { idempotencyKey } = parsed;
   const existing =
     idempotencyKey === undefined
       ? undefined
@@ -3502,6 +3502,13 @@ export function enqueueMail(
         return winner;
       }
 
+      // Text is derived only once the job is known to be new, so a replay never converts
+      // the retry's HTML. A conversion failure rolls back before anything is written.
+      const resolvedInput: ResolvedSendMailInput = {
+        ...parsed,
+        from: parsed.from ?? config.defaultFromAddress,
+        text: parsed.text ?? htmlToPlainText(parsed.html),
+      };
       const job = createMailJob({
         applicationId: authToken.applicationId,
         auditActorId: authToken.applicationId,
@@ -3594,7 +3601,7 @@ function createMailJob(options: {
   deliveryMode: DeliveryMode;
   eventMeta: Record<string, unknown>;
   initialClaim?: string;
-  input: SendMailInput & { from: string };
+  input: ResolvedSendMailInput;
   retentionPolicy: {
     retainAttachmentsDays: number;
     retainErrorDetailsDays: number;
@@ -3760,6 +3767,7 @@ function createTestMailJob(
   recipientEmail: string,
   initialClaim?: string,
 ): MailJob {
+  const text = "This is a Relanto test email.";
   const parsedInput = sendMailInputSchema.parse({
     attachments: [],
     from: config.defaultFromAddress,
@@ -3767,12 +3775,13 @@ function createTestMailJob(
     html: "<p>This is a Relanto test email.</p>",
     messageId: `<${createId("testmail")}@relanto.local>`,
     subject: "Relanto SMTP test email",
-    text: "This is a Relanto test email.",
+    text,
     to: recipientEmail,
   } satisfies SendMailInput);
-  const resolvedInput: SendMailInput & { from: string } = {
+  const resolvedInput: ResolvedSendMailInput = {
     ...parsedInput,
     from: config.defaultFromAddress,
+    text,
   };
   return createMailJob({
     applicationId: config.applicationId,
@@ -5179,7 +5188,10 @@ function writeStructuredTransition(
     retryCount < MAX_AUTOMATIC_ATTEMPTS &&
     getEligibleAddresses(recipients).length > 0;
   const status = isUncertain ? "delivery_uncertain" : canRetry ? "retry_scheduled" : "failed";
-  const finalRecipients = status === "failed" ? exhaustEligibleRecipients(recipients) : recipients;
+  // Only a scheduled retry attempts the eligible recipients again; every other outcome ends
+  // their automatic attempts, so their state must not promise one.
+  const finalRecipients =
+    status === "retry_scheduled" ? recipients : exhaustEligibleRecipients(recipients);
   const providerResponseCode = getSharedSmtpCode(finalRecipients);
 
   databaseRun(
@@ -5256,7 +5268,8 @@ function mergeLateStructuredResult(
         updated_at = ?
       WHERE id = ?`,
       result.providerMessageId,
-      JSON.stringify(recipients),
+      // The job stays uncertain and gets no automatic attempt, so nothing remains eligible.
+      JSON.stringify(exhaustEligibleRecipients(recipients)),
       nowIso(),
       attempt.job.id,
     );

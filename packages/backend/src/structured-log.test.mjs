@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { logApiRequestRejected, logJobResult } from "./structured-log.ts";
+import { logApiRequestRejected, logHtmlConversionFailed, logJobResult } from "./structured-log.ts";
 
 const PII_FIELDS = [
   "to",
@@ -125,6 +125,53 @@ describe("structured-log", () => {
 
       expect(record).not.toHaveProperty("clientId");
       expect(record.reasonCategory).toBe("auth_missing");
+    });
+  });
+
+  describe("logHtmlConversionFailed()", () => {
+    it("writes the error type, top stack frames and HTML length without the message", () => {
+      const error = new RangeError(
+        "failed near <p>secret body</p>\n    at second message line that looks like a frame",
+      );
+
+      logHtmlConversionFailed(error, 1234);
+
+      const record = captureSingleJsonLog();
+
+      expect(record).toMatchObject({
+        errorType: "RangeError",
+        event: "html_conversion_failed",
+        htmlLength: 1234,
+      });
+      expect(typeof record.ts).toBe("string");
+      expect(record.stack.split("\n").length).toBeGreaterThan(0);
+      expect(record.stack.split("\n").length).toBeLessThanOrEqual(5);
+      expect(record.stack.split("\n").every((line) => line.startsWith("at "))).toBe(true);
+      expect(JSON.stringify(record)).not.toContain("secret body");
+      expect(JSON.stringify(record)).not.toContain("second message line");
+      expectNoPii(record);
+    });
+
+    it("omits a stack that does not start with the error header", () => {
+      const error = new TypeError("boom");
+      error.stack = "custom stack\n    at <p>secret body</p>";
+
+      logHtmlConversionFailed(error, 10);
+
+      const record = captureSingleJsonLog();
+
+      expect(record).toMatchObject({ errorType: "TypeError", htmlLength: 10 });
+      expect(record).not.toHaveProperty("stack");
+    });
+
+    it("logs only the type of non-error values", () => {
+      logHtmlConversionFailed("<p>secret body</p>", 18);
+
+      const record = captureSingleJsonLog();
+
+      expect(record).toMatchObject({ errorType: "string", htmlLength: 18 });
+      expect(record).not.toHaveProperty("stack");
+      expect(JSON.stringify(record)).not.toContain("secret body");
     });
   });
 });
