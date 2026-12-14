@@ -504,6 +504,13 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "recipientOutcomes": {
+            "description": "Relay outcome per recipient, including `bcc`. Present only for jobs sent with a `to` list, `cc`, `bcc` or `replyTo`.",
+            "items": {
+              "$ref": "#/components/schemas/RecipientOutcome"
+            },
+            "type": "array"
+          },
           "retryCount": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
@@ -1378,6 +1385,31 @@
         ],
         "type": "object"
       },
+      "RecipientOutcome": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "role": {
+            "enum": ["to", "cc", "bcc"],
+            "type": "string"
+          },
+          "smtpCode": {
+            "description": "SMTP reply code of a refusal or deferral, when the relay sent one for this recipient. Removed when the error-detail retention window ends.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "status": {
+            "description": "Outcome at the SMTP relay, not at the mailbox. `pending`: not decided yet. `accepted`: the relay took the message; never sent to again. `deferred`: temporarily refused. `rejected`: permanently refused. `uncertain`: the relay may have accepted the message, its final reply is missing. `exhausted`: automatic attempts ended without a permanent refusal of this recipient.",
+            "enum": ["pending", "accepted", "deferred", "rejected", "uncertain", "exhausted"],
+            "type": "string"
+          }
+        },
+        "required": ["address", "role", "status"],
+        "type": "object"
+      },
       "RevokedTokenResponse": {
         "additionalProperties": false,
         "properties": {
@@ -1428,6 +1460,30 @@
             "maxItems": 10,
             "type": "array"
           },
+          "bcc": {
+            "description": "Blind-copy recipients. They receive the message through the SMTP envelope only and never appear in generated headers. An address that is also listed in `to` or `cc` is rejected; the sender and `replyTo` are allowed.",
+            "examples": [["audit@example.com"]],
+            "items": {
+              "format": "email",
+              "minLength": 1,
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "cc": {
+            "description": "Visible copy recipients.",
+            "examples": [["team@example.com"]],
+            "items": {
+              "format": "email",
+              "minLength": 1,
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
           "from": {
             "format": "email",
             "minLength": 1,
@@ -1458,6 +1514,14 @@
             "minLength": 1,
             "type": "string"
           },
+          "replyTo": {
+            "description": "Single address for the generated `Reply-To` header.",
+            "examples": ["support@example.com"],
+            "format": "email",
+            "minLength": 1,
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "type": "string"
+          },
           "subject": {
             "minLength": 1,
             "type": "string"
@@ -1469,10 +1533,28 @@
             "type": "string"
           },
           "to": {
-            "format": "email",
-            "minLength": 1,
-            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
-            "type": "string"
+            "anyOf": [
+              {
+                "examples": ["anna@example.com"],
+                "format": "email",
+                "minLength": 1,
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                "type": "string"
+              },
+              {
+                "examples": [["anna@example.com", "ben@example.com"]],
+                "items": {
+                  "format": "email",
+                  "minLength": 1,
+                  "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              }
+            ],
+            "description": "A single recipient or a non-empty list. `to`, `cc` and `bcc` together accept at most 100 submitted entries; duplicates are collapsed after this check."
           }
         },
         "required": ["html", "messageId", "subject", "to"],
@@ -1480,6 +1562,33 @@
       },
       "SendMailResponse": {
         "additionalProperties": false,
+        "examples": [
+          {
+            "acceptedAt": "2026-01-15T10:00:00.000Z",
+            "jobId": "job_123",
+            "ok": true,
+            "recipientOutcomes": [
+              {
+                "address": "anna@example.com",
+                "role": "to",
+                "status": "accepted"
+              },
+              {
+                "address": "team@example.com",
+                "role": "cc",
+                "smtpCode": 451,
+                "status": "deferred"
+              },
+              {
+                "address": "audit@example.com",
+                "role": "bcc",
+                "smtpCode": 550,
+                "status": "rejected"
+              }
+            ],
+            "status": "retry_scheduled"
+          }
+        ],
         "properties": {
           "acceptedAt": {
             "type": "string"
@@ -1489,6 +1598,13 @@
           },
           "ok": {
             "type": "boolean"
+          },
+          "recipientOutcomes": {
+            "description": "Relay outcome per recipient of a direct send with a `to` list, `cc`, `bcc` or `replyTo`.",
+            "items": {
+              "$ref": "#/components/schemas/RecipientOutcome"
+            },
+            "type": "array"
           },
           "status": {
             "$ref": "#/components/schemas/MailJobStatus"
@@ -2722,7 +2838,7 @@
     },
     "/api/v1/jobs/delivery-status": {
       "post": {
-        "description": "Returns delivery-status polling results for a bounded list of known job IDs. Unknown, deleted or retention-purged IDs are returned as per-job 'unknown' results. Requires the `readStatus` scope.",
+        "description": "Returns delivery-status polling results for a bounded list of known job IDs. Unknown, deleted or retention-purged IDs are returned as per-job 'unknown' results. Jobs sent with a `to` list, `cc`, `bcc` or `replyTo` include `recipientOutcomes`. Requires the `readStatus` scope.",
         "operationId": "readJobDeliveryStatuses",
         "requestBody": {
           "content": {
@@ -2967,7 +3083,7 @@
     },
     "/api/v1/jobs/{jobId}/delivery-status": {
       "get": {
-        "description": "Returns the client-facing delivery status for a single job ID. Unknown, deleted or retention-purged IDs are returned as an 'unknown' result. Requires the `readStatus` scope.",
+        "description": "Returns the client-facing delivery status for a single job ID. Unknown, deleted or retention-purged IDs are returned as an 'unknown' result. Jobs sent with a `to` list, `cc`, `bcc` or `replyTo` include `recipientOutcomes`; `providerResponseCode` is then only set when no recipient was accepted and all share one SMTP code. Requires the `readStatus` scope.",
         "operationId": "readJobDeliveryStatus",
         "parameters": [
           {
@@ -3291,7 +3407,7 @@
     },
     "/api/v1/send": {
       "post": {
-        "description": "Enqueues a mail job (or sends it directly). Only application tokens may send. Requires the `send` scope.",
+        "description": "Enqueues a mail job (or sends it directly). Only application tokens may send. `to` takes one address or a non-empty list; `cc`, `bcc` and `replyTo` are optional. `to`, `cc` and `bcc` together accept at most 100 submitted recipients. The send rate limit counts requests, not recipients. With a `to` list, `cc`, `bcc` or `replyTo`, custom headers must have valid names and must not set To, Cc, Bcc, Reply-To or Resent-*. Recipient outcomes describe acceptance by the SMTP relay, not delivery to the mailbox. Only deferred or not yet reached recipients are retried automatically; accepted recipients are excluded from every retry. Repeating a request with the same `idempotencyKey` returns the stored job without another delivery attempt for these jobs. Requires the `send` scope.",
         "operationId": "sendMail",
         "requestBody": {
           "content": {
@@ -3312,7 +3428,7 @@
                 }
               }
             },
-            "description": "Mail accepted (queued) or sent (direct)."
+            "description": "Mail accepted (queued) or sent (direct). For a queued send this only acknowledges admission; read the delivery status for the recipient outcomes. For a direct send with recipient outcomes, `ok: true` means that the relay accepted at least one recipient, so check `recipientOutcomes` for partial results."
           },
           "400": {
             "content": {
@@ -3362,7 +3478,7 @@
                 }
               }
             },
-            "description": "Direct send did not end in 'sent'."
+            "description": "Direct send did not end in 'sent'. With recipient outcomes, no acceptance is recorded. Recipients reported as `uncertain` or `pending` may still receive the message, so do not resend blindly under a new idempotency key; read the delivery status instead."
           },
           "413": {
             "content": {
