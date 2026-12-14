@@ -198,7 +198,15 @@ async function startPeer(script = {}) {
       } else if (line.startsWith("RCPT TO:")) {
         const { rcpt } = peer.script;
         const address = /^RCPT TO:<([^>]*)>/u.exec(line)[1];
-        reply(typeof rcpt === "object" ? (rcpt[address] ?? "250 2.1.5 ok") : rcpt);
+        // Per-recipient replies are plain strings looked up by an own key, so a peer-supplied
+        // address never selects a callable.
+        const perRecipient =
+          typeof rcpt === "object" && Object.hasOwn(rcpt, address) ? rcpt[address] : undefined;
+        if (typeof rcpt === "object") {
+          socket.write(`${perRecipient ?? "250 2.1.5 ok"}\r\n`);
+        } else {
+          reply(rcpt);
+        }
       } else if (line === "DATA") {
         inData = true;
         reply(peer.script.data);
