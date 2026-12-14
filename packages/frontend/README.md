@@ -138,6 +138,20 @@ Alle Werte haben Defaults; ungültige oder zu kleine Werte fallen auf den Defaul
 | `MAILER_TOKEN_MAX_BODY_BYTES`        | nein         | `32768`    | Max. Body-Größe für `POST /api/v1/token` in Bytes (32 KiB).                            |
 | `API_FAILURE_RETENTION_DAYS`         | nein         | `30`       | Aufbewahrungsdauer der API-Fehlereinträge im Admin-Panel in Tagen.                     |
 
+### SMTP-Bounces (optional)
+
+Alles oder nichts: Ohne `SMTP_BOUNCE_*`-Variablen ist das Feature aus. Ein unvollständiger oder fehlerhafter Satz verhindert den Start. Voraussetzungen, Freigabe und Betrieb stehen in der [Architektur](../../docs/developer-guide/architecture.md#betrieb-smtp-bounces).
+
+| Variable                        | Erforderlich | Default | Zweck                                                                                                                    |
+| ------------------------------- | ------------ | ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `SMTP_BOUNCE_ADDRESS`           | mit Satz     | --      | Umschlagsabsender (`MAIL FROM`) der freigegebenen SMTP-Profile, eine einzelne Adresse.                                   |
+| `SMTP_BOUNCE_IMAP_HOST`         | mit Satz     | --      | Hostname des IMAP-Servers (implizites TLS mit Zertifikatsprüfung, kein STARTTLS).                                        |
+| `SMTP_BOUNCE_IMAP_USERNAME`     | mit Satz     | --      | IMAP-Benutzername.                                                                                                       |
+| `SMTP_BOUNCE_IMAP_PASSWORD`     | mit Satz     | --      | IMAP-Passwort (Secret).                                                                                                  |
+| `SMTP_BOUNCE_IMAP_PORT`         | nein         | `993`   | IMAP-Port (1–65535).                                                                                                     |
+| `SMTP_BOUNCE_IMAP_MAILBOX`      | nein         | `INBOX` | Ordner, den ausschließlich das kontrollierte Relay mit seinen Zustellberichten füllt.                                    |
+| `SMTP_BOUNCE_APPROVED_PROFILES` | nein         | leer    | Kommagetrennte Einträge `<Profil-ID>:<Revision>`. Nur diese Revisionen senden mit der Bounce-Adresse; leer = nur Intake. |
+
 ### Monitoring, Build und Operator-Assets (optional)
 
 | Variable                  | Erforderlich | Default | Zweck                                                                                                                                                                         |
@@ -326,7 +340,7 @@ Vor dem produktiven Start müssen mindestens diese Umgebungsvariablen gesetzt we
 - `POCKET_ID_CLIENT_ID`
 - `POCKET_ID_REDIRECT_URI`
 
-Alle weiteren, optionalen Variablen (OIDC-Gruppen, Worker-Intervalle, Rate-Limits, Body-Limits, `METRICS_TOKEN`, Git-Hash) mit Defaults sind unter [Umgebungsvariablen](#umgebungsvariablen) dokumentiert.
+Alle weiteren, optionalen Variablen (OIDC-Gruppen, Worker-Intervalle, Rate-Limits, Body-Limits, SMTP-Bounces, `METRICS_TOKEN`, Git-Hash) mit Defaults sind unter [Umgebungsvariablen](#umgebungsvariablen) dokumentiert.
 
 Optional steuert `API_FAILURE_RETENTION_DAYS` die Aufbewahrungsdauer der API-Fehlereinträge im Admin-Panel.
 Default sind 30 Tage; ältere Einträge werden vom Worker-Cleanup entfernt.

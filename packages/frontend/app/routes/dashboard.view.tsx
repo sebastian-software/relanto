@@ -7,6 +7,8 @@ import type {
   getSmtpConfigByApplicationId,
   listApplicationAdmins,
   listApplications,
+  SmtpDelivery,
+  SmtpDeliveryStatus,
 } from "@relanto/backend";
 
 import { plural, t } from "@palamedes/core/macro";
@@ -58,6 +60,8 @@ import {
   secretCopy,
   secretCopyFeedback,
   sectionStack,
+  smtpDelivery,
+  smtpDeliveryOutcomeVariants,
   statusPill,
   subPanel,
   subTitle,
@@ -398,6 +402,54 @@ export function CreateOwnerForm({
   );
 }
 
+function getSmtpDeliveryLabel(status: SmtpDeliveryStatus): string {
+  switch (status) {
+    case "bounced": {
+      return t`Not delivered. The SMTP server reported a permanent delivery failure.`;
+    }
+    case "delayed": {
+      return t`Delivery delayed. The SMTP server keeps trying to deliver the message.`;
+    }
+    case "relay_accepted": {
+      return t`Accepted by the SMTP server. This does not confirm delivery to the recipient.`;
+    }
+  }
+}
+
+/**
+ * Shows what the relay reported for the recipient, separately from the send
+ * status of the job. The relay is called "SMTP server" as in the other messages.
+ */
+function SmtpDeliveryDetails({
+  delivery,
+  locale,
+}: {
+  delivery: SmtpDelivery;
+  locale: Locale;
+}): React.JSX.Element {
+  const { recipient, statusCode } = delivery;
+  const reportedAt = delivery.reportedAt ? formatTimestamp(delivery.reportedAt, locale) : "";
+  const acceptedAt = delivery.relayAcceptedAt
+    ? formatTimestamp(delivery.relayAcceptedAt, locale)
+    : "";
+
+  return (
+    <div className={smtpDelivery} data-smtp-delivery={delivery.status}>
+      <p className={smtpDeliveryOutcomeVariants[delivery.status]}>
+        {getSmtpDeliveryLabel(delivery.status)}
+      </p>
+      <p className={fieldHint}>{t`Recipient: ${recipient}`}</p>
+      {reportedAt ? <p className={fieldHint}>{t`Reported: ${reportedAt}`}</p> : null}
+      {statusCode ? <p className={fieldHint}>{t`Status code: ${statusCode}`}</p> : null}
+      <p className={fieldHint}>
+        {acceptedAt
+          ? t`Accepted at: ${acceptedAt}`
+          : t`The SMTP server never confirmed that it accepted the message.`}
+      </p>
+    </div>
+  );
+}
+
 export function JobTable({
   actionData,
   applications,
@@ -516,6 +568,9 @@ export function JobTable({
                           <p className={fieldHint}>
                             {t`The SMTP handoff was interrupted, so this message may already have been delivered. Check delivery before you retry.`}
                           </p>
+                        ) : null}
+                        {job.smtpDelivery ? (
+                          <SmtpDeliveryDetails delivery={job.smtpDelivery} locale={locale} />
                         ) : null}
                       </TableCell>
                       <TableCell role="cell">

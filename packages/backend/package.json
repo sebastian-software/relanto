@@ -6,13 +6,19 @@
   "files": [
     "openapi.json",
     "src/attachment-download.ts",
+    "src/bounce-imap-client.ts",
+    "src/bounce-intake-reporting.ts",
+    "src/bounce-intake.ts",
+    "src/bounce-tracking.ts",
     "src/dashboard-delivery-schema.ts",
     "src/dashboard-queries.ts",
     "src/dashboard-setup.ts",
     "src/db.ts",
+    "src/delivery-report.ts",
     "src/env.ts",
     "src/html-to-plain-text.ts",
     "src/index.ts",
+    "src/job-retention.ts",
     "src/metrics.ts",
     "src/openapi/generate.ts",
     "src/openapi/registry.ts",
@@ -21,6 +27,7 @@
     "src/security.ts",
     "src/service.ts",
     "src/smtp-evidence.ts",
+    "src/smtp-handoffs.ts",
     "src/structured-log.ts",
     "src/types.ts",
     "src/worker.ts"
@@ -40,9 +47,11 @@
     "typecheck": "tsc --project tsconfig.json"
   },
   "dependencies": {
+    "@zone-eu/mailsplit": "^5.4.31",
     "better-sqlite3": "^13.2.0",
     "html-to-text": "^10.0.1",
     "htmlparser2": "^10.1.0",
+    "imapflow": "^2.12.3",
     "nodemailer": "^10.6.3",
     "zod": "^4.6.7"
   },

@@ -95,6 +95,8 @@ describe.skipIf(!hasStandardBuild)("standard frontend build boundary", () => {
     const backendOnlyMarkers = [
       "better-sqlite3",
       "better_sqlite3",
+      "imapflow",
+      "mailsplit",
       "nodemailer",
       "createTransport",
     ];

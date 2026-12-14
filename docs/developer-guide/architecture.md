@@ -1,6 +1,6 @@
 # Architektur
 
-Dieser Überblick richtet sich an Entwicklerinnen und Entwickler, die am Projekt mitarbeiten. Er beschreibt das Monorepo-Layout, den In-Process-Worker, den Datenbank-Layer, den Domänenkern, den Send-Flow samt strukturierter Adressierung, den Cutover auf die Version mit strukturierten Empfängern sowie das Auth-Modell.
+Dieser Überblick richtet sich an Entwicklerinnen und Entwickler, die am Projekt mitarbeiten. Er beschreibt das Monorepo-Layout, den In-Process-Worker, den Datenbank-Layer, den Domänenkern, den Send-Flow samt strukturierter Adressierung, den Cutover auf die Version mit strukturierten Empfängern, die optionale Verarbeitung asynchroner SMTP-Bounces (samt Betrieb) sowie das Auth-Modell.
 
 ## Monorepo-Layout
 
@@ -13,14 +13,15 @@ Das Projekt ist ein pnpm-Monorepo mit zwei Paketen:
 
 `packages/backend/src/worker.ts` läuft im selben Prozess wie der Webserver.
 
-Der Worker besteht aus zwei unabhängigen Loops:
+Der Worker besteht aus zwei unabhängigen Loops und, nur bei konfigurierter Bounce-Verarbeitung, einer dritten Aufgabe (siehe [SMTP-Bounces](#smtp-bounces)):
 
 - **Mail-Job-Loop**: ruft in Intervallen von `MAILER_WORKER_INTERVAL_MS` Millisekunden (Default: 2 500 ms) `processDueJobs()` aus `service.ts` auf und verarbeitet fällige Jobs in der Queue.
 - **Retention-Loop**: ruft in Intervallen von `MAILER_RETENTION_INTERVAL_MS` Millisekunden (Default: 3 600 000 ms) `runRetention()` aus `service.ts` auf und bereinigt abgelaufene Datensätze.
+- **Bounce-Intake** (optional): liest das Bounce-Postfach in einer eigenen, begrenzten Aufgabe (`bounce-intake.ts`). Sie verzögert weder Versand noch Ticks. Ein Startfehler schaltet nur den Intake ab, nicht den Versand.
 
 **Bootstrap**: Der Worker startet über `startWorkerLoop()`, das von `ensureRuntimeStarted()` in `packages/frontend/app/lib/server/bootstrap.server.ts` beim ersten Request aufgerufen wird.
 
-**Graceful Shutdown**: Bei SIGTERM oder SIGINT stoppt der Worker neue Ticks und wartet bis zu `MAILER_SHUTDOWN_TIMEOUT_MS` Millisekunden (Default: 10 000 ms) auf den laufenden Tick. Danach wird die Datenbankverbindung geschlossen. Sobald der Shutdown begonnen hat, übernimmt der laufende Tick keine weiteren Jobs mehr: Ein bereits übernommener Job wird noch versendet, alle noch nicht übernommenen fälligen Jobs (auch solche mit geplantem Retry) bleiben in der Queue und werden nach dem nächsten Start verarbeitet.
+**Graceful Shutdown**: Bei SIGTERM oder SIGINT stoppt der Worker neue Ticks und wartet bis zu `MAILER_SHUTDOWN_TIMEOUT_MS` Millisekunden (Default: 10 000 ms) auf den laufenden Tick. Den Bounce-Intake bricht er im selben Zeitbudget ab, statt ihn zu Ende laufen zu lassen: Die IMAP-Verbindung wird geschlossen, danach greift keine Intake-Fortsetzung mehr auf die Datenbank zu. Eine unterbrochene Nachricht wird nach dem Neustart erneut gelesen. Danach wird die Datenbankverbindung geschlossen. Sobald der Shutdown begonnen hat, übernimmt der laufende Tick keine weiteren Jobs mehr: Ein bereits übernommener Job wird noch versendet, alle noch nicht übernommenen fälligen Jobs (auch solche mit geplantem Retry) bleiben in der Queue und werden nach dem nächsten Start verarbeitet.
 
 **Handoff-Marker**: Die interne Spalte `mail_jobs.handoff_started_at` (nicht Teil der API) setzt der Worker unmittelbar vor der Übergabe der Nachricht an `sendMail`, gebunden an den Claim des jeweiligen Versuchs. Sie wird bei jedem Verlassen von `processing`, beim manuellen Retry und bei einem neuen Claim geleert. Finale Schreibzugriffe nach dem Versand sind auf diesen Versuch beschränkt.
 
@@ -55,9 +56,9 @@ Bei strukturierten Jobs gilt eine andere Regel, weil ein Versuch mehrere Empfän
 | `busy_timeout` | `5000`   | Bis zu 5 Sekunden auf Lock warten statt sofort SQLITE_BUSY  |
 | `synchronous`  | `NORMAL` | Empfohlene Durability-Stufe bei WAL                         |
 
-**Migrationen**: Beim ersten Aufruf von `getDatabase()` werden ausstehende Migrationen automatisch bis zur aktuellen Schema-Version (15) angewendet. Kein externes Tool nötig. Version 15 fügt die nullable Spalte `mail_jobs.scheduled_at` hinzu (früheste Zustellzeit als UTC-Text mit Millisekunden); bestehende Jobs behalten `NULL` und bleiben wie bisher sofort zustellbar. `next_retry_at` bleibt das unabhängige Retry-Gate.
+**Migrationen**: Beim ersten Aufruf von `getDatabase()` werden ausstehende Migrationen automatisch bis zur aktuellen Schema-Version (16) angewendet. Kein externes Tool nötig. Version 15 fügt die nullable Spalte `mail_jobs.scheduled_at` hinzu (früheste Zustellzeit als UTC-Text mit Millisekunden); bestehende Jobs behalten `NULL` und bleiben wie bisher sofort zustellbar. `next_retry_at` bleibt das unabhängige Retry-Gate. Version 16 ergänzt den Speicher für asynchrone SMTP-Bounces (siehe [Speicher und Retention](#speicher-und-retention)).
 
-**Haupttabellen**: `application_admins`, `applications`, `smtp_configs`, `application_admin_tokens`, `application_tokens`, `mail_jobs`, `job_events`, `audit_logs`, `api_request_failures`.
+**Haupttabellen**: `application_admins`, `applications`, `smtp_configs`, `application_admin_tokens`, `application_tokens`, `mail_jobs`, `job_events`, `audit_logs`, `api_request_failures`, `smtp_handoffs`, `smtp_bounce_cursors`.
 
 **Schema-Version 14**: Die Migration ergänzt vier nullable Textspalten in `mail_jobs`. Keine der Spalten ist Teil der Job-Views; Empfängerergebnisse erscheinen nur in den Delivery-Status-Antworten.
 
@@ -85,20 +86,23 @@ Skalare und ältere Jobs behalten in allen vier Spalten `NULL` und lesen ihren e
 
 ## Domänenkern
 
-| Modul                  | Datei                        | Aufgabe                                                                                                         |
-| ---------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Dienste                | `src/service.ts`             | Jobs anlegen/verarbeiten, SMTP-Configs verwalten, Token-Logik, Send-/Retry-Logik                                |
-| Anhang-Download        | `src/attachment-download.ts` | Lädt Anhänge per HTTPS-URL vor der Annahme herunter: Zielprüfung, gepinnte Adresse, Limits, Parallelitäts-Slots |
-| Empfänger              | `src/recipients.ts`          | Strukturierte Adressierung normalisieren, Empfängerergebnisse speichern, lesen und zusammenführen               |
-| SMTP-Evidenz           | `src/smtp-evidence.ts`       | SMTP-Transaktionslog auf Phasen und Antwortcodes reduzieren, Ergebnis je Empfänger klassifizieren               |
-| Sicherheit             | `src/security.ts`            | AES-256-GCM für SMTP-Passwörter, JWT HS256, Token-Hashing (SHA-256)                                             |
-| Typen                  | `src/types.ts`               | Zod-Schemas für alle öffentlichen Datenstrukturen                                                               |
-| Metriken               | `src/metrics.ts`             | Datenbankgesundheit und Queue-Zähler für den `/metrics`-Endpunkt                                                |
-| Strukturiertes Logging | `src/structured-log.ts`      | Ein JSON-Objekt pro Event auf stdout (`job_result`, `api_request_rejected`, `html_conversion_failed`)           |
-| Datenbank              | `src/db.ts`                  | SQLite-Verbindung, Migrationen                                                                                  |
-| Umgebung               | `src/env.ts`                 | Parsen und Validieren aller Umgebungsvariablen, Fail-fast beim Start                                            |
-| Worker                 | `src/worker.ts`              | Mail-Job- und Retention-Loop                                                                                    |
-| OpenAPI                | `src/openapi/`               | Spec-Generator, Routen-Registry, Antwort-Schemas                                                                |
+| Modul                  | Datei                                                                         | Aufgabe                                                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Dienste                | `src/service.ts`                                                              | Jobs anlegen/verarbeiten, SMTP-Configs verwalten, Token-Logik, Send-/Retry-Logik                                |
+| Anhang-Download        | `src/attachment-download.ts`                                                  | Lädt Anhänge per HTTPS-URL vor der Annahme herunter: Zielprüfung, gepinnte Adresse, Limits, Parallelitäts-Slots |
+| Empfänger              | `src/recipients.ts`                                                           | Strukturierte Adressierung normalisieren, Empfängerergebnisse speichern, lesen und zusammenführen               |
+| SMTP-Evidenz           | `src/smtp-evidence.ts`                                                        | SMTP-Transaktionslog auf Phasen und Antwortcodes reduzieren, Ergebnis je Empfänger klassifizieren               |
+| Sicherheit             | `src/security.ts`                                                             | AES-256-GCM für SMTP-Passwörter, JWT HS256, Token-Hashing (SHA-256)                                             |
+| Typen                  | `src/types.ts`                                                                | Zod-Schemas für alle öffentlichen Datenstrukturen                                                               |
+| Metriken               | `src/metrics.ts`                                                              | Datenbankgesundheit und Queue-Zähler für den `/metrics`-Endpunkt                                                |
+| Strukturiertes Logging | `src/structured-log.ts`                                                       | Ein JSON-Objekt pro Event auf stdout (`job_result`, `api_request_rejected`, `html_conversion_failed`)           |
+| Bounce-Versandseite    | `src/bounce-tracking.ts`, `src/smtp-handoffs.ts`                              | Welche Sends verfolgt werden, DSN-Optionen, Bereinigung von SMTP-Fehlern, Handoff-Persistenz                    |
+| Bounce-Eingang         | `src/bounce-intake.ts`, `src/bounce-imap-client.ts`, `src/delivery-report.ts` | IMAP-Polling, Parser für Zustellberichte und Zuordnung zum Empfänger                                            |
+| Retention              | `src/job-retention.ts`                                                        | SQL-Bedingungen für abgelaufene Jobs, gemeinsam für Sweep und Bounce-Schreibschutz                              |
+| Datenbank              | `src/db.ts`                                                                   | SQLite-Verbindung, Migrationen                                                                                  |
+| Umgebung               | `src/env.ts`                                                                  | Parsen und Validieren aller Umgebungsvariablen, Fail-fast beim Start                                            |
+| Worker                 | `src/worker.ts`                                                               | Mail-Job- und Retention-Loop                                                                                    |
+| OpenAPI                | `src/openapi/`                                                                | Spec-Generator, Routen-Registry, Antwort-Schemas                                                                |
 
 ## Send-Flow
 
@@ -108,7 +112,7 @@ Skalare und ältere Jobs behalten in allen vier Spalten `NULL` und lesen ihren e
 4. Fehlt `text`, leitet `service.ts` den Klartext beim Anlegen des Jobs lokal aus `html` ab (`src/html-to-plain-text.ts`), bei `url`-Anhängen also erst nach dem Download. Bei einem wiederholten `idempotencyKey` entfällt die Ableitung, und der ursprüngliche Job wird zurückgegeben. Schlägt die Ableitung fehl, endet die Anfrage mit HTTP 400 am Pfad `text`, ohne dass ein Job entsteht.
 5. Der Job wird mit den heruntergeladenen Inhalten und dem endgültigen `text` in `mail_jobs` eingereiht (Modus `queued`) oder direkt zugestellt (Modus `direct`). Jeder Zustellversuch sendet denselben gespeicherten Text.
 6. Der Worker ruft `processDueJobs()` auf und sendet die Mail per SMTP.
-7. Status lässt sich über `GET /api/v1/jobs/:jobId` abfragen. Empfängerergebnisse liefern `GET /api/v1/jobs/:jobId/delivery-status` und `POST /api/v1/jobs/delivery-status`.
+7. Status lässt sich über `GET /api/v1/jobs/:jobId` abfragen. Den Zustellstatus samt Empfängerergebnissen liefern `GET /api/v1/jobs/:jobId/delivery-status` und der Batch-Endpunkt `POST /api/v1/jobs/delivery-status`.
 
 ### Anhänge per URL
 
@@ -184,6 +188,140 @@ Es gibt keinen Feature-Schalter. Sobald ein Request mit strukturierter Adressier
 
 - **Cutover**: Alle alten Prozesse, die Jobs übernehmen oder versenden können, müssen vollständig gestoppt sein, bevor die neue Version startet. Das betrifft Worker und Webprozesse, weil direkte Sends inline im Webprozess laufen. Ein Rolling-Deployment mit überlappenden Versionen ist nicht zulässig. Zusammen mit dem Betrieb ohne Multi-Instanz (siehe [DB-Layer](#db-layer)) bleibt immer genau ein Prozess aktiv.
 - **Rollback**: Nach dem Anlegen strukturierter Jobs ist die Migration nur vorwärts kompatibel. Ein Fehler wird mit einem Forward-Fix behoben, oder ein Snapshot aus der Zeit vor dem Upgrade wird wiederhergestellt. Im zweiten Fall müssen die seitdem versendeten Nachrichten anhand der Aufzeichnungen der Clients und der Relay-Protokolle abgeglichen werden, denn der Snapshot kennt weder diese Jobs noch ihre Empfängerergebnisse.
+
+## SMTP-Bounces
+
+Relanto kann asynchrone Zustellberichte (DSNs, RFC 3464) des SMTP-Relays einem Job zuordnen und in der Delivery-Status-API (`smtpDelivery`, Semantik in `LLMs.txt`) sowie auf der Jobs-Seite des Dashboards anzeigen. Das Feature ist standardmäßig aus und nur mit vollständiger Konfiguration (siehe [Betrieb](#betrieb-smtp-bounces)) aktiv.
+
+### Versandseite (Handoff-Tracking)
+
+- **Freigabe je Profilrevision**: `bounce-tracking.ts` verfolgt einen Send nur, wenn das SMTP-Profil in `SMTP_BOUNCE_APPROVED_PROFILES` mit genau der aktuellen Revision (`smtp_configs.dashboard_revision`) freigegeben ist. Die Revision stammt aus demselben Konfigurations-Snapshot wie der Versand. Neue oder geänderte Profile senden unverändert weiter und werden nicht verfolgt.
+- **Nur ein Empfänger**: Verfolgt wird nur, wenn der effektive SMTP-Umschlag genau einen Empfänger hat und dieser die `to`-Adresse des Jobs ist. Nodemailer lässt `to` des Jobs einen vom Aufrufer gesetzten `To`-Header überschreiben, solche Jobs werden also weiter verfolgt. Zusätzliche `Cc`- oder `Bcc`-Empfänger, auch über `headers`, schließen die Verfolgung aus: Der Umschlag bleibt dann unverändert und die Antwort enthält kein `smtpDelivery`. Interaktive Testmails werden nie verfolgt.
+- **Strukturierte Jobs**: Verfolgt wird nur ein Job, dessen einziger Empfänger seine `to`-Adresse ist, also ohne weitere `to`-Adressen, `cc` und `bcc` (etwa `to` als Liste mit einer Adresse oder als Zeichenkette mit `replyTo`). Sein expliziter Umschlag enthält dann genau diesen Empfänger, nur `MAIL FROM` und die DSN-Optionen kommen hinzu. Alle anderen strukturierten Jobs behalten den Umschlag aus `buildStructuredMessage` unverändert, ohne DSN-Optionen und ohne `smtpDelivery`; `smtpDelivery` und `recipientOutcomes` sind getrennte optionale Felder.
+- **Umschlag und DSN-Optionen**: `MAIL FROM` ist `SMTP_BOUNCE_ADDRESS`, der sichtbare `From`-Header bleibt unverändert. Dazu kommen `ENVID` (24 Zufallsbytes als Hex, je SMTP-Transaktion neu), `ORCPT=rfc822;<Empfänger>`, `NOTIFY=FAILURE,DELAY` und `RET=HDRS`. Ein Relay ohne DSN-Erweiterung kann die Nachricht trotzdem annehmen, dann kann aber kein Bericht zugeordnet werden.
+- **Handoff-Zeile**: Vor jeder physischen SMTP-Transaktion (auch bei Retry und Fallback-Ziel) legt `smtp_handoffs` unter dem Claim-Guard eine Zeile mit `acceptance = 'unresolved'` an. Jede neue Transaktion eines Jobs, auch eine unverfolgte, löscht vorherige Handoffs ohne Annahme samt gespeichertem Bericht. Ein SMTP-Fehler, mit dem das Relay definitiv ablehnt (`EENVELOPE`/`EMESSAGE` mit Code ab 400), löscht den Handoff ebenfalls.
+- **Annahme**: Im selben Schreibvorgang wie der Erfolg (`sent`) wird die Zeile `accepted` mit `accepted_at`, wenn das Relay den Empfänger in `accepted` bestätigt und kein neuerer Handoff den alten ersetzt hat. Kommt die SMTP-Antwort nie an, setzt die Bereinigung bei jedem terminalen Übergang des Jobs und bei der Wiederherstellung beim Start jeden `unresolved`-Handoff, dessen Callback in diesem Prozess nicht mehr aussteht, auf `unknown`. Das gilt auch für bereits als `delivery_uncertain` markierte Jobs. Bei strukturierten Jobs zählt der `sent`-Übergang in `recordStructuredResult`, auch durch ein spätes Ergebnis eines unterbrochenen Versuchs.
+- **Abgelehnter Umschlagsabsender**: Lehnt das Relay `MAIL FROM` ab, speichert `mail_jobs.error_stage = 'envelope_sender'`. Die Delivery-Status-API meldet dann `failureCategory: "relay_rejection"` statt `unknown_recipient`, auch bei Code `550`. Retry- und Permanenzregeln bleiben unverändert.
+- **Fehlerbereinigung**: Ein SMTP-Fehler eines verfolgten Sends durchläuft `sanitizeTrackedSmtpError`, bevor er gespeichert, projiziert oder geloggt wird. Gibt der Antworttext die Envelope-ID (auch geschnitten oder neu kodiert) preis, bleibt nur der Antwortcode. Umschlag-IDs erscheinen weder in Antworten noch in Logs. Bei strukturierten Jobs ordnet `classifySmtpFailure` die Empfängerergebnisse noch mit dem unbereinigten Fehler im Speicher zu; es übernimmt daraus nur Phasen und Antwortcodes. Gespeichert und weitergegeben wird nur der bereinigte Fehler.
+
+### Eingang (Intake-Poller)
+
+- **Takt**: Pro Poll öffnet `bounce-intake.ts` eine eigene IMAP-Sitzung (implizites TLS, Zertifikatsprüfung zwingend, mindestens TLS 1.2, kein STARTTLS), öffnet den Ordner schreibgeschützt und schließt die Sitzung wieder. Der nächste Poll startet 60 s nach dem Ende des vorigen, bei mehr als 100 wartenden Nachrichten schon nach 1 s. Es läuft nie mehr als ein Poll.
+- **Grenzen je Poll**: höchstens 100 Nachrichten und 60 s Laufzeit. Nachrichten über 2 MiB werden vor dem Abruf anhand der gemeldeten Größe und beim Abruf anhand der Bytezahl verworfen. Die Zeit- und Verbindungsfristen sind fest (15 s Verbindungsaufbau, 30 s Socket).
+- **Cursor**: `smtp_bounce_cursors` hält je Postfach-Generation die höchste verarbeitete UID. Der Schlüssel ist ein SHA-256 über Host, Port, Benutzername und Ordner (ohne Passwort) plus `UIDVALIDITY`. Nachrichten oberhalb des Cursors werden aufsteigend verarbeitet. Ergebnis und Cursor werden je Nachricht in einer SQLite-Transaktion geschrieben. Eine unterbrochene oder unvollständig abgerufene Nachricht bleibt für die Wiederholung zulässig. Eine bestätigt gelöschte oder zu große Nachricht lässt den Cursor weiterlaufen. Wechselt Host, Port, Benutzer, Ordner oder `UIDVALIDITY`, beginnt ein eigener Scan bei UID 0. Doppelte Berichte sind dabei wirkungslos.
+- **Parser** (`delivery-report.ts`): Nur ein `multipart/report` mit `report-type=delivery-status` auf oberster Ebene zählt, und nur dessen zweiter direkter Teil vom Typ `message/delivery-status`. Zurückgegebene Header, Message-ID, Betreff und eingebettete Nachrichten fließen nie ein. Der Bericht braucht genau eine `Original-Envelope-Id` und `Reporting-MTA` und je Empfängerblock genau eine `Final-Recipient`, `Action` und `Status` (Klasse 2, 4 oder 5), höchstens eine `Original-Recipient`. Ein fehlerhafter Block macht den ganzen Bericht ungültig.
+- **Zuordnung**: Die Envelope-ID muss exakt zu einem bekannten Handoff eines nicht abgelaufenen, nicht gelöschten Jobs gehören. Der Empfängerblock wird über `Original-Recipient` (sonst `Final-Recipient`) mit der `to`-Adresse des Jobs verglichen (Local-Part exakt, Domain ohne Groß-/Kleinschreibung). Andere Blöcke werden ignoriert. Widersprechen sich passende Blöcke, ändert der Bericht nichts. `Action: failed` mit Klasse 4 oder 5 ergibt `bounced`, `Action: delayed` mit Klasse 4 ergibt `delayed`. Alles andere (etwa `delivered` oder `relayed`) ändert nichts.
+- **Idempotenz und Monotonie**: Je Handoff gibt es ein aktuelles Ergebnis. Der erste Bericht einer Disposition legt Zeit (`dsn_reported_at`) und Code fest, eine Wiederholung ist wirkungslos, `bounced` ersetzt `delayed`, nie umgekehrt.
+- **Vorläufige Berichte**: Ein Bericht für einen Handoff, dessen SMTP-Ergebnis noch offen ist (`unresolved`), wird gespeichert, aber erst sichtbar, wenn derselbe Handoff `accepted` wird (dann mit `relayAcceptedAt`) oder als `unknown` endet (dann ohne `relayAcceptedAt`). Ein späterer Retry oder Fallback verwirft ihn.
+- **Keine Wirkung auf die Queue**: Weder Berichte noch Handoffs ändern Status, Retry-Entscheidung oder `terminal` eines Jobs. Relanto versendet nie erneut, um das Tracking zu retten.
+
+### Speicher und Retention
+
+Schema-Version 16 ergänzt `mail_jobs.error_stage` und zwei Tabellen:
+
+| Tabelle               | Inhalt                                                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `smtp_handoffs`       | Eine Zeile je verfolgter SMTP-Transaktion: `job_id` (`ON DELETE CASCADE`), `envelope_id` (eindeutig), `acceptance`, `accepted_at`, `dsn_disposition`, `dsn_status_code`, `dsn_reported_at`. |
+| `smtp_bounce_cursors` | Höchste verarbeitete UID je `(mailbox_key, uid_validity)`.                                                                                                                                  |
+
+Gespeichert werden nur diese normalisierten Felder. Rohberichte, Adressen aus dem Bericht, Diagnosetexte und Zugangsdaten landen weder in der Datenbank noch in Logs oder Antworten. Der Statuscode gehört zum Ergebnis und bleibt bis zum Löschen des Jobs.
+
+Handoffs sind an die Lebensdauer des Jobs gebunden. Die Retention löscht den Job (`sent` nach `retain_sent_jobs_days`, `cancelled`, `delivery_uncertain` und `failed` nach `retain_failed_jobs_days`), der Cascade entfernt die Handoffs. Dieselbe SQL-Bedingung (`job-retention.ts`) schützt das Schreiben von Berichten, sodass ein verspäteter Cleanup-Tick einen abgelaufenen Job nicht wieder zulässig macht. Berichte nach Ablauf oder zu gelöschten Jobs werden als `unmatched` verworfen, der Cursor läuft weiter. Ein weich gelöschter Job (`DELETE /api/v1/jobs/:jobId` oder `POST /api/v1/jobs/:jobId/cancel`) verliert seine offenen Handoffs, und gelöschte Jobs werden weder zugeordnet noch projiziert.
+
+### Grenzen
+
+- Nur Jobs mit genau einem Empfänger (kein zusätzliches `Cc`/`Bcc`, bei strukturierten Jobs weder weitere `to`-Adressen noch `cc` oder `bcc`), keine Testmails, nur Sends nach der Freigabe.
+- Nur Berichte, die das kontrollierte Relay selbst erzeugt. Externe DSNs, Weiterleitungen, herstellerspezifische Formate und positive Zustellbestätigungen sind außerhalb des Umfangs. Ein Bericht gibt die Beobachtung des Relays wieder, nicht unbedingt die des Empfängers.
+- Keine automatische Wiederholung nach einem Bounce und kein Abgleich per Message-ID oder Betreff.
+- Ein Postfach je Installation, eine Relanto-Instanz.
+
+## Betrieb: SMTP-Bounces
+
+### Voraussetzungen
+
+- Ein **eigenes Postfach** (oder einen eigenen Ordner) für Bounces mit IMAP-Zugang über implizites TLS (Port 993). Relanto öffnet es schreibgeschützt und löscht, markiert oder verschiebt nichts.
+- Ein **kontrolliertes Relay**, das den SMTP-Umschlagsabsender `SMTP_BOUNCE_ADDRESS` für die freigegebenen Profile zulässt, die `ENVID`-Erweiterung unterstützt und die ID als `Original-Envelope-Id` in seine DSNs übernimmt. Das gilt für jedes Fallback-Ziel des Profils.
+- Ein **Ordner, der nur DSNs enthält, die dieses Relay für Relanto-Sends erzeugt hat**. Externe oder weitergeleitete Berichte und andere Post an die Bounce-Adresse müssen draußen bleiben, etwa durch Zustellregeln oder ein dediziertes Gateway. Der Grund: Relanto prüft die Herkunft eines Berichts nicht anhand von Headern oder MIME-Struktur. Envelope-ID und Empfänger stellen nur die Zuordnung her, dass der Ordner nur Berichte des eigenen Relays aufnimmt, ist der Herkunftsnachweis. Jeder Bericht, der den Ordner erreicht und eine bekannte Envelope-ID samt passendem Empfänger trägt, gilt als vom Relay erzeugt.
+- Zugriff und Aufbewahrung der Mailbox gehören dem Betreiber (siehe [Datenschutz](#datenschutz)).
+
+### Umgebungsvariablen
+
+Alles oder nichts: Ohne `SMTP_BOUNCE_*`-Variablen ist das Feature aus. Ein unvollständiger oder fehlerhafter Satz beendet den Start (`validateRequiredEnvironment()`, Meldung nennt nur Variablennamen). Leere Werte zählen als nicht gesetzt. Ein vollständiges Postfach ohne `SMTP_BOUNCE_APPROVED_PROFILES` betreibt nur den Intake, ohne dass ein Profil mit der Bounce-Adresse sendet.
+
+| Variable                        | Erforderlich | Default | Zweck                                                                                                                            |
+| ------------------------------- | ------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `SMTP_BOUNCE_ADDRESS`           | ja           | --      | Umschlagsabsender (`MAIL FROM`) der freigegebenen Profile, eine einzelne Adresse, z. B. `bounces@example.com`.                   |
+| `SMTP_BOUNCE_IMAP_HOST`         | ja           | --      | Hostname des IMAP-Servers, ohne Schema, Pfad oder Port.                                                                          |
+| `SMTP_BOUNCE_IMAP_USERNAME`     | ja           | --      | IMAP-Benutzername.                                                                                                               |
+| `SMTP_BOUNCE_IMAP_PASSWORD`     | ja           | --      | IMAP-Passwort (Secret). Leerzeichen bleiben erhalten, nachgestellte Zeilenumbrüche werden entfernt.                              |
+| `SMTP_BOUNCE_IMAP_PORT`         | nein         | `993`   | Port für IMAP über implizites TLS (1–65535).                                                                                     |
+| `SMTP_BOUNCE_IMAP_MAILBOX`      | nein         | `INBOX` | Ordner, den ausschließlich das kontrollierte Relay mit seinen DSNs füllt.                                                        |
+| `SMTP_BOUNCE_APPROVED_PROFILES` | nein         | leer    | Kommagetrennte Einträge `<Profil-ID>:<Revision>`, je Profil höchstens einer. Nur diese Revisionen senden mit der Bounce-Adresse. |
+
+TLS ist fest: implizites TLS mit Zertifikatsprüfung, kein STARTTLS, kein Klartext und kein Schalter, die Prüfung abzuschalten.
+
+### Profil-ID und Revision ermitteln, Freigabe erneuern oder entfernen
+
+- **Profil-ID**: Das Feld `id` (`cfg_…`) der SMTP-Konfiguration, zum Beispiel aus `GET /api/v1/configs` mit einem Token mit Scope `manageApplications` oder aus `GET /api/v1/config` mit einem Anwendungs-Token.
+- **Revision**: Weder API noch Dashboard zeigen `smtp_configs.dashboard_revision`. Lesen lässt sie sich direkt aus der SQLite-Datei, zum Beispiel schreibgeschützt aus einem Backup-Snapshot oder mit einem Hilfs-Container, der das Volume einbindet (das Anwendungs-Image enthält kein `sqlite3`):
+
+  ```sh
+  sqlite3 -readonly mailer.sqlite "SELECT id, name, dashboard_revision FROM smtp_configs"
+  ```
+
+  Ein Eintrag in `SMTP_BOUNCE_APPROVED_PROFILES` lautet dann `cfg_abc123:4`. Stimmt eine Freigabe nicht mehr mit der Revision überein, nennt die Logzeile `[smtp-bounce] SMTP profile <ID> is approved for another revision; current revision is <N>` die aktuelle Revision.
+
+- **Was die Revision erhöht**: Jede Änderung an Host, Port, Benutzername, Passwort, `secure`, `require_tls`, minimaler TLS-Version, Standardabsender, den drei Timeouts, dem Sende-Limit oder dem Deaktivierungszeitpunkt. Eine reine Namensänderung erhöht sie nicht. Die Freigabe erlischt damit, das Profil sendet wieder mit dem bisherigen Rückpfad und wird nicht mehr verfolgt.
+- **Erneuern**: Profil ändern, Versand und Zustellung erneut prüfen (siehe Checkliste), neue Revision in `SMTP_BOUNCE_APPROVED_PROFILES` eintragen, Relanto neu starten.
+- **Entfernen**: Eintrag streichen und neu starten. Folgende Sends nutzen wieder den früheren Rückpfad. Bereits verfolgte Sends bleiben für den Intake zulässig, solange das Postfach konfiguriert ist.
+- **Neu zu prüfen**: Ändert sich die Bounce-Adresse oder das Relay-Routing, müssen alle betroffenen Freigaben erneut geprüft werden, auch wenn die Revision gleich bleibt.
+
+### Aktivierungs-Checkliste
+
+1. Ordner und Zugriff einrichten (siehe Voraussetzungen), Zugangsdaten als Secret hinterlegen.
+2. Für jede effektive `From`-Domain des Profils (Standardabsender und Überschreibungen pro Send) prüfen, dass Versand und Authentifizierung mit dem neuen Umschlagsabsender weiter funktionieren: SPF und DKIM, bei DMARC mindestens eines davon ausgerichtet. Ist die Domainliste unklar oder der Versand nicht prüfbar, bleibt das Profil ungenehmigt.
+3. Prüfen, dass das Relay den Umschlagsabsender zulässt und `ENVID` als `Original-Envelope-Id` zurückgibt, auch auf jedem Fallback-Pfad.
+4. **Ordner-Zulassung prüfen** (auf dem echten Relay, nicht Teil der Tests): eine Nachricht senden, die der nächste Hop ablehnt, und bestätigen, dass die DSN im Ordner ankommt. Dann eine externe DSN an die Bounce-Adresse schicken und bestätigen, dass sie **nicht** im Ordner landet.
+5. Konfiguration setzen, `SMTP_BOUNCE_APPROVED_PROFILES` zunächst leer lassen und neu starten. Im Log erscheint kein `polling ... failed`.
+6. Freigabe `<Profil-ID>:<Revision>` eintragen, neu starten, einen Versand zu einer unzustellbaren Adresse auslösen und in `smtpDelivery` prüfen, dass `bounced` mit `relayAcceptedAt` erscheint.
+
+### Datenschutz
+
+Rohe DSNs landen im Postfach des Betreibers und können Original-Header oder Inhalt der Nachricht enthalten (`RET=HDRS` fordert nur die Header an, ein Relay kann mehr mitsenden). Relanto speichert nur Disposition, Statuscode und Zeitpunkt. Zugriff auf das Postfach und dessen Aufbewahrung regelt allein der Betreiber. Relanto löscht nichts darin, Kopien bleiben nach dem Löschen eines Jobs gemäß der Mailbox-Richtlinie bestehen.
+
+### Abschalten
+
+1. Alle Einträge aus `SMTP_BOUNCE_APPROVED_PROFILES` entfernen und neu starten. Neue Sends nutzen wieder den früheren Rückpfad.
+2. Das Postfach konfiguriert lassen, bis ausstehende Berichte eingegangen sind, mindestens bis zum Ablauf der längsten Relay-Wiederholungsfrist.
+3. Danach die `SMTP_BOUNCE_*`-Variablen entfernen (alle auf einmal, ein Rest führt zum Startfehler).
+
+### Limits
+
+| Grenze              | Wert                    |
+| ------------------- | ----------------------- |
+| Poll-Intervall      | 60 s (1 s bei Rückstau) |
+| Nachrichten je Poll | 100                     |
+| Größe je Nachricht  | 2 MiB                   |
+| Laufzeit je Poll    | 60 s                    |
+| Empfänger je Send   | genau 1                 |
+
+### Fehlersuche
+
+Alle Meldungen enthalten nur Kategorien, nie Server-Antworttexte, Adressen oder IDs.
+
+| Logmeldung                                                                                           | Bedeutung und Maßnahme                                                                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[smtp-bounce] SMTP profile <ID> is approved for another revision; current revision is <N>`          | Das Profil wurde nach der Freigabe geändert. Beim Start und einmal je Revision beim ersten betroffenen Send. Prüfen, Revision aktualisieren oder Freigabe entfernen. Nicht vorhandene Profil-IDs in der Freigabe melden nichts.                                                                                                         |
+| `[smtp-bounce] startup failed; check the SMTP_BOUNCE_* configuration and the database`               | Der Intake startete nicht. Der Versand läuft weiter. Konfiguration und Datenbank prüfen.                                                                                                                                                                                                                                                |
+| `[smtp-bounce] checking the approved SMTP profile revisions failed; the bounce intake keeps running` | Die Prüfung der Profilfreigaben beim Start scheiterte, meist an der Datenbank. Der Intake läuft weiter.                                                                                                                                                                                                                                 |
+| `[bounce-intake] polling the bounce mailbox failed: <Kategorie>; retrying`                           | Wird nur bei Wechsel der Kategorie geloggt, der Poll wiederholt sich im Intervall. Kategorien siehe unten. Bei Erholung folgt `polling the bounce mailbox works again`.                                                                                                                                                                 |
+| `[bounce-intake] processed bounce mailbox messages: applied=…, unchanged=…`                          | Zähler der verarbeiteten Nachrichten: `applied` (neuer Status), `unchanged` (Wiederholung oder schwächerer Bericht), `unmatched` (unbekannte ID, abgelaufener Job, kein passender Empfänger, Aktion ohne Fehler/Verzögerung), `conflicting`, `invalid` (kein wohlgeformter Zustellbericht, auch normale Post), `oversized`, `expunged`. |
+
+Kategorien: `authentication_failed` (Benutzername/Passwort), `connection_failed` (Host, Port, Netzwerk, Zertifikat), `mailbox_unavailable` (Ordner fehlt), `search_failed`, `fetch_failed`, `storage_failed` (Datenbank), `time_limit_reached` (Poll länger als 60 s oder Shutdown), `internal_error` (unerwarteter Fehler in Relanto oder in der IMAP-Bibliothek, kein Netzwerkproblem).
+
+Bleibt `fetch_failed` dauerhaft bestehen, listet der Server eine Nachricht, die er nicht ausliefern kann. Der Cursor darf sie nicht überspringen und alle späteren UIDs warten. Nach fünf Polls in Folge an derselben UID meldet Relanto einmal `[bounce-intake] polling the bounce mailbox stalled: message UID <n> failed <n> polls in a row (<Kategorie>); later messages wait`. Die Nachricht muss der Betreiber im Postfach entfernen.
+
+Kommt kein `smtpDelivery` an: Feature oder Profilfreigabe prüfen (Revision), Jobs mit mehreren Empfängern (`cc`, `bcc`, mehrere `to`-Adressen oder `Cc`/`Bcc`-Header) und Testmails sind nicht verfolgt, und das Relay muss die `Original-Envelope-Id` zurückgeben.
 
 ## Auth und Scopes
 

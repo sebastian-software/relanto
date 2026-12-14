@@ -356,6 +356,29 @@ export const fieldError = style({
   margin: 0,
 });
 
+// SMTP delivery outcome below the job status pill. The outcome sentence carries
+// the meaning in text; the color only reinforces it.
+export const smtpDelivery = style({
+  display: "grid",
+  gap: "0.25rem",
+  marginTop: themeVariables.space[3],
+  // Long recipient addresses must wrap inside the narrow status column.
+  overflowWrap: "anywhere",
+});
+
+const smtpDeliveryOutcome = style({
+  fontSize: "0.92rem",
+  fontWeight: 700,
+  lineHeight: 1.5,
+  margin: 0,
+});
+
+export const smtpDeliveryOutcomeVariants = styleVariants({
+  bounced: [smtpDeliveryOutcome, { color: "#9f2434" }],
+  delayed: [smtpDeliveryOutcome, { color: "#7a4f0d" }],
+  relay_accepted: [smtpDeliveryOutcome, { color: themeVariables.color.ink }],
+});
+
 export const fieldsetReset = style({
   border: 0,
   margin: 0,

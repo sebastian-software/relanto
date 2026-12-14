@@ -319,13 +319,19 @@ expected_backend_inventory="$(cat <<'EOF'
 ./openapi.json
 ./package.json
 ./src/attachment-download.ts
+./src/bounce-imap-client.ts
+./src/bounce-intake-reporting.ts
+./src/bounce-intake.ts
+./src/bounce-tracking.ts
 ./src/dashboard-delivery-schema.ts
 ./src/dashboard-queries.ts
 ./src/dashboard-setup.ts
 ./src/db.ts
+./src/delivery-report.ts
 ./src/env.ts
 ./src/html-to-plain-text.ts
 ./src/index.ts
+./src/job-retention.ts
 ./src/metrics.ts
 ./src/openapi/generate.ts
 ./src/openapi/registry.ts
@@ -334,6 +340,7 @@ expected_backend_inventory="$(cat <<'EOF'
 ./src/security.ts
 ./src/service.ts
 ./src/smtp-evidence.ts
+./src/smtp-handoffs.ts
 ./src/structured-log.ts
 ./src/types.ts
 ./src/worker.ts

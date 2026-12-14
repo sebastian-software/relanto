@@ -272,7 +272,7 @@ Important response behavior:
 - For a request with a single string `to` and none of `cc`, `bcc`, `replyTo`, direct delivery is only a real success when the response returns `ok: true` and `status: "sent"`. If it ends with `failed`, `retry_scheduled`, or `delivery_uncertain`, the API returns `ok: false` and HTTP `409`.
 - For a structured request, a direct send returns HTTP `200` with `ok: true` as soon as the relay accepted at least one recipient, even if `status` is `retry_scheduled`, `failed` or `delivery_uncertain`. Read `recipientOutcomes` and `status` to find out which recipients are still open. It returns HTTP `409` with `ok: false` when the relay accepted no recipient, including when every outcome is `uncertain` (the message may still have been delivered; do not blindly resend).
 - For a structured request in queued mode, HTTP `200` only acknowledges admission of the job. The response has no `recipientOutcomes`; read them from the delivery-status endpoints.
-- `recipientOutcomes` states what the SMTP relay did with each recipient. Relay acceptance is not delivery to the mailbox: a later bounce or spam decision is not tracked.
+- `recipientOutcomes` states what the SMTP relay did with each recipient. Relay acceptance is not delivery to the mailbox: a spam decision is not tracked, and a later bounce appears only in `smtpDelivery` of a tracked single-recipient job (see the delivery-status endpoint).
 - The send rate limit counts requests per application, not recipients. One request with 100 recipients costs the same as one with a single recipient.
 - A `direct` request whose `idempotencyKey` matches an existing scheduled job never sends inline, not even after the scheduled time has passed. For a job with a single string `to` it returns the existing job with HTTP `200` if that job is already `sent`, otherwise HTTP `409` (`ok: false`). A structured job is answered from the stored job like every structured replay (see "Idempotency"). Only the worker delivers scheduled jobs.
 - Common error codes: `400` for validation (including an invalid `scheduledAt` or `scheduledAt` with `direct`), `403` if a system-admin session calls this endpoint, `409` for a non-successful direct send, `413` for oversized attachments, `429` for an exhausted send quota or too many concurrent attachment downloads, `502`/`504` for attachment URLs that cannot be retrieved in time.
@@ -489,6 +489,30 @@ Response on a structured job with a partial result (HTTP `200`). The relay accep
 }
 ```
 
+Response on a delivered job whose relay later reported a bounce (HTTP `200`, only for jobs with SMTP delivery tracking, see below):
+
+```json
+{
+  "ok": true,
+  "status": {
+    "jobId": "job_…",
+    "deliveryStatus": "delivered",
+    "jobStatus": "sent",
+    "terminal": true,
+    "retryCount": 0,
+    "sentAt": "2026-06-05T08:12:35.000Z",
+    "updatedAt": "2026-06-05T08:12:35.000Z",
+    "smtpDelivery": {
+      "recipient": "user@example.com",
+      "status": "bounced",
+      "relayAcceptedAt": "2026-06-05T08:12:35.000Z",
+      "reportedAt": "2026-06-05T08:14:02.000Z",
+      "statusCode": "5.1.1"
+    }
+  }
+}
+```
+
 Response on bounced or rejected job (HTTP `200`):
 
 ```json
@@ -544,17 +568,38 @@ Response for unknown, deleted or retention-purged job (HTTP `200`):
 Important response behavior:
 
 - Polling is safe and idempotent. The endpoint does not mutate the queue.
-- The response never returns `from`, `to`, `subject`, `html`, `text`, headers, raw attachment payloads, raw SMTP transcripts, or provider payloads. The only addresses it can contain are those in `recipientOutcomes`.
+- The response never returns `from`, `to`, `subject`, `html`, `text`, headers, raw attachment payloads, raw SMTP transcripts, or provider payloads. The only addresses it can contain are those in `recipientOutcomes` and `smtpDelivery.recipient` (see below), which repeats the job's own `to` address for tracked jobs only.
 - `recipientOutcomes` is present only for structured jobs (sent with a `to` array, `cc`, `bcc` or `replyTo`). It lists every envelope recipient with `address`, `role` (`to`, `cc` or `bcc`), `status` and, for a refusal or deferral, the numeric `smtpCode`. It includes blind-copy recipients, so it is only returned to callers that may read the job under the normal ownership rules. The list is omitted when the stored recipient data is unreadable.
 - Recipient `status` values: `pending` (not decided yet), `accepted` (the relay took the message; never sent to again), `deferred` (temporarily refused, retried automatically), `rejected` (permanently refused; a `552` reply is `deferred` instead when the relay admitted other recipients in the same attempt, because it then usually signals a recipient limit), `uncertain` (the relay may have accepted the message but its final reply is missing), `exhausted` (the automatic attempts ended without a permanent refusal of this recipient; for example when the attempt failed before the relay answered for the recipient, such an entry has no `smtpCode`).
 - `deliveryStatus: "delivered"` means that the relay accepted every recipient. For a structured job with `failed` status and at least one accepted recipient the status is `permanently_failed`, never `bounced` or `rejected`. `providerResponseCode` is set only when no recipient was accepted and all recipients share one SMTP code.
 - `delivery_uncertain` on a structured job never leaves that state automatically: a late result of the interrupted attempt is merged into `recipientOutcomes`, and the job becomes `sent` only if the merge leaves every recipient `accepted`. Recipients still `pending` or `deferred` become `exhausted` (their `smtpCode` is kept), because no automatic attempt follows.
 - `deliveryStatus` uses a client-facing model: `queued`, `processing`, `retrying`, `delivered`, `bounced`, `rejected`, `permanently_failed`, `cancelled`, `unknown`, `expired`.
+- `deliveryStatus: "delivered"` means the SMTP relay accepted the message (job status `sent`). It is not proof that the recipient's mail server accepted it. Asynchronous bounces are reported separately in `smtpDelivery`.
 - `scheduledAt` is present only for jobs submitted with a schedule and shows the current normalized value, also after a reschedule. A job waiting for its scheduled time reports `deliveryStatus: "queued"`; compare `scheduledAt` with the current time to tell waiting from delayed. It is absent for unscheduled and unknown jobs. A cancelled job is soft-deleted and reported as `unknown`.
 - `terminal` is `false` for `queued`, `processing`, and `retrying`; it is `true` for all final success, failure, cancelled, unknown, or expired states. Exception: a `permanently_failed` result with `errorCode: "handoff_interrupted"` (job status `delivery_uncertain`) is reported as `terminal: true` but can still become `delivered` when a late send result arrives, so clients should keep polling such a job for a while instead of treating it as final.
 - Unknown, deleted, and retention-purged jobs are intentionally represented as `unknown` with `failureCategory: "expired_or_unknown"` because purged jobs no longer have tombstone data.
 - Job status remains queryable only while the job row is retained. The exact window depends on the token retention policy captured when the job was created: `retainSentJobsDays`, `retainFailedJobsDays`, and `retainErrorDetailsDays`. After purge, the API can no longer distinguish an expired job from a never-known `jobId`.
 - Failure diagnostics are redacted and may be absent after `retainErrorDetailsDays` has elapsed. This includes the `smtpCode` of every recipient outcome of a `failed` or `delivery_uncertain` job; the recipient `status` values remain. Terminal failure still remains visible until the job itself is purged.
+
+### SMTP delivery reports (`smtpDelivery`)
+
+Both delivery-status endpoints can add an optional `smtpDelivery` object. It reports what the SMTP relay observed after it accepted the message, based on asynchronous delivery status notifications (DSNs, bounce messages). It is only present when the operator enabled bounce tracking for the SMTP profile.
+
+Fields:
+
+- `recipient` (string) — the job's `to` address that the outcome applies to.
+- `status` (string) — `relay_accepted` (the relay accepted the message, no report received), `delayed` (the relay reported a temporary delay and keeps trying), or `bounced` (final non-delivery reported by the relay).
+- `relayAcceptedAt` (ISO 8601, optional) — when the relay accepted the message. Absent if the acceptance was never confirmed, for example because the connection broke before the final SMTP reply arrived. `status` can still be `delayed` or `bounced` then. `relay_accepted` always has this field.
+- `reportedAt` (ISO 8601, optional) — when Relanto first recorded a report with the current `status`. Present for `delayed` and `bounced`. It is the time Relanto received the report, not the time the mail system generated it.
+- `statusCode` (string, optional) — enhanced status code of the report (for example `5.1.1`). Present for `delayed` and `bounced`.
+
+Rules for clients:
+
+- `deliveryStatus`, `jobStatus`, `terminal` and the timestamps and error fields next to `smtpDelivery` describe only the send to the relay. A DSN never changes them.
+- A terminal result can still gain or change `smtpDelivery` later: `relay_accepted` can become `delayed` or `bounced`, and `delayed` can become `bounced`. A final `bounced` is never replaced by a later delay. Clients that care about bounces may keep polling after a terminal result, for as long as the job is retained (`retainSentJobsDays` for sent jobs, `retainFailedJobsDays` for failed, cancelled and uncertain jobs). A report that arrives after the job was purged is dropped.
+- Reports describe what the controlled relay observed. Without a report the recipient's actual delivery stays unknown. Relanto does not report positive delivery.
+- `smtpDelivery` is absent when bounce tracking is off, when the SMTP profile was not approved by the operator for tracking (or was changed after approval), for jobs with more than one recipient (a `to` array with several addresses, `cc` or `bcc`, or `Cc` or `Bcc` header recipients of a job with a single `to` string), for interactive test mails, for jobs sent before tracking was enabled, for jobs whose send the relay rejected, and for deleted or purged jobs. Absence does not mean the mail was delivered or not delivered.
+- Relanto does not resend after a bounce. The relay owns any retries it announces with `delayed`.
 
 ## Endpoint: Batch read delivery statuses
 
@@ -594,6 +639,7 @@ Important response behavior:
 - Batches above `50` entries are rejected with `400`.
 - Each status object carries `scheduledAt` under the same rules as the single delivery-status endpoint.
 - Repeated polling of the same batch is safe and idempotent.
+- Each entry carries the same optional `smtpDelivery` object as the single endpoint, with the same rules.
 
 ## Endpoint: Delete job
 
@@ -1323,7 +1369,7 @@ The `status` field on jobs (and the `GET /api/v1/jobs?status=…` filter) uses t
 - `processing` — currently being delivered by the worker.
 - `paused` — held back from delivery by an operator or admin call. Resume to put it back in `queued`.
 - `retry_scheduled` — failed once and waiting for the next retry attempt. `nextRetryAt` shows the scheduled time.
-- `sent` — delivery attempt was accepted by the SMTP server. For a structured job every recipient was accepted by the relay. This is not proof of mailbox delivery.
+- `sent` — delivery attempt was accepted by the SMTP server. For a structured job every recipient was accepted by the relay. This is relay acceptance only, not proof of mailbox delivery; a later bounce is reported in `smtpDelivery` of the delivery-status endpoints and does not change the job status.
 - `failed` — delivery failed permanently or no further retries are scheduled. `errorCategory`, `errorPermanent`, and `lastError` describe the cause. For a structured job some recipients may have been accepted; check `recipientOutcomes` in the delivery status. A structured job whose automatic attempts run out ends here, not in `delivery_uncertain`. A job whose stored recipient data is unreadable also ends here with `errorCode: "recipient_data_unreadable"` without any send.
 - `delivery_uncertain` — the final delivery outcome is unknown. It is set after the automatic retry threshold is reached (5 retryable failures) or when a recovery path (startup reclaim or processing-timeout reaper) finds an interrupted SMTP handoff, in which case `errorCode` is `"handoff_interrupted"`, `errorCategory` is `unknown`, `errorPermanent` is `false`, and the message may already have been delivered. The delivery-status API reports it as `deliveryStatus: "permanently_failed"` with `failureCategory: "delivery_uncertain"`. A late send result can still move such a job to `sent` (`delivered`). On a structured job this happens only if the late result leaves every recipient accepted; otherwise the job stays `delivery_uncertain` and never retries automatically. On a structured job the state is also set when the relay did not confirm the outcome for a recipient, for example after a lost final reply to the message. A manual retry (`POST /api/v1/jobs/:jobId/retry`) is allowed and may send a duplicate. Treat as a soft failure until a retry succeeds. The interrupted-handoff detection covers process crashes, OOM kills, and graceful-shutdown drain timeouts; after an OS crash or power loss one duplicate can still occur.
 - `cancelled` — the job was deleted or, for a scheduled job, cancelled before delivery finished. Idempotency keys can be reused.

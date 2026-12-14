@@ -1,4 +1,8 @@
-import { assertMailerDbPathConfigured, getMailerSecret } from "@relanto/backend";
+import {
+  assertMailerDbPathConfigured,
+  getMailerSecret,
+  getSmtpBounceConfig,
+} from "@relanto/backend";
 
 import { validateOidcEnvironment } from "./oidc.server";
 import { validateOperatorAssetsEnvironment } from "./operator-assets.server";
@@ -35,6 +39,9 @@ export function validateRequiredEnvironment(): string[] {
 
   // Required only outside local development (persistent database path).
   collectError(errors, assertMailerDbPathConfigured);
+
+  // Optional, but all-or-nothing: partial or malformed bounce settings are an error.
+  collectError(errors, getSmtpBounceConfig);
 
   // OIDC is the only system-admin authentication mechanism, so issuer and
   // client id are always required; the redirect URI is required outside local

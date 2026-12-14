@@ -22,6 +22,7 @@ export {
   getSendMaxRequestBodyBytes,
   getSendRateLimitPerMinute,
   getShutdownTimeoutMs,
+  getSmtpBounceConfig,
   getTokenMaxRequestBodyBytes,
   getTokenRateLimitPerMinute,
   getWorkerIntervalMs,
