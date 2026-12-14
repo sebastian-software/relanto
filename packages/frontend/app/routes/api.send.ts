@@ -5,6 +5,7 @@ import {
   getSendMaxRequestBodyBytes,
   getSendRateLimitPerMinute,
   getSendRateLimitPerMinuteForConfig,
+  type MailJob,
   processJob,
   type SendMailInput,
 } from "@relanto/backend";
@@ -60,6 +61,14 @@ function enforceSendRateLimit(
 }
 
 /**
+ * Attempts an inline delivery, except for a replay that matched a stored scheduled
+ * job. Only the worker may send those, even after their scheduled time.
+ */
+async function deliverDirectly(job: MailJob): Promise<MailJob> {
+  return job.scheduledAt === undefined ? processJob(job.id) : job;
+}
+
+/**
  * POST /api/send — Accepts a mail request and enqueues or immediately delivers it.
  *
  * **Required scope:** `send` on an application token. System admin sessions are
@@ -75,13 +84,17 @@ function enforceSendRateLimit(
  * - `"direct"` — persists and delivers synchronously; returns HTTP 200 on success
  *   or HTTP 409 when the delivery attempt fails.
  *
+ * An optional `scheduledAt` sets the earliest delivery time and is only valid for
+ * `"queued"`. A `"direct"` replay that matches a scheduled job makes no delivery
+ * attempt: HTTP 200 if that job was already sent, otherwise HTTP 409.
+ *
  * **Response body:** `{ jobId, status, acceptedAt, ok }`.
  *
  * **Status codes:**
  * - `200` — job accepted (queued) or sent (direct)
  * - `400` — request body validation failed
  * - `403` — not an application token
- * - `409` — direct delivery attempted but the send failed
+ * - `409` — direct request whose job did not end up sent
  * - `413` — attachment payload exceeds size limit
  * - `429` — per-token send rate limit exceeded
  *
@@ -114,7 +127,7 @@ export async function action({ request }: { request: Request }): Promise<Respons
       }
 
       const job = mailerApi.enqueueMail(auth.token, payload as SendMailInput, deliveryMode);
-      const finalJob = deliveryMode === "direct" ? await processJob(job.id) : job;
+      const finalJob = deliveryMode === "direct" ? await deliverDirectly(job) : job;
       const directSendSucceeded = deliveryMode !== "direct" || finalJob.status === "sent";
 
       return Response.json(
@@ -131,8 +144,13 @@ export async function action({ request }: { request: Request }): Promise<Respons
     },
     {
       // Oversized attachments are surfaced as a `413` rather than the default
-      // `400`, preserving the previous send-specific contract.
-      validationStatus: (issues) => (issues[0]?.path?.[0] === "attachments" ? 413 : 400),
+      // `400`, preserving the previous send-specific contract. An additional
+      // `scheduledAt` issue does not change that status.
+      validationStatus(issues) {
+        const decidingIssue = issues.find((issue) => issue.path?.[0] !== "scheduledAt");
+
+        return decidingIssue?.path?.[0] === "attachments" ? 413 : 400;
+      },
     },
   );
 }

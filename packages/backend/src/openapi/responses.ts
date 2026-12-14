@@ -141,6 +141,7 @@ export const mailJobSchema = z.object({
   providerMessageId: z.string().optional(),
   providerResponseCode: z.number().int().optional(),
   retryCount: z.number().int(),
+  scheduledAt: z.string().optional(),
   sentAt: z.string().optional(),
   status: mailJobStatusSchema,
   subject: z.string(),
@@ -172,6 +173,7 @@ export const deliveryStatusResultSchema = z.object({
   providerMessageId: z.string().optional(),
   providerResponseCode: z.number().int().optional(),
   retryCount: z.number().int().optional(),
+  scheduledAt: z.string().optional(),
   sentAt: z.string().optional(),
   terminal: z.boolean(),
   updatedAt: z.string().optional(),
@@ -342,6 +344,12 @@ export const jobResponseSchema = z.object({
   ok: z.literal(true),
 });
 
+export const rescheduleJobResponseSchema = z.object({
+  jobId: z.string(),
+  ok: z.literal(true),
+  scheduledAt: z.string(),
+});
+
 export const applicationsListResponseSchema = z.object({
   applications: z.array(applicationSchema),
   ok: z.literal(true),
@@ -410,7 +418,17 @@ export const metricsResponseSchema = z.object({
     memory_heap_used_bytes: z.number().int(),
     memory_rss_bytes: z.number().int(),
   }),
-  queue: z.record(z.string(), z.number()),
+  queue: z.object({
+    cancelled: z.number().int(),
+    delivery_uncertain: z.number().int(),
+    failed: z.number().int(),
+    paused: z.number().int(),
+    processing: z.number().int(),
+    queued: z.number().int(),
+    retry_scheduled: z.number().int(),
+    scheduled: z.number().int(),
+    sent: z.number().int(),
+  }),
   services: z.object({
     active: z.number().int(),
     degraded: z.number().int(),

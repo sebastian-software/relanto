@@ -178,7 +178,8 @@ function initializeSchema(databaseInstance: DatabaseSync): void {
         processing_started_at TEXT,
         handoff_started_at TEXT,
         sent_at TEXT,
-        deleted_at TEXT
+        deleted_at TEXT,
+        scheduled_at TEXT
       );
 
       CREATE UNIQUE INDEX IF NOT EXISTS mail_jobs_application_idempotency_key
@@ -695,6 +696,40 @@ function migrateHandoffMarkerSchema(databaseInstance: DatabaseSync): void {
   setUserVersion(databaseInstance, 13);
 }
 
+/**
+ * Adds the nullable earliest delivery time `mail_jobs.scheduled_at` (schema version 14).
+ *
+ * Existing jobs keep `NULL` and stay eligible under the previous rules. The covering index
+ * serves the claim query and the queue metrics: `scheduled_at` is stored after the message
+ * content, so reading it from the table walks every page of each waiting job. `deleted_at`
+ * is always `NULL` in this index, but without it SQLite does not treat the index as covering
+ * and picks another one for the claim.
+ *
+ * @param databaseInstance - The SQLite connection to migrate.
+ */
+function migrateScheduledAtSchema(databaseInstance: DatabaseSync): void {
+  const userVersion = getUserVersion(databaseInstance);
+
+  if (userVersion >= 14) {
+    return;
+  }
+
+  if (!hasColumn(databaseInstance, "mail_jobs", "scheduled_at")) {
+    execute(databaseInstance, "ALTER TABLE mail_jobs ADD COLUMN scheduled_at TEXT");
+  }
+
+  execute(
+    databaseInstance,
+    `
+      CREATE INDEX IF NOT EXISTS mail_jobs_due_lookup
+      ON mail_jobs(status, created_at, scheduled_at, next_retry_at, id, deleted_at)
+      WHERE deleted_at IS NULL
+    `,
+  );
+
+  setUserVersion(databaseInstance, 14);
+}
+
 function migrateLegacySchema(databaseInstance: DatabaseSync): void {
   const userVersion = getUserVersion(databaseInstance);
 
@@ -1161,21 +1196,28 @@ function migrateDashboardSetupSchema(databaseInstance: DatabaseSync): void {
 }
 
 function migrateDatabase(databaseInstance: DatabaseSync): void {
-  migrateLegacySchema(databaseInstance);
-  initializeSchema(databaseInstance);
-  migrateRetentionPolicySchema(databaseInstance);
-  migrateDefaultFromAddressSchema(databaseInstance);
-  migrateClientCredentialsSchema(databaseInstance);
-  migrateLockedAtSchema(databaseInstance);
-  migrateApiRequestFailuresSchema(databaseInstance);
-  migrateMailJobsIndexesSchema(databaseInstance);
-  migrateSmtpConfigSendRateLimitSchema(databaseInstance);
-  migrateSmtpConfigsPrimaryKeySchema(databaseInstance);
-  migrateLegacyTokenScopesSchema(databaseInstance);
-  migrateLegacyTlsVersionSchema(databaseInstance);
-  migrateHandoffMarkerSchema(databaseInstance);
-  migrateDashboardSetupSchema(databaseInstance);
-  migrateDashboardDelivery(databaseInstance);
+  const orderedSteps = [
+    migrateLegacySchema,
+    initializeSchema,
+    migrateRetentionPolicySchema,
+    migrateDefaultFromAddressSchema,
+    migrateClientCredentialsSchema,
+    migrateLockedAtSchema,
+    migrateApiRequestFailuresSchema,
+    migrateMailJobsIndexesSchema,
+    migrateSmtpConfigSendRateLimitSchema,
+    migrateSmtpConfigsPrimaryKeySchema,
+    migrateLegacyTokenScopesSchema,
+    migrateLegacyTlsVersionSchema,
+    migrateHandoffMarkerSchema,
+    migrateScheduledAtSchema,
+    migrateDashboardSetupSchema,
+    migrateDashboardDelivery,
+  ];
+
+  for (const applyStep of orderedSteps) {
+    applyStep(databaseInstance);
+  }
 }
 
 export function getDatabase(): DatabaseSync {

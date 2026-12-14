@@ -17,7 +17,7 @@ import {
   setSmtpTestDependencies,
   upsertSmtpConfig,
 } from "./service.ts";
-import { startWorkerLoop, stopWorkerLoop } from "./worker.ts";
+import { getLastTickAt, startWorkerLoop, stopWorkerLoop } from "./worker.ts";
 
 function createFixture() {
   const admin = createApplicationAdmin("system", "systemAdmin", { label: "Admin" });
@@ -166,6 +166,81 @@ describe("worker loop", () => {
       id: secondJob.id,
       status: "sent",
     });
+  });
+
+  it("delivers a scheduled job from an interval tick of one running worker on a reopened database", async () => {
+    const start = Date.parse("2030-06-01T12:00:00.000Z");
+    const scheduledMs = start + 60_000;
+    const sendMail = vi.fn().mockResolvedValue({ messageId: "provider-msg-scheduled" });
+    const previousInterval = process.env.MAILER_WORKER_INTERVAL_MS;
+
+    // Polls an observable condition with a bound (real timers keep running).
+    async function waitUntil(condition, description) {
+      for (let attempt = 0; attempt < 200 && !condition(); attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+
+      if (!condition()) {
+        throw new Error(`Timed out waiting for ${description}`);
+      }
+    }
+
+    // 250 ms is the smallest interval getWorkerIntervalMs accepts (lower values fall back to 2.5 s).
+    process.env.MAILER_WORKER_INTERVAL_MS = "250";
+    // Only Date is controlled; the worker interval keeps using real timers.
+    vi.useFakeTimers({ toFake: ["Date"] });
+
+    try {
+      vi.setSystemTime(new Date(start));
+      setSmtpTestDependencies({
+        createMailerTransport: vi.fn(() => ({ close: vi.fn(), sendMail })),
+        lookupSmtpHost: vi.fn().mockResolvedValue([{ address: "8.8.8.8", family: 4 }]),
+      });
+
+      const { authToken } = createFixture();
+      const job = enqueueMail(
+        authToken,
+        createSendMailInput({ scheduledAt: new Date(scheduledMs).toISOString() }),
+        "queued",
+      );
+
+      // Close the file-backed database; the worker below reopens the same file.
+      resetDatabase();
+      expect(getJob(job.id)).toMatchObject({
+        scheduledAt: new Date(scheduledMs).toISOString(),
+        status: "queued",
+      });
+
+      // One worker is started once; the startup tick runs before the instant.
+      startWorkerLoop();
+      await waitUntil(() => getLastTickAt() === start, "the startup tick");
+
+      // The tick time is the controlled clock, so a changed clock identifies an interval tick.
+      vi.setSystemTime(new Date(scheduledMs - 1));
+      await waitUntil(
+        () => getLastTickAt() === scheduledMs - 1,
+        "an interval tick before the instant",
+      );
+      expect(sendMail).not.toHaveBeenCalled();
+      expect(getJob(job.id).status).toBe("queued");
+
+      // The clock crosses the instant while the same worker keeps running: no restart, no
+      // second submission. Only a later interval tick can deliver the job.
+      vi.setSystemTime(new Date(scheduledMs));
+      await waitUntil(() => getJob(job.id).status === "sent", "delivery by an interval tick");
+
+      expect(sendMail).toHaveBeenCalledTimes(1);
+      expect(getLastTickAt()).toBeGreaterThanOrEqual(scheduledMs);
+    } finally {
+      stopWorkerLoop();
+      vi.useRealTimers();
+
+      if (previousInterval === undefined) {
+        delete process.env.MAILER_WORKER_INTERVAL_MS;
+      } else {
+        process.env.MAILER_WORKER_INTERVAL_MS = previousInterval;
+      }
+    }
   });
 
   it("does not run retention on the processDueJobs hot loop", async () => {

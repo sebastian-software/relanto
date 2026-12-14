@@ -131,16 +131,16 @@ Relanto läuft als einzelner Node.js-Prozess (React Router SSR + In-Process-Work
 
 Die `mail_jobs`-Tabelle verwendet folgende Status-Werte (definiert in `packages/backend/src/types.ts` als `mailJobStatusSchema`):
 
-| Status               | Beschreibung                                                               |
-| -------------------- | -------------------------------------------------------------------------- |
-| `queued`             | Wartet auf Verarbeitung durch den Worker-Loop                              |
-| `paused`             | Manuell pausiert (via API: `POST /api/v1/jobs/:jobId/pause`)               |
-| `processing`         | Wird gerade durch den Worker verarbeitet                                   |
-| `retry_scheduled`    | SMTP-Versand fehlgeschlagen, nächster Versuch geplant (`next_retry_at`)    |
-| `sent`               | Erfolgreich an den SMTP-Server übergeben                                   |
-| `failed`             | Endgültig fehlgeschlagen (permanenter Fehler oder max. Retries erreicht)   |
-| `delivery_uncertain` | Zustellung unklar: Retry-Schwelle erreicht oder SMTP-Übergabe unterbrochen |
-| `cancelled`          | Abgebrochen                                                                |
+| Status               | Beschreibung                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| `queued`             | Wartet auf Verarbeitung durch den Worker-Loop; mit `scheduled_at` erst ab diesem Zeitpunkt |
+| `paused`             | Manuell pausiert (via API: `POST /api/v1/jobs/:jobId/pause`)                               |
+| `processing`         | Wird gerade durch den Worker verarbeitet                                                   |
+| `retry_scheduled`    | SMTP-Versand fehlgeschlagen, nächster Versuch geplant (`next_retry_at`)                    |
+| `sent`               | Erfolgreich an den SMTP-Server übergeben                                                   |
+| `failed`             | Endgültig fehlgeschlagen (permanenter Fehler oder max. Retries erreicht)                   |
+| `delivery_uncertain` | Zustellung unklar: Retry-Schwelle erreicht oder SMTP-Übergabe unterbrochen                 |
+| `cancelled`          | Abgebrochen                                                                                |
 
 #### Unterbrochene SMTP-Übergabe
 
@@ -162,7 +162,23 @@ WHERE deleted_at IS NULL
 GROUP BY status
 ```
 
-Soft-deleted Jobs (`deleted_at IS NOT NULL`) werden nicht gezählt.
+Soft-deleted Jobs (`deleted_at IS NOT NULL`) werden nicht gezählt (auch abgebrochene geplante Jobs nicht).
+
+#### Geplante Jobs (`queue.scheduled`)
+
+Ein Job mit `scheduled_at` (API-Feld `scheduledAt` bei `POST /api/v1/send`) wartet auf seinen Zeitpunkt, nicht auf den Worker. Damit er die Queue-Alarme nicht auslöst, zählt `/metrics` ihn getrennt:
+
+- `queue.scheduled`: Jobs im Status `queued`, deren `scheduled_at` nach dem Abfragezeitpunkt liegt (noch nicht fällig).
+- `queue.queued`: nur Jobs im Status `queued`, die fällig sind oder keinen Zeitplan haben. Nicht fällige Jobs sind hier nicht enthalten.
+- `queue.paused` und `queue.retry_scheduled` behalten ihre eigenen Zähler, auch wenn der Job einen künftigen `scheduled_at` hat. Nur `queued` wandert nach `scheduled`.
+- Sobald `scheduled_at` erreicht ist, zählt der Job wieder unter `queue.queued`.
+- `queue.scheduled` erscheint immer in der Response, auch mit Wert `0`.
+
+```sql
+-- Noch nicht fällige Jobs; diese Anzahl wird von queue.queued abgezogen
+SELECT COUNT(*) AS count FROM mail_jobs
+WHERE status = 'queued' AND scheduled_at > ? AND deleted_at IS NULL
+```
 
 ### Activity-Daten
 
@@ -202,11 +218,15 @@ WHERE status = 'sent' AND sent_at >= ? AND deleted_at IS NULL
 SELECT COUNT(*) FROM mail_jobs
 WHERE status = 'failed' AND updated_at >= ? AND deleted_at IS NULL
 
--- Ältester wartender Job
-SELECT created_at FROM mail_jobs
-WHERE status IN ('queued', 'paused', 'retry_scheduled') AND deleted_at IS NULL
-ORDER BY created_at ASC LIMIT 1
+-- Ältester wartender Job (Wartezeit beginnt bei der späteren von created_at und scheduled_at)
+SELECT MIN(MAX(created_at, COALESCE(scheduled_at, created_at))) AS ts
+FROM mail_jobs
+WHERE status IN ('queued', 'paused', 'retry_scheduled')
+  AND deleted_at IS NULL
+  AND (scheduled_at IS NULL OR scheduled_at <= ?)  -- aktueller Zeitpunkt
 ```
+
+`oldest_pending_at` berücksichtigt nur Jobs, die fällig sind oder keinen Zeitplan haben. Nicht fällige Jobs setzen das Feld nicht, auch nicht im Status `paused` oder `retry_scheduled`. Bei fälligen Jobs gilt die spätere von `created_at` und `scheduled_at`: Ein Job, der vor Tagen für heute 08:00 Uhr geplant wurde, wartet ab 08:00 Uhr und nicht seit seiner Erstellung. Ohne wartende Jobs bleibt das Feld leer.
 
 **Alarm-Szenarien für Relanto:**
 
@@ -216,6 +236,8 @@ ORDER BY created_at ASC LIMIT 1
 | Worker hängt                 | `sent_last_hour = 0`, `queue.queued > 0`     | Jobs werden nicht abgearbeitet               |
 | Hohe Fehlerrate              | `failed_last_hour > 10`                      | Viele Mails scheitern (Schwellwert anpassen) |
 | Queue staut sich             | `oldest_pending_at` älter als 30 Minuten     | Jobs warten ungewöhnlich lange               |
+
+Die Bedeutung der Alarme bleibt unverändert: `queue.queued` und `oldest_pending_at` zählen nur Jobs, die der Worker bereits abarbeiten müsste. Geplante Jobs mit künftigem Zeitpunkt (`queue.scheduled`) lösen weder „Worker hängt“ noch „Queue staut sich“ aus. Ein fälliger Job, den der Worker nicht abholt, löst sie wie bisher aus, gemessen ab `scheduled_at`.
 
 ### Datenbank-Größe
 
@@ -255,6 +277,7 @@ Die SQLite-Dateigroesse wird via `statSync(getMailerDbPath())` ermittelt. Der Pf
     "paused": 0,
     "processing": 1,
     "retry_scheduled": 2,
+    "scheduled": 4,
     "sent": 14523,
     "failed": 12,
     "delivery_uncertain": 0,

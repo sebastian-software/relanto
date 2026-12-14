@@ -509,6 +509,9 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "scheduledAt": {
+            "type": "string"
+          },
           "sentAt": {
             "type": "string"
           },
@@ -786,6 +789,9 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "scheduledAt": {
+            "type": "string"
+          },
           "sentAt": {
             "type": "string"
           },
@@ -913,6 +919,9 @@
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
+          },
+          "scheduledAt": {
+            "type": "string"
           },
           "sentAt": {
             "type": "string"
@@ -1219,12 +1228,65 @@
             "type": "object"
           },
           "queue": {
-            "additionalProperties": {
-              "type": "number"
+            "additionalProperties": false,
+            "properties": {
+              "cancelled": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              "delivery_uncertain": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              "failed": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              "paused": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              "processing": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              "queued": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              "retry_scheduled": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              "scheduled": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              "sent": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              }
             },
-            "propertyNames": {
-              "type": "string"
-            },
+            "required": [
+              "cancelled",
+              "delivery_uncertain",
+              "failed",
+              "paused",
+              "processing",
+              "queued",
+              "retry_scheduled",
+              "scheduled",
+              "sent"
+            ],
             "type": "object"
           },
           "services": {
@@ -1378,6 +1440,34 @@
         ],
         "type": "object"
       },
+      "RescheduleJobInput": {
+        "properties": {
+          "scheduledAt": {
+            "description": "Earliest delivery time as an RFC 3339 date-time with `Z` or a numeric UTC offset and at most three fractional digits. Past values are eligible immediately; values more than 365 days ahead are rejected.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": ["scheduledAt"],
+        "type": "object"
+      },
+      "RescheduleJobResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string"
+          },
+          "ok": {
+            "const": true,
+            "type": "boolean"
+          },
+          "scheduledAt": {
+            "type": "string"
+          }
+        },
+        "required": ["jobId", "ok", "scheduledAt"],
+        "type": "object"
+      },
       "RevokedTokenResponse": {
         "additionalProperties": false,
         "properties": {
@@ -1456,6 +1546,11 @@
           },
           "messageId": {
             "minLength": 1,
+            "type": "string"
+          },
+          "scheduledAt": {
+            "description": "Earliest delivery time as an RFC 3339 date-time with `Z` or a numeric UTC offset and at most three fractional digits. Past values are eligible immediately; values more than 365 days ahead are rejected.",
+            "format": "date-time",
             "type": "string"
           },
           "subject": {
@@ -2964,6 +3059,92 @@
         "tags": ["Jobs"]
       }
     },
+    "/api/v1/jobs/{jobId}/cancel": {
+      "post": {
+        "description": "Cancels a pending scheduled mail job owned by the calling application. The job is deleted without being sent, its content, custom headers and attachments are cleared, and its idempotency key is released. Requires the `send` scope.",
+        "operationId": "cancelScheduledJob",
+        "parameters": [
+          {
+            "description": "Identifier of the mail job.",
+            "in": "path",
+            "name": "jobId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "Scheduled job cancelled."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing or invalid authentication."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "System-admin session, or scope or ownership violation."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Job not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The job has no schedule or is no longer pending."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unexpected server error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Cancel a scheduled mail job",
+        "tags": ["Jobs"]
+      }
+    },
     "/api/v1/jobs/{jobId}/delivery-status": {
       "get": {
         "description": "Returns the client-facing delivery status for a single job ID. Unknown, deleted or retention-purged IDs are returned as an 'unknown' result. Requires the `readStatus` scope.",
@@ -3288,9 +3469,125 @@
         "tags": ["Jobs"]
       }
     },
+    "/api/v1/jobs/{jobId}/schedule": {
+      "patch": {
+        "description": "Changes the earliest delivery time of a pending scheduled mail job owned by the calling application. A current or past timestamp makes the job eligible immediately. Requires the `send` scope.",
+        "operationId": "rescheduleJob",
+        "parameters": [
+          {
+            "description": "Identifier of the mail job.",
+            "in": "path",
+            "name": "jobId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleJobInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RescheduleJobResponse"
+                }
+              }
+            },
+            "description": "The job ID and the normalized schedule."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing or invalid authentication."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "System-admin session, or scope or ownership violation."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Job not found."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The job has no schedule or is no longer pending."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Request body exceeds the maximum allowed size."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unexpected server error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Reschedule a mail job",
+        "tags": ["Jobs"]
+      }
+    },
     "/api/v1/send": {
       "post": {
-        "description": "Enqueues a mail job (or sends it directly). Only application tokens may send. Requires the `send` scope.",
+        "description": "Enqueues a mail job (or sends it directly). Only application tokens may send. An optional `scheduledAt` sets the earliest delivery time for queued delivery and cannot be combined with direct delivery. Repeating an `idempotencyKey` returns the existing job with its current schedule; a direct repeat never sends a scheduled job inline. Requires the `send` scope.",
         "operationId": "sendMail",
         "requestBody": {
           "content": {

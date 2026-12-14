@@ -280,6 +280,39 @@ describe("worker reclaim and graceful shutdown", () => {
     expect(reapEvents).toHaveLength(1);
   });
 
+  it("keeps the schedule when a claimed scheduled job is reclaimed on startup or reaped", async () => {
+    const { authToken } = createFixture();
+    const scheduledAt = new Date(Date.now() - 60 * 60_000).toISOString();
+    const reclaimedJob = enqueueMail(
+      authToken,
+      createSendMailInput({ idempotencyKey: "reclaim-sched", scheduledAt }),
+      "queued",
+    );
+    const reapedJob = enqueueMail(
+      authToken,
+      createSendMailInput({ idempotencyKey: "reap-sched", messageId: "msg-reap", scheduledAt }),
+      "queued",
+    );
+    const now = new Date();
+
+    markProcessing(reclaimedJob.id, now.toISOString());
+    expect(reclaimStuckProcessingJobs()).toEqual({ requeued: 1, uncertain: 0 });
+    expect(getJob(reclaimedJob.id)).toMatchObject({ scheduledAt, status: "queued" });
+
+    markProcessing(reapedJob.id, new Date(now.getTime() - 10 * 60_000).toISOString());
+    expect(reapTimedOutProcessingJobs(now.toISOString(), 60_000)).toEqual({
+      rescheduled: 1,
+      uncertain: 0,
+    });
+    expect(getJob(reapedJob.id)).toMatchObject({ scheduledAt, status: "retry_scheduled" });
+
+    // Both schedule and retry gates are open, so the next tick delivers both.
+    await processDueJobs();
+
+    expect(getJob(reclaimedJob.id).status).toBe("sent");
+    expect(getJob(reapedJob.id).status).toBe("sent");
+  });
+
   it("stops starting new ticks after shutdown", async () => {
     const { authToken } = createFixture();
 
