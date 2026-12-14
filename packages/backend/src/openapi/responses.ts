@@ -40,6 +40,9 @@ import {
   type MailJob,
   mailJobStatusSchema,
   type MailJobStatusView,
+  type RecipientOutcome,
+  recipientOutcomeStatusSchema,
+  recipientRoleSchema,
   type SmtpConfigView,
   tlsVersionSchema,
   tokenKindSchema,
@@ -161,6 +164,21 @@ export const mailJobStatusViewSchema = mailJobSchema
   .omit({ attachments: true, headers: true, html: true, text: true })
   .extend({ attachments: z.array(mailAttachmentStatusMetadataSchema) });
 
+export const recipientOutcomeSchema = z.object({
+  address: z.string(),
+  role: recipientRoleSchema,
+  smtpCode: z
+    .number()
+    .int()
+    .optional()
+    .describe(
+      "SMTP reply code of a refusal or deferral, when the relay sent one for this recipient. Removed when the error-detail retention window ends.",
+    ),
+  status: recipientOutcomeStatusSchema.describe(
+    "Outcome at the SMTP relay, not at the mailbox. `pending`: not decided yet. `accepted`: the relay took the message; never sent to again. `deferred`: temporarily refused. `rejected`: permanently refused. `uncertain`: the relay may have accepted the message, its final reply is missing. `exhausted`: automatic attempts ended without a permanent refusal of this recipient.",
+  ),
+});
+
 export const deliveryStatusResultSchema = z.object({
   deliveryStatus: deliveryStatusSchema,
   errorCode: z.string().optional(),
@@ -171,6 +189,12 @@ export const deliveryStatusResultSchema = z.object({
   nextRetryAt: z.string().optional(),
   providerMessageId: z.string().optional(),
   providerResponseCode: z.number().int().optional(),
+  recipientOutcomes: z
+    .array(recipientOutcomeSchema)
+    .optional()
+    .describe(
+      "Relay outcome per recipient, including `bcc`. Present only for jobs sent with a `to` list, `cc`, `bcc` or `replyTo`.",
+    ),
   retryCount: z.number().int().optional(),
   sentAt: z.string().optional(),
   terminal: z.boolean(),
@@ -299,6 +323,12 @@ export const sendMailResponseSchema = z.object({
   acceptedAt: z.string().optional(),
   jobId: z.string(),
   ok: z.boolean(),
+  recipientOutcomes: z
+    .array(recipientOutcomeSchema)
+    .optional()
+    .describe(
+      "Relay outcome per recipient of a direct send with a `to` list, `cc`, `bcc` or `replyTo`.",
+    ),
   status: mailJobStatusSchema,
 });
 
@@ -463,6 +493,7 @@ export type ResponseSchemaConformance = [
   >,
   Expect<Equal<z.infer<typeof mailJobSchema>, Simplify<MailJob>>>,
   Expect<Equal<z.infer<typeof mailJobStatusViewSchema>, Simplify<MailJobStatusView>>>,
+  Expect<Equal<z.infer<typeof recipientOutcomeSchema>, RecipientOutcome>>,
   Expect<Equal<z.infer<typeof deliveryStatusResultSchema>, Simplify<DeliveryStatusResult>>>,
   Expect<Equal<z.infer<typeof mailerTokenSchema>, Simplify<MailerToken>>>,
   Expect<Equal<z.infer<typeof applicationAdminTokenSchema>, Simplify<ApplicationAdminToken>>>,
