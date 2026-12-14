@@ -3,10 +3,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import BetterSqlite3 from "better-sqlite3";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getDashboardSenderDnsSettings } from "./dashboard-sender-dns.ts";
 import { getDatabase, resetDatabase } from "./db.ts";
+import {
+  createApplication,
+  createApplicationAdmin,
+  createApplicationToken,
+  enqueueMail,
+  getJob,
+  getJobDeliveryStatus,
+  getJobRecipientOutcomes,
+  processJob,
+  resetSmtpTestDependencies,
+  retryJob,
+  setSmtpTestDependencies,
+  upsertSmtpConfig,
+} from "./service.ts";
 
 // These tests exercise the schema and data migrations run by getDatabase() against
 // fixture databases that are written to disk in an old schema shape before the
@@ -26,6 +40,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resetSmtpTestDependencies();
   resetDatabase();
   delete process.env.MAILER_DB_PATH;
   delete process.env.MAILER_SECRET_KEY;
@@ -54,6 +69,22 @@ function primaryKeyColumns(database, tableName) {
 
 function userVersion(database) {
   return database.prepare("PRAGMA user_version").get().user_version;
+}
+
+const DUE_LOOKUP_COLUMNS = [
+  "status",
+  "created_at",
+  "scheduled_at",
+  "next_retry_at",
+  "id",
+  "deleted_at",
+];
+
+function dueLookupColumns(database) {
+  return database
+    .prepare("PRAGMA index_info('mail_jobs_due_lookup')")
+    .all()
+    .map((row) => row.name);
 }
 
 // Builds a legacy (user_version = 2) database on disk: principals/access_tokens plus
@@ -604,7 +635,8 @@ describe("legacy schema migration (table rewrite)", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(13);
+    expect(userVersion(database)).toBe(15);
+    expect(dueLookupColumns(database)).toEqual(DUE_LOOKUP_COLUMNS);
 
     // The table-rewrite branch drops the legacy tables entirely.
     expect(tableExists(database, "principals")).toBe(false);
@@ -752,7 +784,8 @@ describe("incremental ALTER/UPDATE migrations", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(13);
+    expect(userVersion(database)).toBe(15);
+    expect(dueLookupColumns(database)).toEqual(DUE_LOOKUP_COLUMNS);
 
     // Retention columns added to mail_jobs and backfilled from the owning token.
     const job = database
@@ -826,7 +859,8 @@ describe("no-op migration path", () => {
     // Second open must take the no-op path for every migration.
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(13);
+    expect(userVersion(database)).toBe(15);
+    expect(dueLookupColumns(database)).toEqual(DUE_LOOKUP_COLUMNS);
     expect(tableExists(database, "principals")).toBe(false);
     expect(tableExists(database, "access_tokens")).toBe(false);
     expect(tableExists(database, "applications")).toBe(true);
@@ -839,7 +873,8 @@ describe("smtp config primary-key repair migration", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(13);
+    expect(userVersion(database)).toBe(15);
+    expect(dueLookupColumns(database)).toEqual(DUE_LOOKUP_COLUMNS);
     expect(primaryKeyColumns(database, "smtp_configs")).toContain("id");
     expect(
       database
@@ -909,7 +944,8 @@ describe("handoff marker migration (v12 to v13)", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(13);
+    expect(userVersion(database)).toBe(15);
+    expect(dueLookupColumns(database)).toEqual(DUE_LOOKUP_COLUMNS);
     expect(columnNames(database, "mail_jobs")).toContain("handoff_started_at");
 
     const marker = (id) =>
@@ -978,5 +1014,292 @@ describe("DKIM selector column migration", () => {
     expect(
       reopened.prepare("SELECT dkim_selector FROM smtp_configs WHERE id = 'config-2'").get(),
     ).toEqual({ dkim_selector: null });
+  });
+});
+
+describe("structured recipients migration (v13 to v14)", () => {
+  const STRUCTURED_COLUMNS = [
+    "addressing_json",
+    "recipient_outcomes_json",
+    "delivery_attempt_id",
+    "delivery_attempt_recipients_json",
+  ];
+
+  // Creates a current database with one scalar job per status, then rewinds it to v13.
+  function createVersion13Database() {
+    const admin = createApplicationAdmin("system", "systemAdmin", { label: "Admin" });
+    const application = createApplication("system", "systemAdmin", {
+      applicationAdminId: admin.id,
+      label: "App",
+    });
+    const config = upsertSmtpConfig("system", "systemAdmin", {
+      applicationId: application.id,
+      connectionTimeoutMs: 10_000,
+      defaultFromAddress: "sender@example.com",
+      greetingTimeoutMs: 10_000,
+      host: "smtp.example.com",
+      minTlsVersion: "TLSv1.2",
+      name: "Primary SMTP",
+      password: "secret",
+      port: 587,
+      requireTls: true,
+      secure: false,
+      socketTimeoutMs: 20_000,
+      username: "mailer",
+    });
+    const created = createApplicationToken("system", "systemAdmin", {
+      applicationId: application.id,
+      label: "Send token",
+      retainAttachmentsDays: 30,
+      retainErrorDetailsDays: 30,
+      retainFailedJobsDays: 30,
+      retainSentJobsDays: 30,
+      scopes: ["send"],
+    });
+    const token = {
+      applicationId: application.id,
+      configId: config.id,
+      kind: "application",
+      scopes: ["send"],
+      tokenId: created.id,
+    };
+
+    const job = enqueueMail(
+      token,
+      {
+        attachments: [],
+        from: "sender@example.com",
+        headers: { "X-Legacy": "1" },
+        html: "<p>Hello</p>",
+        messageId: "msg-v13",
+        subject: "Old subject",
+        text: "Hello",
+        to: "old-recipient@example.com",
+      },
+      "queued",
+    );
+
+    resetDatabase();
+
+    const legacy = new BetterSqlite3(databasePath);
+
+    for (const column of STRUCTURED_COLUMNS) {
+      legacy.exec(`ALTER TABLE mail_jobs DROP COLUMN ${column}`);
+    }
+
+    legacy.pragma("user_version = 13");
+    const before = legacy.prepare("SELECT * FROM mail_jobs WHERE id = ?").get(job.id);
+    legacy.close();
+
+    return { before, job };
+  }
+
+  it("adds nullable columns, keeps existing jobs and reads them as scalar", () => {
+    const { before, job } = createVersion13Database();
+
+    expect(Object.keys(before)).not.toContain("addressing_json");
+
+    const database = getDatabase();
+
+    expect(userVersion(database)).toBe(15);
+    expect(columnNames(database, "mail_jobs")).toStrictEqual(
+      expect.arrayContaining(STRUCTURED_COLUMNS),
+    );
+
+    const after = database.prepare("SELECT * FROM mail_jobs WHERE id = ?").get(job.id);
+
+    expect(after).toStrictEqual({
+      ...before,
+      addressing_json: null,
+      delivery_attempt_id: null,
+      delivery_attempt_recipients_json: null,
+      recipient_outcomes_json: null,
+    });
+    expect(getJob(job.id)).toMatchObject({
+      messageId: "msg-v13",
+      status: "queued",
+      subject: "Old subject",
+      to: "old-recipient@example.com",
+    });
+    expect(getJobRecipientOutcomes(job.id)).toBeUndefined();
+    expect(getJobDeliveryStatus(job.id)).not.toHaveProperty("recipientOutcomes");
+  });
+
+  it("sends an existing queued job through the scalar path", async () => {
+    const { job } = createVersion13Database();
+    const sendMail = vi.fn().mockResolvedValue({ messageId: "provider-v13" });
+    const createMailerTransport = vi.fn(() => ({ close: vi.fn(), sendMail, verify: vi.fn() }));
+
+    setSmtpTestDependencies({
+      createMailerTransport,
+      lookupSmtpHost: vi.fn().mockResolvedValue([{ address: "203.0.114.70", family: 4 }]),
+    });
+
+    const processed = await processJob(job.id);
+
+    expect(processed.status).toBe("sent");
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendMail.mock.calls[0][0]).toMatchObject({ to: "old-recipient@example.com" });
+    expect(sendMail.mock.calls[0][0]).not.toHaveProperty("envelope");
+    expect(createMailerTransport.mock.calls[0][0]).not.toHaveProperty("transactionLog");
+    expect(getJobRecipientOutcomes(job.id)).toBeUndefined();
+    expect(getJobDeliveryStatus(job.id)).toMatchObject({ deliveryStatus: "delivered" });
+  });
+
+  it("retries an existing failed job manually without creating structured state", () => {
+    const { job } = createVersion13Database();
+
+    getDatabase().prepare("UPDATE mail_jobs SET status = 'failed' WHERE id = ?").run(job.id);
+
+    expect(retryJob("system", "systemAdmin", job.id).status).toBe("queued");
+    expect(
+      getDatabase()
+        .prepare("SELECT recipient_outcomes_json AS outcomes FROM mail_jobs WHERE id = ?")
+        .get(job.id).outcomes,
+    ).toBeNull();
+  });
+
+  it("is idempotent when the migrated database is opened again", () => {
+    const { job } = createVersion13Database();
+
+    getDatabase();
+    resetDatabase();
+
+    const reopened = getDatabase();
+
+    expect(userVersion(reopened)).toBe(15);
+    expect(
+      columnNames(reopened, "mail_jobs").filter((name) => STRUCTURED_COLUMNS.includes(name)),
+    ).toHaveLength(STRUCTURED_COLUMNS.length);
+    expect(
+      reopened.prepare("SELECT COUNT(*) AS count FROM mail_jobs WHERE id = ?").get(job.id).count,
+    ).toBe(1);
+
+    resetDatabase();
+
+    expect(userVersion(getDatabase())).toBe(15);
+  });
+
+  it("keeps structured data when a v14 database is opened again", () => {
+    createVersion13Database();
+    getDatabase();
+    resetDatabase();
+
+    const database = getDatabase();
+    const application = database.prepare("SELECT id FROM applications").get();
+    const config = database.prepare("SELECT id FROM smtp_configs").get();
+    const tokenId = database.prepare("SELECT id FROM application_tokens").get().id;
+    const job = enqueueMail(
+      {
+        applicationId: application.id,
+        configId: config.id,
+        kind: "application",
+        scopes: ["send"],
+        tokenId,
+      },
+      {
+        attachments: [],
+        bcc: ["blind@example.com"],
+        from: "sender@example.com",
+        headers: {},
+        html: "<p>Hi</p>",
+        messageId: "msg-structured-v14",
+        subject: "New",
+        text: "Hi",
+        to: ["a@example.com", "b@example.com"],
+      },
+      "queued",
+    );
+
+    resetDatabase();
+    getDatabase();
+
+    expect(getJobRecipientOutcomes(job.id)).toStrictEqual([
+      { address: "a@example.com", role: "to", status: "pending" },
+      { address: "b@example.com", role: "to", status: "pending" },
+      { address: "blind@example.com", role: "bcc", status: "pending" },
+    ]);
+  });
+});
+
+describe("scheduled delivery migration (v14 to v15)", () => {
+  it("adds a nullable scheduled_at column and leaves existing jobs unscheduled", () => {
+    // Build a fully migrated database, then rewind it to the v14 shape.
+    getDatabase();
+    resetDatabase();
+
+    const legacy = new BetterSqlite3(databasePath);
+    legacy.pragma("foreign_keys = OFF");
+
+    legacy.exec("DROP INDEX mail_jobs_due_lookup");
+
+    if (columnNames(legacy, "mail_jobs").includes("scheduled_at")) {
+      legacy.exec("ALTER TABLE mail_jobs DROP COLUMN scheduled_at");
+    }
+
+    const insertJob = legacy.prepare(
+      `INSERT INTO mail_jobs (
+         id, application_id, config_id, message_id, from_address, to_address, subject, html,
+         text_body, headers_json, attachments_json, status, delivery_mode, retry_count,
+         next_retry_at, created_at, updated_at
+       ) VALUES (?, 'app-x', 'config-x', 'm', 'a@example.com', 'b@example.com', 's', 'h',
+         't', '{}', '[]', ?, 'queued', 0, ?, '2024-04-01T00:00:00.000Z', '2024-04-01T00:00:00.000Z')`,
+    );
+    insertJob.run("job-queued", "queued", null);
+    insertJob.run("job-retry", "retry_scheduled", "2024-04-01T00:00:05.000Z");
+    insertJob.run("job-paused", "paused", null);
+    legacy.pragma("user_version = 14");
+    legacy.close();
+
+    const database = getDatabase();
+
+    expect(userVersion(database)).toBe(15);
+    expect(dueLookupColumns(database)).toEqual(DUE_LOOKUP_COLUMNS);
+    expect(columnNames(database, "mail_jobs")).toContain("scheduled_at");
+
+    const scheduledColumn = database
+      .prepare("PRAGMA table_info(mail_jobs)")
+      .all()
+      .find((column) => column.name === "scheduled_at");
+
+    expect(scheduledColumn).toMatchObject({ notnull: 0, type: "TEXT" });
+
+    const rows = database
+      .prepare("SELECT id, status, scheduled_at, next_retry_at FROM mail_jobs ORDER BY id")
+      .all();
+
+    expect(rows).toEqual([
+      { id: "job-paused", next_retry_at: null, scheduled_at: null, status: "paused" },
+      {
+        id: "job-queued",
+        next_retry_at: null,
+        scheduled_at: null,
+        status: "queued",
+      },
+      {
+        id: "job-retry",
+        next_retry_at: "2024-04-01T00:00:05.000Z",
+        scheduled_at: null,
+        status: "retry_scheduled",
+      },
+    ]);
+  });
+
+  it("is idempotent when the column already exists at user_version 14", () => {
+    getDatabase();
+    resetDatabase();
+
+    const legacy = new BetterSqlite3(databasePath);
+
+    legacy.pragma("user_version = 14");
+    legacy.close();
+
+    const database = getDatabase();
+
+    expect(userVersion(database)).toBe(15);
+    expect(dueLookupColumns(database)).toEqual(DUE_LOOKUP_COLUMNS);
+    expect(
+      columnNames(database, "mail_jobs").filter((name) => name === "scheduled_at"),
+    ).toHaveLength(1);
   });
 });

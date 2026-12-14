@@ -12,6 +12,11 @@ const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 const MAX_TOTAL_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const EMAIL_ADDRESS_MESSAGE = "Must be a valid email address";
 const CRLF_PATTERN = /[\r\n]/u;
+const MAX_RECIPIENT_COUNT = 100;
+const LINE_BREAK_MESSAGE = "Must not contain line breaks";
+// RFC 5322 field name: printable ASCII without the colon.
+const HEADER_NAME_PATTERN = /^[\u0021-\u0039\u003B-\u007E]+$/u;
+const RESERVED_HEADER_PATTERN = /^(?:to|cc|bcc|reply-to|resent-.*)$/iu;
 
 function getDecodedBase64Size(value: string): number {
   const normalized = value.replaceAll(/\s+/g, "");
@@ -20,7 +25,49 @@ function getDecodedBase64Size(value: string): number {
   return Math.floor((normalized.length * 3) / 4) - padding;
 }
 
-const emailAddressSchema = z.string().trim().min(1).check(z.email(EMAIL_ADDRESS_MESSAGE));
+export const emailAddressSchema = z.string().trim().min(1).check(z.email(EMAIL_ADDRESS_MESSAGE));
+
+// Mailbox of the structured addressing fields: line breaks are rejected before trimming.
+const strictMailboxSchema = z
+  .string()
+  .refine((value) => !CRLF_PATTERN.test(value), LINE_BREAK_MESSAGE)
+  .trim()
+  .min(1)
+  .check(z.email(EMAIL_ADDRESS_MESSAGE));
+
+function recipientListSchema(field: string) {
+  return z
+    .array(strictMailboxSchema)
+    .max(MAX_RECIPIENT_COUNT, `${field} must not exceed ${MAX_RECIPIENT_COUNT} entries`);
+}
+
+const toListSchema = recipientListSchema("to").min(1, "to must contain at least one recipient");
+
+/**
+ * `to` is a single mailbox or a non-empty list. A union reports type errors only as a
+ * generic "invalid union", so every value that is not a string is checked against the one
+ * schema it can match first. This keeps the issue path (`to` or `to.<index>`) and leaves
+ * the issues of scalar requests unchanged.
+ */
+const toRecipientsSchema = z.preprocess(
+  (value, context) => {
+    if (typeof value === "string") {
+      return value;
+    }
+
+    const result = (Array.isArray(value) ? toListSchema : emailAddressSchema).safeParse(value);
+
+    for (const issue of result.error?.issues ?? []) {
+      context.addIssue({ ...issue });
+    }
+
+    return value;
+  },
+  z.union([
+    emailAddressSchema.meta({ examples: ["anna@example.com"] }),
+    toListSchema.meta({ examples: [["anna@example.com", "ben@example.com"]] }),
+  ]),
+);
 
 export const tlsVersionSchema = z.enum(["TLSv1.2", "TLSv1.3"]);
 
@@ -89,6 +136,17 @@ export const deliveryFailureCategorySchema = z.enum([
   "provider_rejection",
   "delivery_uncertain",
   "expired_or_unknown",
+]);
+
+export const recipientRoleSchema = z.enum(["to", "cc", "bcc"]);
+
+export const recipientOutcomeStatusSchema = z.enum([
+  "pending",
+  "accepted",
+  "deferred",
+  "rejected",
+  "uncertain",
+  "exhausted",
 ]);
 
 export const deliveryStatusBatchInputSchema = z.object({
@@ -265,12 +323,195 @@ export const listApiFailuresFilterSchema = z.object({
   toTimestamp: optionalString("toTimestamp").optional(),
 });
 
-export const sendMailInputSchema = z
+const MAX_SCHEDULE_HORIZON_MS = 365 * 24 * 60 * 60 * 1000;
+const RFC3339_DATE_TIME_PATTERN =
+  /^(?<date>\d{4}-\d{2}-\d{2})t(?<time>\d{2}:\d{2}:\d{2})(?<fraction>\.\d{3}|\.\d{2}|\.\d|)(?<zone>z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i;
+const SCHEDULED_AT_FORMAT_MESSAGE =
+  "scheduledAt must be a valid RFC 3339 date-time with an explicit time zone";
+const SCHEDULED_AT_HORIZON_MESSAGE = "scheduledAt must not be more than 365 days in the future";
+
+/**
+ * Normalizes an RFC 3339 date-time to `YYYY-MM-DDTHH:MM:SS.sssZ`.
+ *
+ * `Date.parse` silently rolls over invalid calendar days (Feb 30) and hour 24, so the
+ * wall-clock part must survive a round trip unchanged before the offset is applied.
+ *
+ * @param value - The timestamp as supplied by the client.
+ * @returns The UTC timestamp, or `undefined` if the value is not acceptable.
+ */
+function normalizeRfc3339(value: string): string | undefined {
+  const groups = RFC3339_DATE_TIME_PATTERN.exec(value)?.groups;
+
+  // RFC 3339 reserves `-00:00` for "local offset unknown".
+  if (!groups || groups.zone === "-00:00") {
+    return undefined;
+  }
+
+  const { date, fraction, time, zone } = groups;
+  const wallClock = `${date}T${time}.${fraction.slice(1).padEnd(3, "0")}`;
+  const wallClockMs = Date.parse(`${wallClock}Z`);
+
+  if (Number.isNaN(wallClockMs) || new Date(wallClockMs).toISOString().slice(0, -1) !== wallClock) {
+    return undefined;
+  }
+
+  const normalized = new Date(`${wallClock}${zone.toUpperCase()}`).toISOString();
+
+  // An offset can move the instant out of years 0000-9999, which adds a sign prefix.
+  return /^\d/.test(normalized) ? normalized : undefined;
+}
+
+// Accepts an RFC 3339 instant and normalizes it to fixed-width UTC milliseconds, so
+// the stored TEXT values compare chronologically.
+const scheduledAtSchema = z
+  .string({ error: SCHEDULED_AT_FORMAT_MESSAGE })
+  .meta({
+    description:
+      "Earliest delivery time as an RFC 3339 date-time with `Z` or a numeric UTC offset and at most three fractional digits. Past values are eligible immediately; values more than 365 days ahead are rejected.",
+    format: "date-time",
+  })
+  .transform((value, context) => {
+    const normalized = normalizeRfc3339(value);
+
+    if (normalized === undefined) {
+      context.addIssue({ code: "custom", message: SCHEDULED_AT_FORMAT_MESSAGE });
+
+      return z.NEVER;
+    }
+
+    if (Date.parse(normalized) - Date.now() > MAX_SCHEDULE_HORIZON_MS) {
+      context.addIssue({ code: "custom", message: SCHEDULED_AT_HORIZON_MESSAGE });
+
+      return z.NEVER;
+    }
+
+    return normalized;
+  });
+
+export const rescheduleJobInputSchema = z.object({
+  scheduledAt: scheduledAtSchema,
+});
+
+type AddressingInput = {
+  bcc?: string[];
+  cc?: string[];
+  replyTo?: string;
+  to: string | string[];
+};
+
+/**
+ * Tells whether a send request uses structured addressing, i.e. supplies a `to` list or
+ * any of `cc`, `bcc` and `replyTo`. All other requests keep the scalar path.
+ *
+ * @param input - Addressing fields of the request.
+ * @param input.bcc - Blind-copy list, if supplied.
+ * @param input.cc - Copy list, if supplied.
+ * @param input.replyTo - Reply address, if supplied.
+ * @param input.to - Single recipient or recipient list.
+ * @returns `true` for structured addressing.
+ */
+export function usesStructuredAddressing(input: {
+  bcc?: unknown;
+  cc?: unknown;
+  replyTo?: unknown;
+  to?: unknown;
+}): boolean {
+  return (
+    Array.isArray(input.to) ||
+    input.cc !== undefined ||
+    input.bcc !== undefined ||
+    input.replyTo !== undefined
+  );
+}
+
+/**
+ * Tells whether a custom header may be used on a structured message. Names must be valid
+ * field names, because Nodemailer drops invalid characters and could turn `B cc` into
+ * `Bcc`. Address headers are generated from the structured fields only.
+ *
+ * @param name - Custom header name.
+ * @returns `true` when the header does not conflict with structured addressing.
+ */
+export function isAllowedStructuredHeader(name: string): boolean {
+  return HEADER_NAME_PATTERN.test(name) && !RESERVED_HEADER_PATTERN.test(name);
+}
+
+type AddIssue = (issue: { code: "custom"; message: string; path: Array<number | string> }) => void;
+
+function checkRecipientCount(value: AddressingInput, addIssue: AddIssue): void {
+  let remaining = MAX_RECIPIENT_COUNT;
+
+  for (const [field, entries] of [
+    ["to", Array.isArray(value.to) ? value.to : [value.to]],
+    ["cc", value.cc ?? []],
+    ["bcc", value.bcc ?? []],
+  ] as const) {
+    // A single list above the limit is already reported by its own schema.
+    if (entries.length > MAX_RECIPIENT_COUNT) {
+      return;
+    }
+
+    if (entries.length > remaining) {
+      addIssue({
+        code: "custom",
+        message: `to, cc and bcc must not exceed ${MAX_RECIPIENT_COUNT} recipients in total`,
+        path: [field, remaining],
+      });
+      return;
+    }
+
+    remaining -= entries.length;
+  }
+}
+
+function checkBlindRecipients(value: AddressingInput, addIssue: AddIssue): void {
+  const visible = new Set(
+    [value.to, value.cc ?? []].flat().map((address) => address.toLowerCase()),
+  );
+
+  for (const [index, address] of (value.bcc ?? []).entries()) {
+    if (visible.has(address.toLowerCase())) {
+      addIssue({
+        code: "custom",
+        message: "bcc recipients must not also be listed in to or cc",
+        path: ["bcc", index],
+      });
+    }
+  }
+}
+
+function checkStructuredHeaders(headers: Record<string, string>, addIssue: AddIssue): void {
+  for (const name of Object.keys(headers)) {
+    if (!isAllowedStructuredHeader(name)) {
+      addIssue({
+        code: "custom",
+        message:
+          "Custom headers must have valid names and must not set To, Cc, Bcc, Reply-To or Resent-* together with to lists, cc, bcc or replyTo",
+        path: ["headers", name],
+      });
+    }
+  }
+}
+
+const sendMailObjectSchema = z
   .object({
     attachments: z
       .array(attachmentSchema)
       .max(MAX_ATTACHMENT_COUNT, `Attachments must not exceed ${MAX_ATTACHMENT_COUNT} items`)
       .default([]),
+    bcc: recipientListSchema("bcc")
+      .optional()
+      .meta({
+        description:
+          "Blind-copy recipients. They receive the message through the SMTP envelope only and never appear in generated headers. An address that is also listed in `to` or `cc` is rejected; the sender and `replyTo` are allowed.",
+        examples: [["audit@example.com"]],
+      }),
+    cc: recipientListSchema("cc")
+      .optional()
+      .meta({
+        description: "Visible copy recipients.",
+        examples: [["team@example.com"]],
+      }),
     from: emailAddressSchema.optional(),
     headers: z
       .record(z.string(), z.string())
@@ -293,32 +534,71 @@ export const sendMailInputSchema = z
       .max(255, "idempotencyKey must not exceed 255 characters")
       .optional(),
     messageId: headerSafeString("messageId"),
+    replyTo: strictMailboxSchema.optional().meta({
+      description: "Single address for the generated `Reply-To` header.",
+      examples: ["support@example.com"],
+    }),
+    scheduledAt: scheduledAtSchema.optional(),
     subject: headerSafeString("subject"),
     text: requiredString("text").max(
       MAX_TEXT_LENGTH,
       `Text body must not exceed ${MAX_TEXT_LENGTH} characters`,
     ),
-    to: emailAddressSchema,
+    to: toRecipientsSchema.describe(
+      "A single recipient or a non-empty list. `to`, `cc` and `bcc` together accept at most 100 submitted entries; duplicates are collapsed after this check.",
+    ),
   })
+  .refine(
+    (value) =>
+      value.attachments.reduce(
+        (sum, attachment) => sum + getDecodedBase64Size(attachment.contentBase64),
+        0,
+      ) <= MAX_TOTAL_ATTACHMENT_BYTES,
+    {
+      error: `Attachments must not exceed ${MAX_TOTAL_ATTACHMENT_BYTES} bytes in total`,
+      path: ["attachments"],
+      // Same as Zod's default (skip after an aborting issue), except that an invalid
+      // scheduledAt does not hide an exceeded attachment limit.
+      when: ({ issues }) =>
+        issues.every((issue) => issue.continue === true || issue.path?.[0] === "scheduledAt"),
+    },
+  )
   .superRefine((value, context) => {
-    const totalAttachmentBytes = value.attachments.reduce(
-      (sum, attachment) => sum + getDecodedBase64Size(attachment.contentBase64),
-      0,
-    );
+    if (usesStructuredAddressing(value)) {
+      const addIssue: AddIssue = (issue) => {
+        context.addIssue(issue);
+      };
 
-    if (totalAttachmentBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
-      context.addIssue({
-        code: "custom",
-        message: `Attachments must not exceed ${MAX_TOTAL_ATTACHMENT_BYTES} bytes in total`,
-        path: ["attachments"],
-      });
+      checkRecipientCount(value, addIssue);
+      checkBlindRecipients(value, addIssue);
+      checkStructuredHeaders(value.headers, addIssue);
     }
   });
+
+/**
+ * Request body of a send. A scalar `to` is trimmed as before, but together with structured
+ * fields it follows their rule that line breaks are rejected before normalization.
+ */
+export const sendMailInputSchema = z.preprocess((value, context) => {
+  if (
+    value !== null &&
+    typeof value === "object" &&
+    "to" in value &&
+    typeof value.to === "string" &&
+    CRLF_PATTERN.test(value.to) &&
+    usesStructuredAddressing(value)
+  ) {
+    context.addIssue({ code: "custom", message: LINE_BREAK_MESSAGE, path: ["to"] });
+  }
+
+  return value;
+}, sendMailObjectSchema);
 
 export const sendMailPayloadLimits = {
   maxAttachmentBytes: MAX_ATTACHMENT_BYTES,
   maxAttachmentCount: MAX_ATTACHMENT_COUNT,
   maxHtmlLength: MAX_HTML_LENGTH,
+  maxRecipientCount: MAX_RECIPIENT_COUNT,
   maxTextLength: MAX_TEXT_LENGTH,
   maxTotalAttachmentBytes: MAX_TOTAL_ATTACHMENT_BYTES,
 } as const;
@@ -343,6 +623,7 @@ export type CreateApplicationAdminTokenInput = z.infer<
 export type CreateApplicationTokenInput = z.infer<typeof createApplicationTokenInputSchema>;
 export type UpdateTokenScopesInput = z.infer<typeof updateTokenScopesInputSchema>;
 export type IssueClientAccessTokenInput = z.infer<typeof issueClientAccessTokenInputSchema>;
+export type RescheduleJobInput = z.infer<typeof rescheduleJobInputSchema>;
 export type SendMailInput = z.infer<typeof sendMailInputSchema>;
 
 export type ApplicationAdmin = {
@@ -431,6 +712,18 @@ export type IssuedAccessToken = {
   tokenType: "Bearer";
 };
 
+export type RecipientRole = z.infer<typeof recipientRoleSchema>;
+export type RecipientOutcomeStatus = z.infer<typeof recipientOutcomeStatusSchema>;
+
+/** What happened to one recipient of a structured job at the SMTP relay. */
+export type RecipientOutcome = {
+  address: string;
+  role: RecipientRole;
+  /** Numeric SMTP reply of a refusal or deferral, removed by error-detail retention. */
+  smtpCode?: number;
+  status: RecipientOutcomeStatus;
+};
+
 export type MailAttachment = z.infer<typeof attachmentSchema>;
 
 export type MailAttachmentStatusMetadata = Omit<MailAttachment, "contentBase64">;
@@ -490,6 +783,7 @@ export type MailJob = {
   providerMessageId?: string;
   providerResponseCode?: number;
   retryCount: number;
+  scheduledAt?: string;
   sentAt?: string;
   status: MailJobStatus;
   subject: string;
@@ -499,6 +793,12 @@ export type MailJob = {
   tokenKind?: TokenKind;
   updatedAt: string;
 };
+
+/**
+ * Result of `enqueueMail`. `structuredAdmission` is only set when the stored job uses
+ * structured addressing and tells whether this call inserted the job.
+ */
+export type EnqueuedMailJob = MailJob & { structuredAdmission?: { created: boolean } };
 
 export type MailJobStatusView = Omit<MailJob, "attachments" | "headers" | "html" | "text"> & {
   attachments: MailAttachmentStatusMetadata[];
@@ -514,7 +814,9 @@ export type DeliveryStatusResult = {
   nextRetryAt?: string;
   providerMessageId?: string;
   providerResponseCode?: number;
+  recipientOutcomes?: RecipientOutcome[];
   retryCount?: number;
+  scheduledAt?: string;
   sentAt?: string;
   terminal: boolean;
   updatedAt?: string;

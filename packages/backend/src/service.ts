@@ -1,9 +1,10 @@
 /* cspell:ignore oxlint sonarjs */
 /* oxlint-disable no-magic-numbers, no-shadow, typescript/explicit-function-return-type, unicorn/no-array-callback-reference, unicorn/no-await-expression-member, unicorn/numeric-separators-style, unicorn/prefer-native-coercion-functions -- This legacy service boundary still mixes validation, persistence, and orchestration details. */
-/* eslint-disable @typescript-eslint/prefer-nullish-coalescing, @typescript-eslint/strict-boolean-expressions, complexity, max-lines, max-lines-per-function, max-params, max-statements, no-await-in-loop, no-negated-condition, no-nested-ternary, sonarjs/cognitive-complexity, sonarjs/no-duplicate-string -- This service module is the legacy persistence/API boundary; narrowing database rows and decomposing workflows requires a separate behavior-preserving refactor. */
+/* eslint-disable @typescript-eslint/prefer-nullish-coalescing, @typescript-eslint/strict-boolean-expressions, complexity, max-lines, max-lines-per-function, max-params, max-statements, no-await-in-loop, no-nested-ternary, sonarjs/cognitive-complexity, sonarjs/no-duplicate-string -- This service module is the legacy persistence/API boundary; narrowing database rows and decomposing workflows requires a separate behavior-preserving refactor. */
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { createTransport } from "nodemailer";
+import { z } from "zod";
 
 import { dashboardSendCutoff } from "./dashboard-queries.js";
 import { getDatabase } from "./db.js";
@@ -12,6 +13,20 @@ import {
   getProcessingTimeoutMs,
   getSendRateLimitPerMinute,
 } from "./env.js";
+import {
+  createStructuredDelivery,
+  exhaustEligibleRecipients,
+  getEligibleAddresses,
+  getSharedSmtpCode,
+  markInterruptedRecipients,
+  mergeAttemptResults,
+  readStoredDelivery,
+  type RecipientAttemptResult,
+  resetUnacceptedRecipients,
+  type StoredDelivery,
+  type StructuredDelivery,
+  type VisibleAddressing,
+} from "./recipients.js";
 import {
   createId,
   createPlainToken,
@@ -24,6 +39,12 @@ import {
   verifyJwt,
   verifyTokenHash,
 } from "./security.js";
+import {
+  classifySmtpFailure,
+  classifySmtpSuccess,
+  createSmtpEvidenceCollector,
+  type SmtpEvidenceCollector,
+} from "./smtp-evidence.js";
 import { logJobResult } from "./structured-log.js";
 import {
   type ApiFailureReason,
@@ -50,6 +71,8 @@ import {
   deliveryModeSchema,
   type DeliveryStatus,
   type DeliveryStatusResult,
+  type EnqueuedMailJob,
+  isAllowedStructuredHeader,
   type IssueClientAccessTokenInput,
   issueClientAccessTokenInputSchema,
   type IssuedAccessToken,
@@ -64,10 +87,13 @@ import {
   type MailJob,
   mailJobStatusSchema,
   type MailJobStatusView,
+  type RecipientOutcome,
   type RenameApplicationAdminInput,
   renameApplicationAdminInputSchema,
   type RenameApplicationInput,
   renameApplicationInputSchema,
+  type RescheduleJobInput,
+  rescheduleJobInputSchema,
   type SendMailInput,
   sendMailInputSchema,
   type SmtpConfigSecret,
@@ -305,12 +331,19 @@ function appendNotDeletedClause(clauses: string[]): string[] {
   return ["deleted_at IS NULL", ...clauses];
 }
 
+// Binds two parameters, the retry gate and the schedule gate. Callers must pass the same
+// captured instant for both. The status list comes first and is logically redundant: it
+// lets SQLite search an index by status instead of reading the late columns of every row.
 function isJobDueConditionSql(alias = ""): string {
   const prefix = alias.length > 0 ? `${alias}.` : "";
 
   return `(
-    ${prefix}status = 'queued'
-    OR (${prefix}status = 'retry_scheduled' AND ${prefix}next_retry_at IS NOT NULL AND ${prefix}next_retry_at <= ?)
+    ${prefix}status IN ('queued', 'retry_scheduled')
+    AND (
+      ${prefix}status = 'queued'
+      OR (${prefix}status = 'retry_scheduled' AND ${prefix}next_retry_at IS NOT NULL AND ${prefix}next_retry_at <= ?)
+    )
+    AND (${prefix}scheduled_at IS NULL OR ${prefix}scheduled_at <= ?)
   )`;
 }
 
@@ -420,6 +453,7 @@ function mapMailJob(record: DatabaseRecord): MailJob {
     providerResponseCode:
       record.provider_response_code === null ? undefined : Number(record.provider_response_code),
     retryCount: Number(record.retry_count),
+    scheduledAt: record.scheduled_at ? String(record.scheduled_at) : undefined,
     sentAt: record.sent_at ? String(record.sent_at) : undefined,
     status: mailJobStatusSchema.parse(record.status),
     subject: String(record.subject),
@@ -475,6 +509,7 @@ function mapMailJobStatusView(record: DatabaseRecord): MailJobStatusView {
     providerResponseCode:
       record.provider_response_code === null ? undefined : Number(record.provider_response_code),
     retryCount: Number(record.retry_count),
+    scheduledAt: record.scheduled_at ? String(record.scheduled_at) : undefined,
     sentAt: record.sent_at ? String(record.sent_at) : undefined,
     status: mailJobStatusSchema.parse(record.status),
     subject: String(record.subject),
@@ -578,8 +613,18 @@ function isDeliveryStatusTerminal(deliveryStatus: DeliveryStatus): boolean {
   ].includes(deliveryStatus);
 }
 
-function mapJobDeliveryStatus(job: MailJobStatusView): DeliveryStatusResult {
-  const deliveryStatus = getDeliveryStatus(job);
+// Callers must authorize the job before this projection decodes the recipient data.
+function mapJobDeliveryStatus(
+  job: MailJobStatusView,
+  record: DatabaseRecord,
+): DeliveryStatusResult {
+  const stored = readStoredDelivery(record);
+  const recipientOutcomes = stored.kind === "structured" ? stored.delivery.recipients : undefined;
+  // A partly accepted message was neither bounced nor rejected as a whole, even when the
+  // remaining recipients failed for an aggregate cause such as authentication.
+  const isPartlyAcceptedFailure =
+    job.status === "failed" && hasAcceptedRecipient(recipientOutcomes ?? []);
+  const deliveryStatus = isPartlyAcceptedFailure ? "permanently_failed" : getDeliveryStatus(job);
   const failureCategory = getFailureCategory(job);
 
   return {
@@ -592,11 +637,17 @@ function mapJobDeliveryStatus(job: MailJobStatusView): DeliveryStatusResult {
     nextRetryAt: job.nextRetryAt,
     providerMessageId: job.providerMessageId,
     providerResponseCode: job.providerResponseCode,
+    ...(recipientOutcomes ? { recipientOutcomes } : {}),
     retryCount: job.retryCount,
+    scheduledAt: job.scheduledAt,
     sentAt: job.sentAt,
     terminal: isDeliveryStatusTerminal(deliveryStatus),
     updatedAt: job.updatedAt,
   };
+}
+
+function hasAcceptedRecipient(recipients: RecipientOutcome[]): boolean {
+  return recipients.some((recipient) => recipient.status === "accepted");
 }
 
 function isDashboardTestJob(jobId: string): boolean {
@@ -636,6 +687,7 @@ function getJobStatusViewRecord(jobId: string): DatabaseRecord | undefined {
       delivery_mode,
       retry_count,
       next_retry_at,
+      scheduled_at,
       last_error,
       error_category,
       error_permanent,
@@ -647,7 +699,9 @@ function getJobStatusViewRecord(jobId: string): DatabaseRecord | undefined {
       accepted_at,
       processing_started_at,
       sent_at,
-      deleted_at
+      deleted_at,
+      addressing_json,
+      recipient_outcomes_json
     FROM mail_jobs
     WHERE id = ?
       AND deleted_at IS NULL`,
@@ -655,7 +709,9 @@ function getJobStatusViewRecord(jobId: string): DatabaseRecord | undefined {
   );
 }
 
-function listJobStatusViewRecordsByIds(jobIds: string[]): Map<string, MailJobStatusView> {
+function listJobStatusViewRecordsByIds(
+  jobIds: string[],
+): Map<string, { job: MailJobStatusView; record: DatabaseRecord }> {
   const uniqueJobIds = [...new Set(jobIds)];
 
   if (uniqueJobIds.length === 0) {
@@ -680,6 +736,7 @@ function listJobStatusViewRecordsByIds(jobIds: string[]): Map<string, MailJobSta
       delivery_mode,
       retry_count,
       next_retry_at,
+      scheduled_at,
       last_error,
       error_category,
       error_permanent,
@@ -691,14 +748,18 @@ function listJobStatusViewRecordsByIds(jobIds: string[]): Map<string, MailJobSta
       accepted_at,
       processing_started_at,
       sent_at,
-      deleted_at
+      deleted_at,
+      addressing_json,
+      recipient_outcomes_json
     FROM mail_jobs
     WHERE deleted_at IS NULL
       AND id IN (${placeholders})`,
     ...uniqueJobIds,
   );
 
-  return new Map(records.map((record) => [String(record.id), mapMailJobStatusView(record)]));
+  return new Map(
+    records.map((record) => [String(record.id), { job: mapMailJobStatusView(record), record }]),
+  );
 }
 
 function getTokenRetentionPolicy(
@@ -757,7 +818,8 @@ function retentionCutoffSql(retentionDaysColumn: string): string {
  * Executes three operations in order:
  * 1. **Purge** — soft-deletes (`deleted_at`) terminal jobs past their retention window.
  * 2. **Attachment redaction** — replaces `attachments_json` with `'[]'` for eligible jobs.
- * 3. **Error detail redaction** — nullifies `last_error` and related error columns.
+ * 3. **Error detail redaction** — nullifies `last_error` and related error columns and
+ *    removes the SMTP codes of individual recipients.
  *
  * Counts are captured before purging so jobs that are both redacted and purged in the
  * same sweep still appear in the redaction totals, matching the previous per-row semantics.
@@ -782,11 +844,17 @@ export function applyJobRetention(now = nowIso()): {
     AND attachments_json <> '[]'
     AND ${terminalAt} <= ${retentionCutoffSql("retain_attachments_days")}`;
 
+  // CASE fixes the evaluation order, so an unreadable value never reaches json_each.
+  const hasRecipientCodes = `
+    CASE WHEN json_valid(recipient_outcomes_json) THEN EXISTS (
+      SELECT 1 FROM json_each(recipient_outcomes_json)
+      WHERE CASE WHEN type = 'object' THEN json_extract(value, '$.smtpCode') END IS NOT NULL
+    ) ELSE 0 END`;
+
   const errorCondition = `
     deleted_at IS NULL
     AND status IN ('delivery_uncertain', 'failed')
-    AND last_error IS NOT NULL
-    AND last_error <> ''
+    AND ((last_error IS NOT NULL AND last_error <> '') OR ${hasRecipientCodes})
     AND ${terminalAt} <= ${retentionCutoffSql("retain_error_details_days")}`;
 
   const purgeCondition = `
@@ -840,6 +908,12 @@ export function applyJobRetention(now = nowIso()): {
           error_permanent = CASE WHEN (${errorCondition}) THEN NULL ELSE error_permanent END,
           error_code = CASE WHEN (${errorCondition}) THEN NULL ELSE error_code END,
           provider_response_code = CASE WHEN (${errorCondition}) THEN NULL ELSE provider_response_code END,
+          recipient_outcomes_json = CASE WHEN (${errorCondition}) AND ${hasRecipientCodes} THEN (
+            SELECT json_group_array(json(
+              CASE WHEN type = 'object' THEN json_remove(value, '$.smtpCode') ELSE json_quote(value) END
+            ))
+            FROM json_each(recipient_outcomes_json)
+          ) ELSE recipient_outcomes_json END,
           updated_at = CASE WHEN (${attachmentCondition}) OR (${errorCondition}) THEN @now ELSE updated_at END
         WHERE (${attachmentCondition}) OR (${errorCondition})`,
       )
@@ -1506,7 +1580,7 @@ class HandoffAbortedError extends Error {
  * @param config - SMTP host and TLS settings used for resolution and debug output.
  * @param phase - Debug phase recorded for each target attempt.
  * @param operation - The verify or send operation to run against one resolved target.
- * @param allowFallback - Whether a failed network attempt can try another target.
+ * @param canFallBack - Decides whether a failed network attempt can try another target.
  * @returns The operation's value with debug info, or the last error with debug info.
  * @throws {HandoffAbortedError} If `operation` reports that the attempt no longer owns its job.
  */
@@ -1514,7 +1588,7 @@ async function withResolvedSmtpTargets<T>(
   config: Pick<SmtpConfigSecret, "host" | "minTlsVersion" | "port" | "requireTls" | "secure">,
   phase: MailerDebugAttempt["phase"],
   operation: (target: SmtpResolvedTarget) => Promise<T>,
-  allowFallback = true,
+  canFallBack: (error: unknown) => boolean = () => true,
 ): Promise<
   | { debug: MailerDebugInfo; ok: true; value: T }
   | { debug?: MailerDebugInfo; error: unknown; ok: false }
@@ -1564,7 +1638,11 @@ async function withResolvedSmtpTargets<T>(
         phase,
       });
 
-      if (!allowFallback || classified.category !== "network" || index === targets.length - 1) {
+      if (
+        classified.category !== "network" ||
+        index === targets.length - 1 ||
+        !canFallBack(error)
+      ) {
         return { debug, error, ok: false };
       }
     }
@@ -1692,8 +1770,13 @@ function classifyMailerError(error: unknown, debug?: MailerDebugInfo): MailerErr
   };
 }
 
-function createTransportForConfig(config: SmtpConfigSecret, target: SmtpResolvedTarget) {
+function createTransportForConfig(
+  config: SmtpConfigSecret,
+  target: SmtpResolvedTarget,
+  evidence?: SmtpEvidenceCollector,
+) {
   return createMailerTransport({
+    ...(evidence ? { logger: evidence.logger, transactionLog: true } : {}),
     auth: {
       pass: config.password,
       user: config.username,
@@ -3109,6 +3192,7 @@ export function listJobs(
       delivery_mode,
       retry_count,
       next_retry_at,
+      scheduled_at,
       last_error,
       error_category,
       error_permanent,
@@ -3201,6 +3285,7 @@ export function listJobStatusViews(
       delivery_mode,
       retry_count,
       next_retry_at,
+      scheduled_at,
       last_error,
       error_category,
       error_permanent,
@@ -3221,6 +3306,18 @@ export function listJobStatusViews(
 }
 
 export function getJob(jobId: string): MailJob {
+  const job = getJobIncludingDeleted(jobId);
+
+  if (job.deletedAt !== undefined) {
+    throw new Error("Job not found");
+  }
+
+  return job;
+}
+
+// Also returns soft-deleted jobs: a job can be cancelled while a send attempt that lost
+// its claim is still running, and that attempt must still be able to report its end.
+function getJobIncludingDeleted(jobId: string): MailJob {
   const record = databaseGet(
     `SELECT
       id,
@@ -3241,6 +3338,7 @@ export function getJob(jobId: string): MailJob {
       delivery_mode,
       retry_count,
       next_retry_at,
+      scheduled_at,
       last_error,
       error_category,
       error_permanent,
@@ -3254,8 +3352,7 @@ export function getJob(jobId: string): MailJob {
       sent_at,
       deleted_at
     FROM mail_jobs
-    WHERE id = ?
-      AND deleted_at IS NULL`,
+    WHERE id = ?`,
     jobId,
   );
 
@@ -3279,7 +3376,9 @@ export function getJobStatusView(jobId: string): MailJobStatusView {
 export function getJobDeliveryStatus(jobId: string): DeliveryStatusResult {
   const record = getJobStatusViewRecord(jobId);
 
-  return record ? mapJobDeliveryStatus(mapMailJobStatusView(record)) : unknownDeliveryStatus(jobId);
+  return record
+    ? mapJobDeliveryStatus(mapMailJobStatusView(record), record)
+    : unknownDeliveryStatus(jobId);
 }
 
 export function getJobDeliveryStatusForToken(
@@ -3298,16 +3397,16 @@ export function getJobDeliveryStatusForToken(
     throw new Error("Token cannot read a job outside its ownership");
   }
 
-  return mapJobDeliveryStatus(job);
+  return mapJobDeliveryStatus(job, record);
 }
 
 export function listJobDeliveryStatuses(jobIds: string[]): DeliveryStatusResult[] {
   const jobsById = listJobStatusViewRecordsByIds(jobIds);
 
   return jobIds.map((jobId) => {
-    const job = jobsById.get(jobId);
+    const entry = jobsById.get(jobId);
 
-    return job ? mapJobDeliveryStatus(job) : unknownDeliveryStatus(jobId);
+    return entry ? mapJobDeliveryStatus(entry.job, entry.record) : unknownDeliveryStatus(jobId);
   });
 }
 
@@ -3317,16 +3416,16 @@ export function listJobDeliveryStatusesForToken(
 ): DeliveryStatusResult[] {
   const jobsById = listJobStatusViewRecordsByIds(jobIds);
 
-  for (const job of jobsById.values()) {
+  for (const { job } of jobsById.values()) {
     if (!canTokenAccessJobStatusView(authToken, job)) {
       throw new Error("Token cannot read a job outside its ownership");
     }
   }
 
   return jobIds.map((jobId) => {
-    const job = jobsById.get(jobId);
+    const entry = jobsById.get(jobId);
 
-    return job ? mapJobDeliveryStatus(job) : unknownDeliveryStatus(jobId);
+    return entry ? mapJobDeliveryStatus(entry.job, entry.record) : unknownDeliveryStatus(jobId);
   });
 }
 
@@ -3340,92 +3439,149 @@ export function listJobDeliveryStatusesForToken(
  * `defaultFromAddress` when not provided. Retention settings are read from the token's
  * policy at enqueue time.
  *
+ * An optional `scheduledAt` sets the earliest delivery time and requires `"queued"`. An
+ * idempotent match keeps the stored schedule.
+ *
  * @param authToken - The authenticated application token.
- * @param input - Mail content and optional idempotency key.
+ * @param input - Mail content, optional idempotency key and optional `scheduledAt`.
  * @param deliveryMode - `"queued"` to hand off to the worker, `"direct"` to process inline.
- * @returns The newly created (or idempotently matched) mail job in `queued` status.
+ * @returns The newly created mail job in `queued` status, or the idempotently matched job.
+ *   For structured jobs `structuredAdmission` tells whether this call inserted the job; only
+ *   then may the caller start an immediate delivery.
  * @throws {Error} If `authToken` is not an application token.
+ * @throws {z.ZodError} If the input is invalid or combines `scheduledAt` with `"direct"`.
  */
 export function enqueueMail(
   authToken: AuthenticatedToken,
   input: SendMailInput,
   deliveryMode: DeliveryMode,
-): MailJob {
+): EnqueuedMailJob {
   if (authToken.kind !== "application") {
     throw new Error("Only application tokens can enqueue mail");
   }
 
   const parsed = sendMailInputSchema.parse(input);
+
+  if (deliveryMode === "direct" && parsed.scheduledAt !== undefined) {
+    throw new z.ZodError([
+      {
+        code: "custom",
+        message: "scheduledAt cannot be combined with direct delivery",
+        path: ["scheduledAt"],
+      },
+    ]);
+  }
+
   const config = getSmtpConfig(authToken.configId);
   const resolvedInput: SendMailInput & { from: string } = {
     ...parsed,
     from: parsed.from ?? config.defaultFromAddress,
   };
   const retentionPolicy = getTokenRetentionPolicy(authToken.tokenId, authToken.kind);
+  const delivery = createStructuredDelivery(parsed);
+  const { idempotencyKey } = resolvedInput;
   const existing =
-    resolvedInput.idempotencyKey !== undefined
-      ? databaseGet(
-          `SELECT
-            id,
-            application_id,
-            config_id,
-            token_id,
-            token_kind,
-            idempotency_key,
-            message_id,
-            from_address,
-            to_address,
-            subject,
-            html,
-            text_body,
-            headers_json,
-            attachments_json,
-            status,
-            delivery_mode,
-            retry_count,
-            next_retry_at,
-            last_error,
-            error_category,
-            error_permanent,
-            error_code,
-            provider_response_code,
-            provider_message_id,
-            created_at,
-            updated_at,
-            accepted_at,
-            processing_started_at,
-            sent_at,
-            deleted_at
-          FROM mail_jobs
-          WHERE application_id = ?
-            AND idempotency_key = ?
-            AND deleted_at IS NULL`,
-          authToken.applicationId,
-          resolvedInput.idempotencyKey,
-        )
-      : undefined;
+    idempotencyKey === undefined
+      ? undefined
+      : findIdempotentJob(authToken.applicationId, idempotencyKey);
 
   if (existing) {
-    return mapMailJob(existing);
+    return existing;
   }
 
-  return createMailJob({
-    applicationId: authToken.applicationId,
-    auditActorId: authToken.applicationId,
-    auditActorType: "application",
-    auditMeta: {
-      applicationId: authToken.applicationId,
-      configId: authToken.configId,
-      tokenId: authToken.tokenId,
-    },
-    configId: authToken.configId,
-    deliveryMode,
-    eventMeta: { deliveryMode },
-    input: resolvedInput,
-    retentionPolicy,
-    tokenId: authToken.tokenId,
-    tokenKind: "application",
-  });
+  // The write lock is taken before the second lookup, so a request that loses the race for
+  // a new idempotency key replays the winning job instead of inserting its own.
+  return getDatabase()
+    .transaction((): EnqueuedMailJob => {
+      const winner =
+        idempotencyKey === undefined
+          ? undefined
+          : findIdempotentJob(authToken.applicationId, idempotencyKey);
+
+      if (winner) {
+        return winner;
+      }
+
+      const job = createMailJob({
+        applicationId: authToken.applicationId,
+        auditActorId: authToken.applicationId,
+        auditActorType: "application",
+        auditMeta: {
+          applicationId: authToken.applicationId,
+          configId: authToken.configId,
+          tokenId: authToken.tokenId,
+        },
+        configId: authToken.configId,
+        delivery,
+        deliveryMode,
+        eventMeta: { deliveryMode },
+        input: resolvedInput,
+        retentionPolicy,
+        tokenId: authToken.tokenId,
+        tokenKind: "application",
+      });
+
+      return delivery ? { ...job, structuredAdmission: { created: true } } : job;
+    })
+    .immediate();
+}
+
+function findIdempotentJob(
+  applicationId: string,
+  idempotencyKey: string,
+): EnqueuedMailJob | undefined {
+  const record = databaseGet(
+    `SELECT
+      id,
+      application_id,
+      config_id,
+      token_id,
+      token_kind,
+      idempotency_key,
+      message_id,
+      from_address,
+      to_address,
+      subject,
+      html,
+      text_body,
+      headers_json,
+      attachments_json,
+      status,
+      delivery_mode,
+      retry_count,
+      next_retry_at,
+      scheduled_at,
+      last_error,
+      error_category,
+      error_permanent,
+      error_code,
+      provider_response_code,
+      provider_message_id,
+      created_at,
+      updated_at,
+      accepted_at,
+      processing_started_at,
+      sent_at,
+      deleted_at,
+      addressing_json,
+      recipient_outcomes_json
+    FROM mail_jobs
+    WHERE application_id = ?
+      AND idempotency_key = ?
+      AND deleted_at IS NULL`,
+    applicationId,
+    idempotencyKey,
+  );
+
+  if (!record) {
+    return undefined;
+  }
+
+  const job = mapMailJob(record);
+
+  return readStoredDelivery(record).kind === "scalar"
+    ? job
+    : { ...job, structuredAdmission: { created: false } };
 }
 
 function createMailJob(options: {
@@ -3434,6 +3590,7 @@ function createMailJob(options: {
   auditActorType: "systemAdmin" | ActorType;
   auditMeta: Record<string, unknown>;
   configId: string;
+  delivery?: null | StructuredDelivery;
   deliveryMode: DeliveryMode;
   eventMeta: Record<string, unknown>;
   initialClaim?: string;
@@ -3449,6 +3606,8 @@ function createMailJob(options: {
 }): MailJob {
   const jobId = createId("job");
   const timestamp = nowIso();
+  // Existing job views keep showing one address: the first `to` recipient.
+  const [toAddress] = [options.input.to].flat();
 
   getDatabase().transaction(() => {
     databaseRun(
@@ -3477,8 +3636,11 @@ function createMailJob(options: {
       created_at,
       updated_at,
       accepted_at,
-      processing_started_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      processing_started_at,
+      addressing_json,
+      recipient_outcomes_json,
+      scheduled_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       jobId,
       options.applicationId,
       options.configId,
@@ -3487,7 +3649,7 @@ function createMailJob(options: {
       options.input.idempotencyKey || null,
       options.input.messageId,
       options.input.from,
-      options.input.to,
+      toAddress,
       options.input.subject,
       options.input.html,
       options.input.text,
@@ -3504,6 +3666,9 @@ function createMailJob(options: {
       timestamp,
       timestamp,
       options.initialClaim ?? null,
+      options.delivery ? JSON.stringify(options.delivery.addressing) : null,
+      options.delivery ? JSON.stringify(options.delivery.recipients) : null,
+      options.input.scheduledAt ?? null,
     );
 
     writeJobEvent(jobId, "queued", options.eventMeta);
@@ -3521,6 +3686,31 @@ function createMailJob(options: {
   })();
 
   return getJob(jobId);
+}
+
+/**
+ * Reads the recorded relay outcomes of a structured job. The result names blind recipients,
+ * so it may only be returned to the sending application.
+ *
+ * @param jobId - ID of the mail job.
+ * @returns The outcomes, or `undefined` for a scalar, unknown or undecodable job.
+ */
+export function getJobRecipientOutcomes(jobId: string): RecipientOutcome[] | undefined {
+  const stored = readJobDelivery(jobId);
+
+  return stored.kind === "structured" ? stored.delivery.recipients : undefined;
+}
+
+function readJobDelivery(jobId: string): StoredDelivery {
+  const record = databaseGet(
+    `SELECT addressing_json, recipient_outcomes_json
+    FROM mail_jobs
+    WHERE id = ?
+      AND deleted_at IS NULL`,
+    jobId,
+  );
+
+  return record ? readStoredDelivery(record) : { kind: "scalar" };
 }
 
 /**
@@ -3729,6 +3919,16 @@ function createDashboardTestClaim(
 }
 
 /**
+ * Runs an operator transition in a transaction that takes the write lock first, so its
+ * status check and its write see the same row state.
+ *
+ * @param transition - Checks the current job state and writes the new one.
+ */
+function runJobTransition(transition: () => void): void {
+  getDatabase().transaction(transition).immediate();
+}
+
+/**
  * Pauses a pending mail job, preventing it from being picked up by the worker.
  *
  * Only jobs in `queued`, `retry_scheduled`, `paused`, or `cancelled` status can be
@@ -3746,18 +3946,18 @@ export function pauseJob(
   actorType: "systemAdmin" | ActorType,
   jobId: string,
 ): MailJob {
-  const job = getJob(jobId);
+  runJobTransition(() => {
+    const job = getJob(jobId);
 
-  if (
-    job.status === "processing" ||
-    job.status === "sent" ||
-    job.status === "failed" ||
-    job.status === "delivery_uncertain"
-  ) {
-    throw new Error("Only pending jobs can be paused");
-  }
+    if (
+      job.status === "processing" ||
+      job.status === "sent" ||
+      job.status === "failed" ||
+      job.status === "delivery_uncertain"
+    ) {
+      throw new Error("Only pending jobs can be paused");
+    }
 
-  getDatabase().transaction(() => {
     databaseRun(
       "UPDATE mail_jobs SET status = ?, updated_at = ? WHERE id = ?",
       "paused",
@@ -3766,7 +3966,7 @@ export function pauseJob(
     );
     writeJobEvent(jobId, "paused", {});
     logAudit(actorType, actorId, "mail_job.paused", "mail_job", jobId, {});
-  })();
+  });
 
   return getJob(jobId);
 }
@@ -3789,13 +3989,13 @@ export function resumeJob(
   actorType: "systemAdmin" | ActorType,
   jobId: string,
 ): MailJob {
-  const job = getJob(jobId);
+  runJobTransition(() => {
+    const job = getJob(jobId);
 
-  if (job.status !== "paused") {
-    throw new Error("Only paused jobs can be resumed");
-  }
+    if (job.status !== "paused") {
+      throw new Error("Only paused jobs can be resumed");
+    }
 
-  getDatabase().transaction(() => {
     // Resuming only lifts the manual pause; the accumulated retry_count reflects real
     // delivery attempts and is intentionally preserved so the automatic backoff
     // progression continues where it left off.
@@ -3807,7 +4007,7 @@ export function resumeJob(
     );
     writeJobEvent(jobId, "queued", { resumed: true });
     logAudit(actorType, actorId, "mail_job.resumed", "mail_job", jobId, {});
-  })();
+  });
 
   return getJob(jobId);
 }
@@ -3818,13 +4018,16 @@ export function resumeJob(
  * Unlike automatic retries (which increment `retry_count` and advance the exponential
  * backoff), a manual retry resets `retry_count` to 0 so the next failure starts the
  * backoff sequence from the beginning. All error fields are also cleared so the job
- * appears clean for the next attempt.
+ * appears clean for the next attempt. On a structured job every unaccepted recipient
+ * becomes eligible again, including rejected and uncertain ones, while recorded acceptances
+ * are kept. Clearing the attempt identity makes a late result of an earlier attempt stale.
  *
  * @param actorId - ID of the actor requesting the retry.
  * @param actorType - Role of the actor.
  * @param jobId - ID of the mail job to retry.
  * @returns The updated mail job with `status = "queued"` and `retryCount = 0`.
- * @throws {Error} If the job is not in `failed` or `delivery_uncertain` status.
+ * @throws {Error} If the job is not in `failed` or `delivery_uncertain` status, or if its
+ *   stored recipient data is unreadable.
  */
 export function retryJob(
   actorId: string,
@@ -3835,13 +4038,19 @@ export function retryJob(
     throw new Error("Send a new test mail from the application instead");
   }
 
-  const job = getJob(jobId);
+  runJobTransition(() => {
+    const job = getJob(jobId);
 
-  if (!["delivery_uncertain", "failed"].includes(job.status)) {
-    throw new Error("Only failed or uncertain jobs can be retried manually");
-  }
+    if (!["delivery_uncertain", "failed"].includes(job.status)) {
+      throw new Error("Only failed or uncertain jobs can be retried manually");
+    }
 
-  getDatabase().transaction(() => {
+    const stored = readJobDelivery(jobId);
+
+    if (stored.kind === "malformed") {
+      throw new Error("Job recipient data is unreadable and cannot be retried");
+    }
+
     // A manual retry is an operator-initiated fresh start: reset retry_count so the
     // exponential backoff restarts from the beginning instead of immediately hitting
     // the delivery_uncertain threshold (and the maximum delay) on the next failure.
@@ -3857,15 +4066,21 @@ export function retryJob(
       error_code = NULL,
       provider_response_code = NULL,
       handoff_started_at = NULL,
+      delivery_attempt_id = NULL,
+      delivery_attempt_recipients_json = NULL,
+      recipient_outcomes_json = ?,
       updated_at = ?
     WHERE id = ?`,
       "queued",
+      stored.kind === "structured"
+        ? JSON.stringify(resetUnacceptedRecipients(stored.delivery.recipients))
+        : null,
       nowIso(),
       jobId,
     );
     writeJobEvent(jobId, "queued", { manualRetry: true });
     logAudit(actorType, actorId, "mail_job.retry_requested", "mail_job", jobId, {});
-  })();
+  });
 
   return getJob(jobId);
 }
@@ -3875,7 +4090,8 @@ export function retryJob(
  *
  * Sets `status = "cancelled"`, stamps `deleted_at`, and clears `idempotency_key` so
  * the same key can be reused for a new job. Jobs that are currently `processing` or
- * have already been `sent` cannot be deleted.
+ * have already been `sent` cannot be deleted. The status is checked by the write itself,
+ * so a job claimed in the meantime is never deleted. Message content stays stored.
  *
  * @param actorId - ID of the actor deleting the job.
  * @param actorType - Role of the actor.
@@ -3887,26 +4103,167 @@ export function deleteJob(
   actorType: "systemAdmin" | ActorType,
   jobId: string,
 ): void {
-  const job = getJob(jobId);
+  const now = nowIso();
 
-  if (job.status === "processing") {
-    throw new Error("Processing jobs cannot be deleted");
-  }
-
-  if (job.status === "sent") {
-    throw new Error("Sent jobs cannot be deleted");
-  }
-
-  getDatabase().transaction(() => {
-    databaseRun(
-      "UPDATE mail_jobs SET status = ?, deleted_at = ?, idempotency_key = NULL, updated_at = ? WHERE id = ?",
-      "cancelled",
-      nowIso(),
-      nowIso(),
+  runJobTransition(() => {
+    // Retention skips soft-deleted rows, so structured recipient data is cleared here.
+    const deleted = databaseGet(
+      `UPDATE mail_jobs
+      SET
+        status = 'cancelled',
+        deleted_at = ?,
+        idempotency_key = NULL,
+        addressing_json = NULL,
+        recipient_outcomes_json = NULL,
+        delivery_attempt_id = NULL,
+        delivery_attempt_recipients_json = NULL,
+        updated_at = ?
+      WHERE id = ?
+        AND deleted_at IS NULL
+        AND status NOT IN ('processing', 'sent')
+      RETURNING id`,
+      now,
+      now,
       jobId,
     );
+
+    if (!deleted) {
+      throw new Error(
+        getJob(jobId).status === "sent"
+          ? "Sent jobs cannot be deleted"
+          : "Processing jobs cannot be deleted",
+      );
+    }
+
     writeJobEvent(jobId, "cancelled", { deleted: true });
     logAudit(actorType, actorId, "mail_job.deleted", "mail_job", jobId, {});
+  });
+}
+
+// Binds two parameters, the job ID and the owning application ID.
+const MUTABLE_SCHEDULED_JOB_CONDITION = `id = ?
+        AND application_id = ?
+        AND deleted_at IS NULL
+        AND scheduled_at IS NOT NULL
+        AND status IN ('queued', 'paused', 'retry_scheduled')
+        AND NOT EXISTS (SELECT 1 FROM dashboard_test_attempts WHERE job_id = mail_jobs.id)`;
+
+function assertTokenOwnsJob(
+  authToken: AuthenticatedToken,
+  jobId: string,
+): asserts authToken is Extract<AuthenticatedToken, { kind: "application" }> {
+  if (authToken.kind !== "application" || !canTokenAccessJob(authToken, jobId)) {
+    throw new Error("Token cannot read a job outside its ownership");
+  }
+}
+
+// Explains why a conditional schedule write matched no row of an owned job.
+function scheduledJobConflict(jobId: string): Error {
+  return new Error(
+    getJob(jobId).scheduledAt === undefined
+      ? "Job has no schedule"
+      : "Only pending scheduled jobs can be rescheduled or cancelled",
+  );
+}
+
+/**
+ * Moves the earliest delivery time of a pending scheduled job.
+ *
+ * Only the owning application may do this. Status, payload, retry state and idempotency
+ * key stay unchanged. Ownership, schedule and status are part of the write, so a job the
+ * worker claimed first is not changed and nothing is recorded.
+ *
+ * @param authToken - The authenticated application token.
+ * @param jobId - ID of the scheduled mail job.
+ * @param input - The new `scheduledAt`.
+ * @returns The job ID and the normalized `scheduledAt`.
+ * @throws {Error} If the job is missing, not owned, unscheduled or no longer pending.
+ * @throws {z.ZodError} If `scheduledAt` is invalid.
+ */
+export function rescheduleJob(
+  authToken: AuthenticatedToken,
+  jobId: string,
+  input: RescheduleJobInput,
+): { jobId: string; scheduledAt: string } {
+  assertTokenOwnsJob(authToken, jobId);
+
+  const { applicationId } = authToken;
+  const { scheduledAt } = rescheduleJobInputSchema.parse(input);
+
+  getDatabase()
+    .transaction(() => {
+      const previous = databaseGet("SELECT scheduled_at FROM mail_jobs WHERE id = ?", jobId);
+      const updated = databaseGet(
+        `UPDATE mail_jobs
+      SET scheduled_at = ?, updated_at = ?
+      WHERE ${MUTABLE_SCHEDULED_JOB_CONDITION}
+      RETURNING status`,
+        scheduledAt,
+        nowIso(),
+        jobId,
+        applicationId,
+      );
+
+      if (!previous || !updated) {
+        throw scheduledJobConflict(jobId);
+      }
+
+      const change = { previousScheduledAt: previous.scheduled_at, scheduledAt };
+      writeJobEvent(jobId, String(updated.status), { rescheduled: true, ...change });
+      logAudit("application", applicationId, "mail_job.rescheduled", "mail_job", jobId, change);
+    })
+    .immediate();
+
+  return { jobId, scheduledAt };
+}
+
+/**
+ * Cancels a pending scheduled job on behalf of its owning application.
+ *
+ * Soft-deletes the job and releases its idempotency key like {@link deleteJob}, and also
+ * clears the message content, custom headers and attachments. A job the worker claimed
+ * first is not changed and nothing is recorded.
+ *
+ * @param authToken - The authenticated application token.
+ * @param jobId - ID of the scheduled mail job.
+ * @throws {Error} If the job is missing, not owned, unscheduled or no longer pending.
+ */
+export function cancelScheduledJob(authToken: AuthenticatedToken, jobId: string): void {
+  assertTokenOwnsJob(authToken, jobId);
+
+  const { applicationId } = authToken;
+  const now = nowIso();
+
+  getDatabase().transaction(() => {
+    const cancelled = databaseGet(
+      `UPDATE mail_jobs
+      SET
+        status = 'cancelled',
+        deleted_at = ?,
+        idempotency_key = NULL,
+        html = '',
+        text_body = '',
+        headers_json = '{}',
+        attachments_json = '[]',
+        addressing_json = NULL,
+        recipient_outcomes_json = NULL,
+        delivery_attempt_id = NULL,
+        delivery_attempt_recipients_json = NULL,
+        updated_at = ?
+      WHERE ${MUTABLE_SCHEDULED_JOB_CONDITION}
+      RETURNING id`,
+      now,
+      now,
+      jobId,
+      applicationId,
+    );
+
+    if (!cancelled) {
+      throw scheduledJobConflict(jobId);
+    }
+
+    writeJobEvent(jobId, "cancelled", { deleted: true, scheduleCancelled: true });
+    logAudit("application", applicationId, "mail_job.schedule_cancelled", "mail_job", jobId, {});
   })();
 }
 
@@ -3920,7 +4277,8 @@ const HANDOFF_INTERRUPTED_MESSAGE =
  * Shared by {@link reclaimStuckProcessingJobs} and {@link reapTimedOutProcessingJobs}.
  * Such a job may already have been accepted by the relay, so it is never resent
  * automatically; operators resolve it through the manual retry. `retry_count` stays
- * unchanged. Must run inside a transaction.
+ * unchanged. On a structured job only the envelope of the interrupted attempt becomes
+ * uncertain. Must run inside a transaction.
  *
  * @param now - ISO timestamp used as the new `updated_at` value.
  * @param extraCondition - Additional SQL condition (e.g. the reaper cutoff).
@@ -3949,14 +4307,37 @@ function markHandoffInterruptedJobsUncertain(
       AND deleted_at IS NULL
       AND handoff_started_at IS NOT NULL
       ${extraCondition}
-    RETURNING id`,
+    RETURNING id, addressing_json, recipient_outcomes_json, delivery_attempt_recipients_json`,
     HANDOFF_INTERRUPTED_ERROR_CODE,
     HANDOFF_INTERRUPTED_MESSAGE,
     now,
     ...parameters,
   );
 
+  for (const record of rows) {
+    const stored = readStoredDelivery(record);
+
+    // The attempt identity stays in place, so a late result can still be reconciled.
+    if (stored.kind === "structured") {
+      writeRecipientOutcomes(
+        String(record.id),
+        markInterruptedRecipients(
+          stored.delivery.recipients,
+          record.delivery_attempt_recipients_json,
+        ),
+      );
+    }
+  }
+
   return rows.map((record) => String(record.id));
+}
+
+function writeRecipientOutcomes(jobId: string, recipients: RecipientOutcome[]): void {
+  databaseRun(
+    "UPDATE mail_jobs SET recipient_outcomes_json = ? WHERE id = ?",
+    JSON.stringify(recipients),
+    jobId,
+  );
 }
 
 function interruptDashboardTests(now: string, cutoff: string): void {
@@ -4087,11 +4468,17 @@ export function reapTimedOutProcessingJobs(
   })();
 }
 
-function claimJobById(jobId: string, now: string): MailJob | undefined {
+function claimJobById(jobId: string, now: string): "unreadable" | MailJob | undefined {
   const claimed = getDatabase().transaction(() => {
     const claimedRow = databaseGet(
       `UPDATE mail_jobs
-    SET status = ?, processing_started_at = ?, handoff_started_at = NULL, updated_at = ?
+    SET
+      status = ?,
+      processing_started_at = ?,
+      handoff_started_at = NULL,
+      delivery_attempt_id = NULL,
+      delivery_attempt_recipients_json = NULL,
+      updated_at = ?
     WHERE id = ?
       AND deleted_at IS NULL
       AND ${isJobDueConditionSql()}
@@ -4100,6 +4487,7 @@ function claimJobById(jobId: string, now: string): MailJob | undefined {
       now,
       now,
       jobId,
+      now,
       now,
     );
 
@@ -4116,25 +4504,35 @@ function claimJobById(jobId: string, now: string): MailJob | undefined {
     return undefined;
   }
 
-  return getJob(jobId);
+  return readClaimedJob(jobId, now);
 }
 
-function claimNextDueJob(now: string): MailJob | undefined {
+// The index mail_jobs_due_lookup must cover every queued_jobs column read here, otherwise
+// the scan loads the full content of each waiting job. rowid keeps insertion order for
+// jobs created in the same millisecond.
+function claimNextDueJob(now: string): "unreadable" | MailJob | undefined {
   const jobId = getDatabase().transaction(() => {
     const claimed = databaseGet(
       `UPDATE mail_jobs
-    SET status = ?, processing_started_at = ?, handoff_started_at = NULL, updated_at = ?
+    SET
+      status = ?,
+      processing_started_at = ?,
+      handoff_started_at = NULL,
+      delivery_attempt_id = NULL,
+      delivery_attempt_recipients_json = NULL,
+      updated_at = ?
     WHERE id = (
       SELECT queued_jobs.id
       FROM mail_jobs queued_jobs
       WHERE queued_jobs.deleted_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM dashboard_test_attempts WHERE job_id = queued_jobs.id)
         AND ${isJobDueConditionSql("queued_jobs")}
-      ORDER BY queued_jobs.created_at ASC
+      ORDER BY queued_jobs.created_at ASC, queued_jobs.rowid ASC
       LIMIT 1
     )
     RETURNING id`,
       "processing",
+      now,
       now,
       now,
       now,
@@ -4154,7 +4552,28 @@ function claimNextDueJob(now: string): MailJob | undefined {
     return undefined;
   }
 
-  return getJob(jobId);
+  return readClaimedJob(jobId, now);
+}
+
+/**
+ * Reads a job after its claim. If a structured job cannot even be mapped, only this job
+ * fails, so the worker can go on with the next one. Scalar jobs keep throwing.
+ *
+ * @param jobId - ID written to the claim event.
+ * @param claimedAt - The `processing_started_at` written by the claim.
+ * @returns The job, or `"unreadable"` after the job was failed.
+ */
+function readClaimedJob(jobId: string, claimedAt: string): "unreadable" | MailJob {
+  try {
+    return getJob(jobId);
+  } catch (error) {
+    if (readJobDelivery(jobId).kind === "scalar") {
+      throw error;
+    }
+
+    failUnreadableJob(jobId, claimedAt);
+    return "unreadable";
+  }
 }
 
 /**
@@ -4235,8 +4654,31 @@ function lateErrorDetails(classified: MailerErrorResult): Record<string, unknown
   };
 }
 
+const MAX_AUTOMATIC_ATTEMPTS = 5;
+
+function mapTransportAttachments(job: MailJob) {
+  return job.attachments.map((attachment) => ({
+    cid: attachment.cid,
+    content: Buffer.from(attachment.contentBase64, "base64"),
+    contentDisposition: attachment.contentDisposition,
+    contentType: attachment.contentType,
+    filename: attachment.filename,
+  }));
+}
+
+function recordDashboardSend(job: MailJob, sentAt: string): void {
+  if (job.tokenKind === "application" && job.tokenId) {
+    databaseRun(
+      "INSERT OR IGNORE INTO dashboard_send_ledger (job_id, sent_at) VALUES (?, ?)",
+      job.id,
+      sentAt,
+    );
+  }
+}
+
 /**
- * Sends a claimed job and records the outcome.
+ * Sends a claimed job and records the outcome. Structured jobs are handed to
+ * {@link processStructuredJob}; the rules below describe the scalar path.
  *
  * Immediately before the first `sendMail` the attempt commits the handoff marker
  * (`handoff_started_at`), bound to this attempt's claim; before each fallback target it
@@ -4254,6 +4696,7 @@ function lateErrorDetails(classified: MailerErrorResult): Record<string, unknown
  * @param test.config - Snapshot used for the sender and transport.
  * @param test.revision - Configuration revision captured at claim time.
  * @returns The current job, plus the classified error when this attempt recorded a failure.
+ *   A job deleted during the attempt is returned as `cancelled` with `deletedAt` set.
  */
 async function processClaimedJobDetailed(
   job: MailJob,
@@ -4261,6 +4704,12 @@ async function processClaimedJobDetailed(
 ): Promise<{ error?: MailerErrorResult; job: MailJob }> {
   const jobId = job.id;
   const claimedAt = job.processingStartedAt ?? null;
+  const stored = test ? undefined : readJobDelivery(jobId);
+
+  if (stored && stored.kind !== "scalar") {
+    return { job: await processStructuredJob(job, stored) };
+  }
+
   const config = test?.config ?? readConfigSecret(job.configId);
   const handoff: { startedAt: null | string } = { startedAt: null };
   let previousTargetError: unknown;
@@ -4303,13 +4752,7 @@ async function processClaimedJobDetailed(
       const transport = createTransportForConfig(config, target);
       try {
         return await transport.sendMail({
-          attachments: job.attachments.map((attachment) => ({
-            cid: attachment.cid,
-            content: Buffer.from(attachment.contentBase64, "base64"),
-            contentDisposition: attachment.contentDisposition,
-            contentType: attachment.contentType,
-            filename: attachment.filename,
-          })),
+          attachments: mapTransportAttachments(job),
           from: job.from,
           headers: job.headers,
           html: job.html,
@@ -4325,7 +4768,7 @@ async function processClaimedJobDetailed(
         transport.close();
       }
     },
-    test === undefined,
+    () => test === undefined,
   ).catch((error: unknown) => {
     if (error instanceof HandoffAbortedError) {
       return null;
@@ -4336,7 +4779,7 @@ async function processClaimedJobDetailed(
 
   if (attempt === null) {
     // This attempt no longer owns the job: no send, no final write, no log line.
-    return { job: getJob(jobId) };
+    return { job: getJobIncludingDeleted(jobId) };
   }
 
   if (attempt.ok) {
@@ -4388,12 +4831,8 @@ async function processClaimedJobDetailed(
           job.applicationId,
           test.revision,
         );
-      } else if (job.tokenKind === "application" && job.tokenId) {
-        databaseRun(
-          "INSERT OR IGNORE INTO dashboard_send_ledger (job_id, sent_at) VALUES (?, ?)",
-          jobId,
-          sentAt,
-        );
+      } else {
+        recordDashboardSend(job, sentAt);
       }
       writeJobEvent(jobId, "sent", { providerMessageId });
       return true;
@@ -4403,7 +4842,7 @@ async function processClaimedJobDetailed(
       logJobResult({ jobId, retryCount: job.retryCount, status: "sent" });
     }
 
-    return { job: getJob(jobId) };
+    return { job: getJobIncludingDeleted(jobId) };
   }
 
   const classified = classifyMailerError(attempt.error, attempt.debug);
@@ -4416,7 +4855,7 @@ async function processClaimedJobDetailed(
       ? "delivery_uncertain"
       : classified.permanent || test
         ? "failed"
-        : retryCount >= 5
+        : retryCount >= MAX_AUTOMATIC_ATTEMPTS
           ? "delivery_uncertain"
           : "retry_scheduled";
 
@@ -4470,7 +4909,7 @@ async function processClaimedJobDetailed(
   })();
 
   if (!errorRecorded) {
-    return { job: getJob(jobId) };
+    return { job: getJobIncludingDeleted(jobId) };
   }
 
   logJobResult({
@@ -4482,6 +4921,595 @@ async function processClaimedJobDetailed(
   });
 
   return { error: classified, job: getJob(jobId) };
+}
+
+const UNREADABLE_RECIPIENTS_ERROR_CODE = "recipient_data_unreadable";
+
+/**
+ * Fails a structured job whose stored data cannot be decoded, before any SMTP handoff.
+ * The write is bound to the claim of this attempt and stops automatic retries.
+ *
+ * @param jobId - The claimed job.
+ * @param claimedAt - The `processing_started_at` written by this attempt's claim.
+ */
+function failUnreadableJob(jobId: string, claimedAt: null | string): void {
+  const failed = getDatabase().transaction(() => {
+    const updated = databaseGet(
+      `UPDATE mail_jobs
+      SET
+        status = 'failed',
+        next_retry_at = NULL,
+        last_error = 'Stored recipient data is unreadable; the message was not sent.',
+        error_category = 'unknown',
+        error_permanent = 1,
+        error_code = ?,
+        provider_response_code = NULL,
+        updated_at = ?
+      WHERE id = ?
+        AND status = 'processing'
+        AND handoff_started_at IS NULL
+        AND processing_started_at IS ?
+      RETURNING id`,
+      UNREADABLE_RECIPIENTS_ERROR_CODE,
+      nowIso(),
+      jobId,
+      claimedAt,
+    );
+
+    if (updated) {
+      writeJobEvent(jobId, "failed", { code: UNREADABLE_RECIPIENTS_ERROR_CODE, permanent: true });
+    }
+
+    return updated !== undefined;
+  })();
+
+  if (failed) {
+    logJobResult({
+      errorCategory: "unknown",
+      errorCode: UNREADABLE_RECIPIENTS_ERROR_CODE,
+      jobId,
+      status: "failed",
+    });
+  }
+}
+
+type StructuredAttempt = {
+  claimedAt: null | string;
+  handoffStartedAt: null | string;
+  id: string;
+  job: MailJob;
+  /** Envelope of this attempt, fixed with the handoff marker. */
+  recipients: string[];
+};
+
+/**
+ * Commits the SMTP handoff marker of a structured attempt together with its identity and
+ * its envelope, so recovery can tell which recipients the attempt may have reached.
+ *
+ * @param attempt - The attempt that claimed the job.
+ * @returns The marker value and the envelope of this attempt.
+ * @throws {HandoffAbortedError} If the attempt no longer owns the job.
+ */
+function beginStructuredHandoff(
+  attempt: StructuredAttempt,
+): Pick<StructuredAttempt, "handoffStartedAt" | "recipients"> {
+  const jobId = attempt.job.id;
+
+  return getDatabase()
+    .transaction(() => {
+      const handoffStartedAt = beginSmtpHandoff(jobId, attempt.claimedAt);
+      const stored = readJobDelivery(jobId);
+      const recipients =
+        stored.kind === "structured" ? getEligibleAddresses(stored.delivery.recipients) : [];
+
+      if (recipients.length === 0) {
+        throw new Error("Job has no recipients for this attempt");
+      }
+
+      databaseRun(
+        `UPDATE mail_jobs
+        SET delivery_attempt_id = ?, delivery_attempt_recipients_json = ?
+        WHERE id = ?`,
+        attempt.id,
+        JSON.stringify(recipients),
+        jobId,
+      );
+
+      return { handoffStartedAt, recipients };
+    })
+    .immediate();
+}
+
+function buildStructuredMessage(
+  job: MailJob,
+  addressing: VisibleAddressing,
+  envelopeRecipients: string[],
+) {
+  return {
+    attachments: mapTransportAttachments(job),
+    cc: addressing.cc.length > 0 ? addressing.cc : undefined,
+    envelope: { from: job.from, to: envelopeRecipients },
+    from: job.from,
+    // Second check after the request validation. The list form keeps Nodemailer from
+    // reading custom headers named `key` and `value` as one header definition.
+    headers: Object.entries(job.headers)
+      .filter(([key]) => isAllowedStructuredHeader(key))
+      .map(([key, value]) => ({ key, value })),
+    html: job.html,
+    messageId: job.messageId,
+    replyTo: addressing.replyTo,
+    subject: job.subject,
+    text: job.text,
+    to: addressing.to,
+  };
+}
+
+type StructuredFailure = {
+  category: MailerErrorCategory;
+  code?: string;
+  message: string;
+  permanent: boolean;
+};
+
+const STRUCTURED_FAILURE_MESSAGES: Record<MailerErrorCategory, string> = {
+  auth: "SMTP authentication failed; the message was not sent.",
+  config: "The SMTP configuration was rejected; the message was not sent.",
+  content: "The SMTP relay refused this attempt before it accepted a recipient.",
+  network: "The SMTP connection failed before the relay could accept the message.",
+  rate_limit: "The SMTP relay temporarily refused this attempt before it accepted a recipient.",
+  tls: "The SMTP connection could not be secured; the message was not sent.",
+  unknown: "The delivery attempt failed before the relay could accept the message.",
+};
+
+/**
+ * Describes why a structured job is not fully accepted. Uses fixed texts only, because the
+ * provider's reply can name a blind recipient and these fields appear in general job views.
+ *
+ * @param results - Results of this attempt.
+ * @param recipients - Merged outcomes of the job.
+ * @param error - Error thrown by the transport, if any.
+ * @returns The sanitized aggregate diagnosis.
+ */
+function describeStructuredFailure(
+  results: RecipientAttemptResult[],
+  recipients: RecipientOutcome[],
+  error: unknown,
+): StructuredFailure {
+  if (recipients.some((recipient) => recipient.status === "uncertain")) {
+    return {
+      category: "unknown",
+      code: HANDOFF_INTERRUPTED_ERROR_CODE,
+      message:
+        "The SMTP relay did not confirm the outcome for every recipient; the message may already have been delivered.",
+      permanent: false,
+    };
+  }
+
+  const classified = classifyMailerError(error ?? {});
+  // eslint-disable-next-line regexp/require-unicode-sets-regexp -- The frontend typecheck compiles this source for a target without the `v` flag.
+  const code = /^[A-Z][A-Z\d_]{1,39}$/u.test(classified.code ?? "") ? classified.code : undefined;
+
+  if (results.some((result) => result.status === "unreached")) {
+    const { category, permanent } = classified;
+
+    return { category, code, message: STRUCTURED_FAILURE_MESSAGES[category], permanent };
+  }
+
+  const isPermanent = recipients.every(
+    (recipient) => recipient.status === "accepted" || recipient.status === "rejected",
+  );
+
+  return {
+    category: isPermanent ? "content" : "rate_limit",
+    code: code ?? "EENVELOPE",
+    message: isPermanent
+      ? "The SMTP relay permanently refused at least one recipient."
+      : "The SMTP relay temporarily refused at least one recipient.",
+    permanent: isPermanent,
+  };
+}
+
+type StructuredAttemptResult = {
+  error?: unknown;
+  providerMessageId: null | string;
+  results: RecipientAttemptResult[];
+};
+
+type StructuredTransition = {
+  failure?: StructuredFailure;
+  retryCount: number;
+  status: "delivery_uncertain" | "failed" | "retry_scheduled" | "sent";
+};
+
+/**
+ * Writes the merged outcomes, the job status and its event for one structured attempt.
+ * Must run inside the transaction that checked the ownership of the attempt.
+ *
+ * @param attempt - The attempt that owns the job.
+ * @param result - Classified result of the attempt.
+ * @param recipients - Merged outcomes.
+ * @param previousRetryCount - The stored `retry_count` before this attempt.
+ * @returns The transition for the job log.
+ */
+function writeStructuredTransition(
+  attempt: StructuredAttempt,
+  result: StructuredAttemptResult,
+  recipients: RecipientOutcome[],
+  previousRetryCount: number,
+): StructuredTransition {
+  const { job } = attempt;
+  const now = nowIso();
+
+  if (recipients.every((recipient) => recipient.status === "accepted")) {
+    databaseRun(
+      `UPDATE mail_jobs
+      SET
+        status = 'sent',
+        provider_message_id = ?,
+        recipient_outcomes_json = ?,
+        sent_at = ?,
+        next_retry_at = NULL,
+        last_error = NULL,
+        error_category = NULL,
+        error_permanent = NULL,
+        error_code = NULL,
+        provider_response_code = NULL,
+        handoff_started_at = NULL,
+        delivery_attempt_id = NULL,
+        delivery_attempt_recipients_json = NULL,
+        updated_at = ?
+      WHERE id = ?`,
+      result.providerMessageId,
+      JSON.stringify(recipients),
+      now,
+      now,
+      job.id,
+    );
+    recordDashboardSend(job, now);
+    writeJobEvent(job.id, "sent", { providerMessageId: result.providerMessageId });
+
+    return { retryCount: previousRetryCount, status: "sent" };
+  }
+
+  const failure = describeStructuredFailure(result.results, recipients, result.error);
+  const retryCount = previousRetryCount + 1;
+  const isUncertain = failure.code === HANDOFF_INTERRUPTED_ERROR_CODE;
+  const canRetry =
+    !isUncertain &&
+    retryCount < MAX_AUTOMATIC_ATTEMPTS &&
+    getEligibleAddresses(recipients).length > 0;
+  const status = isUncertain ? "delivery_uncertain" : canRetry ? "retry_scheduled" : "failed";
+  const finalRecipients = status === "failed" ? exhaustEligibleRecipients(recipients) : recipients;
+  const providerResponseCode = getSharedSmtpCode(finalRecipients);
+
+  databaseRun(
+    `UPDATE mail_jobs
+    SET
+      status = ?,
+      retry_count = ?,
+      next_retry_at = ?,
+      provider_message_id = COALESCE(?, provider_message_id),
+      recipient_outcomes_json = ?,
+      last_error = ?,
+      error_category = ?,
+      error_permanent = ?,
+      error_code = ?,
+      provider_response_code = ?,
+      handoff_started_at = NULL,
+      delivery_attempt_id = NULL,
+      delivery_attempt_recipients_json = NULL,
+      updated_at = ?
+    WHERE id = ?`,
+    status,
+    retryCount,
+    canRetry
+      ? new Date(Date.now() + calculateRetryDelayMs(previousRetryCount)).toISOString()
+      : null,
+    result.providerMessageId,
+    JSON.stringify(finalRecipients),
+    failure.message,
+    failure.category,
+    failure.permanent ? 1 : 0,
+    failure.code ?? null,
+    providerResponseCode ?? null,
+    now,
+    job.id,
+  );
+  writeJobEvent(job.id, status, {
+    code: failure.code,
+    permanent: failure.permanent,
+    providerResponseCode,
+  });
+
+  return { failure, retryCount, status };
+}
+
+/**
+ * Reconciles a result that arrived after recovery already marked the attempt as uncertain.
+ * All outcomes are merged, but the job never gets another automatic attempt: it becomes
+ * `sent` when every recipient is accepted and otherwise stays `delivery_uncertain`.
+ *
+ * @param attempt - The attempt that recovery interrupted.
+ * @param result - Its late result.
+ * @param record - Current row, already checked to belong to this attempt.
+ * @returns The transition for the job log, or `undefined` while the job stays uncertain.
+ */
+function mergeLateStructuredResult(
+  attempt: StructuredAttempt,
+  result: StructuredAttemptResult,
+  record: DatabaseRecord,
+): StructuredTransition | undefined {
+  const stored = readStoredDelivery(record);
+
+  if (stored.kind === "structured") {
+    const recipients = mergeAttemptResults(stored.delivery.recipients, result.results, true);
+
+    if (recipients.every((recipient) => recipient.status === "accepted")) {
+      return writeStructuredTransition(attempt, result, recipients, Number(record.retry_count));
+    }
+
+    databaseRun(
+      `UPDATE mail_jobs
+      SET
+        provider_message_id = COALESCE(?, provider_message_id),
+        recipient_outcomes_json = ?,
+        updated_at = ?
+      WHERE id = ?`,
+      result.providerMessageId,
+      JSON.stringify(recipients),
+      nowIso(),
+      attempt.job.id,
+    );
+  }
+
+  recordLateStructuredOutcome(attempt, result);
+  return undefined;
+}
+
+// Event details carry the classification only, never an address or provider text.
+function recordLateStructuredOutcome(
+  attempt: StructuredAttempt,
+  result: StructuredAttemptResult,
+): void {
+  const acceptedCount = result.results.filter(({ status }) => status === "accepted").length;
+
+  if (acceptedCount > 0 && acceptedCount === result.results.length) {
+    recordLateOutcome(attempt.job.id, {
+      lateOutcome: "sent",
+      providerMessageId: result.providerMessageId,
+    });
+    return;
+  }
+
+  const outcomes = mergeAttemptResults(
+    result.results.map(({ address }) => ({ address, role: "to", status: "pending" })),
+    result.results,
+    false,
+  );
+  const failure = describeStructuredFailure(result.results, outcomes, result.error);
+
+  recordLateOutcome(attempt.job.id, {
+    code: failure.code,
+    lateOutcome: acceptedCount > 0 ? "partial" : "error",
+    permanent: failure.permanent,
+    providerResponseCode: getSharedSmtpCode(outcomes),
+  });
+}
+
+/**
+ * Records the result of a structured attempt in one transaction that is fenced by the
+ * attempt's claim and handoff identity. Outcomes are always merged into the state read
+ * inside this transaction, so a concurrent reconciliation is never overwritten.
+ *
+ * @param attempt - The finished attempt.
+ * @param result - Its classified result.
+ */
+function recordStructuredResult(attempt: StructuredAttempt, result: StructuredAttemptResult): void {
+  const jobId = attempt.job.id;
+  const transition = getDatabase()
+    .transaction((): StructuredTransition | undefined => {
+      const record = databaseGet(
+        `SELECT
+          status,
+          retry_count,
+          processing_started_at,
+          handoff_started_at,
+          delivery_attempt_id,
+          addressing_json,
+          recipient_outcomes_json
+        FROM mail_jobs
+        WHERE id = ?
+          AND deleted_at IS NULL`,
+        jobId,
+      );
+      const isInterrupted =
+        record?.status === "delivery_uncertain" && record.delivery_attempt_id === attempt.id;
+      // Without a handoff the attempt is identified by its claim alone.
+      const isOwner =
+        record?.status === "processing" &&
+        record.processing_started_at === attempt.claimedAt &&
+        record.handoff_started_at === attempt.handoffStartedAt &&
+        record.delivery_attempt_id === (attempt.handoffStartedAt === null ? null : attempt.id);
+
+      if (record && isInterrupted) {
+        return mergeLateStructuredResult(attempt, result, record);
+      }
+
+      if (!record || !isOwner) {
+        recordLateStructuredOutcome(attempt, result);
+        return undefined;
+      }
+
+      const stored = readStoredDelivery(record);
+
+      if (stored.kind !== "structured") {
+        if (attempt.handoffStartedAt === null) {
+          failUnreadableJob(jobId, attempt.claimedAt);
+          return undefined;
+        }
+
+        // Damaged while the attempt was running: the outcome cannot be recorded, so the
+        // job stops as uncertain. Reads omit the recipients and a manual retry refuses.
+        return stopUnreadableAttempt(jobId, Number(record.retry_count));
+      }
+
+      const recipients = mergeAttemptResults(
+        stored.delivery.recipients,
+        result.results,
+        classifyMailerError(result.error ?? {}).permanent,
+      );
+
+      return writeStructuredTransition(attempt, result, recipients, Number(record.retry_count));
+    })
+    .immediate();
+
+  if (transition) {
+    logJobResult({
+      errorCategory: transition.failure?.category,
+      errorCode: transition.failure?.code,
+      jobId,
+      retryCount: transition.retryCount,
+      status: transition.status,
+    });
+  }
+}
+
+function stopUnreadableAttempt(jobId: string, retryCount: number): StructuredTransition {
+  const failure: StructuredFailure = {
+    category: "unknown",
+    code: HANDOFF_INTERRUPTED_ERROR_CODE,
+    message:
+      "Stored recipient data became unreadable; the message may already have been delivered.",
+    permanent: false,
+  };
+
+  databaseRun(
+    `UPDATE mail_jobs
+    SET
+      status = 'delivery_uncertain',
+      next_retry_at = NULL,
+      last_error = ?,
+      error_category = ?,
+      error_permanent = 0,
+      error_code = ?,
+      provider_response_code = NULL,
+      handoff_started_at = NULL,
+      updated_at = ?
+    WHERE id = ?`,
+    failure.message,
+    failure.category,
+    HANDOFF_INTERRUPTED_ERROR_CODE,
+    nowIso(),
+    jobId,
+  );
+  writeJobEvent(jobId, "delivery_uncertain", { code: failure.code, permanent: false });
+
+  return { failure, retryCount, status: "delivery_uncertain" };
+}
+
+/**
+ * Sends a claimed structured job to its eligible recipients and records one explicit
+ * outcome per attempted recipient.
+ *
+ * The visible headers always carry the original addressing, while the SMTP envelope holds
+ * the pending and deferred recipients only. Another resolved target is tried only after
+ * evidence that the previous one could not have accepted the message and refused no
+ * recipient. Ownership checks follow the scalar path, see {@link processClaimedJobDetailed}.
+ *
+ * @param job - The job as returned by the claim of this attempt.
+ * @param stored - Structured state as decoded after the claim.
+ * @returns The current job.
+ */
+async function processStructuredJob(
+  job: MailJob,
+  stored: Exclude<StoredDelivery, { kind: "scalar" }>,
+): Promise<MailJob> {
+  const claimedAt = job.processingStartedAt ?? null;
+
+  if (
+    stored.kind === "malformed" ||
+    getEligibleAddresses(stored.delivery.recipients).length === 0
+  ) {
+    failUnreadableJob(job.id, claimedAt);
+    return getJob(job.id);
+  }
+
+  const { addressing, recipients } = stored.delivery;
+  const config = readConfigSecret(job.configId);
+  const attempt: StructuredAttempt = {
+    claimedAt,
+    handoffStartedAt: null,
+    id: createId("attempt"),
+    job,
+    recipients: getEligibleAddresses(recipients),
+  };
+  // Evidence of the latest target; stays unset until a message is handed to a transport.
+  let evidence: SmtpEvidenceCollector | undefined;
+  let lastError: unknown;
+
+  const classifyFailure = (error: unknown): RecipientAttemptResult[] =>
+    evidence
+      ? classifySmtpFailure(attempt.recipients, error, evidence.evidence)
+      : attempt.recipients.map((address) => ({ address, status: "unreached" }));
+
+  const sent = await withResolvedSmtpTargets(
+    config,
+    "send",
+    async (target) => {
+      if (attempt.handoffStartedAt === null) {
+        Object.assign(attempt, beginStructuredHandoff(attempt));
+      } else if (!isSmtpHandoffStillOwned(job.id, attempt.handoffStartedAt)) {
+        throw new HandoffAbortedError();
+      }
+
+      const collector = createSmtpEvidenceCollector();
+      const transport = createTransportForConfig(config, target, collector);
+      evidence = collector;
+
+      try {
+        return await transport.sendMail(
+          buildStructuredMessage(job, addressing, attempt.recipients),
+        );
+      } catch (error) {
+        lastError = error;
+        throw error;
+      } finally {
+        transport.close();
+      }
+    },
+    (error) => classifyFailure(error).every(({ status }) => status === "unreached"),
+  ).catch((error: unknown) => {
+    if (error instanceof HandoffAbortedError) {
+      return null;
+    }
+
+    throw error;
+  });
+
+  if (sent === null) {
+    // This attempt no longer owns the job. A target that already failed is still reported,
+    // because recovery may be waiting for the outcome of this attempt.
+    if (evidence) {
+      recordStructuredResult(attempt, {
+        error: lastError,
+        providerMessageId: null,
+        results: classifyFailure(lastError),
+      });
+    }
+  } else if (sent.ok && evidence) {
+    recordStructuredResult(attempt, {
+      providerMessageId: sent.value.messageId || null,
+      results: classifySmtpSuccess(attempt.recipients, sent.value, evidence.evidence),
+    });
+  } else if (!sent.ok) {
+    recordStructuredResult(attempt, {
+      error: sent.error,
+      providerMessageId: null,
+      results: classifyFailure(sent.error),
+    });
+  }
+
+  return getJob(job.id);
 }
 
 async function processClaimedJob(job: MailJob): Promise<MailJob> {
@@ -4558,7 +5586,9 @@ export async function processDueJobs(
       break;
     }
 
-    processed.push(await processClaimedJob(claimedJob));
+    if (claimedJob !== "unreadable") {
+      processed.push(await processClaimedJob(claimedJob));
+    }
   }
 
   return processed;
@@ -4589,7 +5619,7 @@ export async function processJob(jobId: string): Promise<MailJob> {
 
   const claimedJob = claimJobById(jobId, nowIso());
 
-  if (!claimedJob) {
+  if (!claimedJob || claimedJob === "unreadable") {
     return getJob(jobId);
   }
 
