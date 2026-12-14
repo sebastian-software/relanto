@@ -130,7 +130,7 @@ function buildPaths(): JsonObject {
 // must not require regenerating the committed spec — otherwise a release PR
 // that only bumps the version would fail the freshness test with no automated
 // step to refresh the artefact. Bump this manually on real API contract changes.
-const API_VERSION = "1.0.0";
+const API_VERSION = "1.1.0";
 
 const API_TAGS = [
   { description: "Access token exchange.", name: "Authentication" },

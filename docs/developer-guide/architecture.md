@@ -85,27 +85,28 @@ Skalare und ältere Jobs behalten in allen vier Spalten `NULL` und lesen ihren e
 
 ## Domänenkern
 
-| Modul                  | Datei                   | Aufgabe                                                                                           |
-| ---------------------- | ----------------------- | ------------------------------------------------------------------------------------------------- |
-| Dienste                | `src/service.ts`        | Jobs anlegen/verarbeiten, SMTP-Configs verwalten, Token-Logik, Send-/Retry-Logik                  |
-| Empfänger              | `src/recipients.ts`     | Strukturierte Adressierung normalisieren, Empfängerergebnisse speichern, lesen und zusammenführen |
-| SMTP-Evidenz           | `src/smtp-evidence.ts`  | SMTP-Transaktionslog auf Phasen und Antwortcodes reduzieren, Ergebnis je Empfänger klassifizieren |
-| Sicherheit             | `src/security.ts`       | AES-256-GCM für SMTP-Passwörter, JWT HS256, Token-Hashing (SHA-256)                               |
-| Typen                  | `src/types.ts`          | Zod-Schemas für alle öffentlichen Datenstrukturen                                                 |
-| Metriken               | `src/metrics.ts`        | Datenbankgesundheit und Queue-Zähler für den `/metrics`-Endpunkt                                  |
-| Strukturiertes Logging | `src/structured-log.ts` | Ein JSON-Objekt pro Event auf stdout (`job_result`, `api_request_rejected`)                       |
-| Datenbank              | `src/db.ts`             | SQLite-Verbindung, Migrationen                                                                    |
-| Umgebung               | `src/env.ts`            | Parsen und Validieren aller Umgebungsvariablen, Fail-fast beim Start                              |
-| Worker                 | `src/worker.ts`         | Mail-Job- und Retention-Loop                                                                      |
-| OpenAPI                | `src/openapi/`          | Spec-Generator, Routen-Registry, Antwort-Schemas                                                  |
+| Modul                  | Datei                   | Aufgabe                                                                                               |
+| ---------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------- |
+| Dienste                | `src/service.ts`        | Jobs anlegen/verarbeiten, SMTP-Configs verwalten, Token-Logik, Send-/Retry-Logik                      |
+| Empfänger              | `src/recipients.ts`     | Strukturierte Adressierung normalisieren, Empfängerergebnisse speichern, lesen und zusammenführen     |
+| SMTP-Evidenz           | `src/smtp-evidence.ts`  | SMTP-Transaktionslog auf Phasen und Antwortcodes reduzieren, Ergebnis je Empfänger klassifizieren     |
+| Sicherheit             | `src/security.ts`       | AES-256-GCM für SMTP-Passwörter, JWT HS256, Token-Hashing (SHA-256)                                   |
+| Typen                  | `src/types.ts`          | Zod-Schemas für alle öffentlichen Datenstrukturen                                                     |
+| Metriken               | `src/metrics.ts`        | Datenbankgesundheit und Queue-Zähler für den `/metrics`-Endpunkt                                      |
+| Strukturiertes Logging | `src/structured-log.ts` | Ein JSON-Objekt pro Event auf stdout (`job_result`, `api_request_rejected`, `html_conversion_failed`) |
+| Datenbank              | `src/db.ts`             | SQLite-Verbindung, Migrationen                                                                        |
+| Umgebung               | `src/env.ts`            | Parsen und Validieren aller Umgebungsvariablen, Fail-fast beim Start                                  |
+| Worker                 | `src/worker.ts`         | Mail-Job- und Retention-Loop                                                                          |
+| OpenAPI                | `src/openapi/`          | Spec-Generator, Routen-Registry, Antwort-Schemas                                                      |
 
 ## Send-Flow
 
 1. Client tauscht `client_id` und `client_secret` gegen ein kurzlebiges JWT: `POST /api/v1/token`.
 2. Client sendet `POST /api/v1/send` mit `Authorization: Bearer <jwt>`.
-3. Der Job wird in `mail_jobs` eingereiht (Modus `queued`) oder direkt zugestellt (Modus `direct`).
-4. Der Worker ruft `processDueJobs()` auf und sendet die Mail per SMTP.
-5. Status lässt sich über `GET /api/v1/jobs/:jobId` abfragen. Empfängerergebnisse liefern `GET /api/v1/jobs/:jobId/delivery-status` und `POST /api/v1/jobs/delivery-status`.
+3. Fehlt `text`, leitet `enqueueMail` den Klartext lokal aus `html` ab (`src/html-to-plain-text.ts`). Bei einem wiederholten `idempotencyKey` entfällt die Ableitung, und der ursprüngliche Job wird zurückgegeben. Schlägt die Ableitung fehl, endet die Anfrage mit HTTP 400 am Pfad `text`, ohne dass ein Job entsteht.
+4. Der Job wird mit dem endgültigen `text` in `mail_jobs` eingereiht (Modus `queued`) oder direkt zugestellt (Modus `direct`). Jeder Zustellversuch sendet denselben gespeicherten Text.
+5. Der Worker ruft `processDueJobs()` auf und sendet die Mail per SMTP.
+6. Status lässt sich über `GET /api/v1/jobs/:jobId` abfragen. Empfängerergebnisse liefern `GET /api/v1/jobs/:jobId/delivery-status` und `POST /api/v1/jobs/delivery-status`.
 
 ### Strukturierte Adressierung
 
