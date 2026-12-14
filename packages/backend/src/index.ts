@@ -1,4 +1,9 @@
 export {
+  AttachmentDownloadError,
+  type AttachmentDownloadErrorCode,
+  attachmentDownloadLimits,
+} from "./attachment-download.js";
+export {
   type DashboardJob,
   dashboardSendCutoff,
   getDashboardLastSent,
@@ -88,6 +93,7 @@ export {
   runDashboardTestMail,
   runRetention,
   sendSystemAdminTestMail,
+  submitMail,
   unlockSmtpConfig,
   updateTokenScopes,
   upsertSmtpConfig,

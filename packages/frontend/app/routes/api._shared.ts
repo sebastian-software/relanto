@@ -9,7 +9,6 @@ import {
   createToken,
   deleteJob,
   deleteToken,
-  enqueueMail,
   getApplicationById,
   getJob,
   getJobDeliveryStatus,
@@ -32,6 +31,7 @@ import {
   retryJob,
   revokeToken,
   rotateToken,
+  submitMail,
   type TokenScope,
   unlockSmtpConfig,
   updateTokenScopes,
@@ -317,7 +317,11 @@ function handleMappedDomainError(request: Request, error: unknown, mapped: Respo
 /**
  * A single validation issue as produced by the backend Zod schemas.
  */
-export type ValidationIssue = { message?: string; path?: Array<number | string> };
+export type ValidationIssue = {
+  message?: string;
+  params?: Record<string, unknown>;
+  path?: Array<number | string>;
+};
 
 /**
  * Optional hooks for {@link withDomainErrorJson}. All hooks are opt-in and the
@@ -460,7 +464,6 @@ export const mailerApi = {
   createToken,
   deleteJob,
   deleteToken,
-  enqueueMail,
   getApplicationById,
   getJob,
   getJobDeliveryStatus,
@@ -482,6 +485,7 @@ export const mailerApi = {
   retryJob,
   revokeToken,
   rotateToken,
+  submitMail,
   unlockSmtpConfig,
   updateTokenScopes,
   upsertSmtpConfig,

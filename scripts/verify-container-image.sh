@@ -318,6 +318,7 @@ expected_backend_inventory="$(cat <<'EOF'
 ./README.md
 ./openapi.json
 ./package.json
+./src/attachment-download.ts
 ./src/bounce-imap-client.ts
 ./src/bounce-intake-reporting.ts
 ./src/bounce-intake.ts

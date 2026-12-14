@@ -86,31 +86,44 @@ Skalare und ältere Jobs behalten in allen vier Spalten `NULL` und lesen ihren e
 
 ## Domänenkern
 
-| Modul                  | Datei                                                                         | Aufgabe                                                                                               |
-| ---------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Dienste                | `src/service.ts`                                                              | Jobs anlegen/verarbeiten, SMTP-Configs verwalten, Token-Logik, Send-/Retry-Logik                      |
-| Empfänger              | `src/recipients.ts`                                                           | Strukturierte Adressierung normalisieren, Empfängerergebnisse speichern, lesen und zusammenführen     |
-| SMTP-Evidenz           | `src/smtp-evidence.ts`                                                        | SMTP-Transaktionslog auf Phasen und Antwortcodes reduzieren, Ergebnis je Empfänger klassifizieren     |
-| Sicherheit             | `src/security.ts`                                                             | AES-256-GCM für SMTP-Passwörter, JWT HS256, Token-Hashing (SHA-256)                                   |
-| Typen                  | `src/types.ts`                                                                | Zod-Schemas für alle öffentlichen Datenstrukturen                                                     |
-| Metriken               | `src/metrics.ts`                                                              | Datenbankgesundheit und Queue-Zähler für den `/metrics`-Endpunkt                                      |
-| Strukturiertes Logging | `src/structured-log.ts`                                                       | Ein JSON-Objekt pro Event auf stdout (`job_result`, `api_request_rejected`, `html_conversion_failed`) |
-| Bounce-Versandseite    | `src/bounce-tracking.ts`, `src/smtp-handoffs.ts`                              | Welche Sends verfolgt werden, DSN-Optionen, Bereinigung von SMTP-Fehlern, Handoff-Persistenz          |
-| Bounce-Eingang         | `src/bounce-intake.ts`, `src/bounce-imap-client.ts`, `src/delivery-report.ts` | IMAP-Polling, Parser für Zustellberichte und Zuordnung zum Empfänger                                  |
-| Retention              | `src/job-retention.ts`                                                        | SQL-Bedingungen für abgelaufene Jobs, gemeinsam für Sweep und Bounce-Schreibschutz                    |
-| Datenbank              | `src/db.ts`                                                                   | SQLite-Verbindung, Migrationen                                                                        |
-| Umgebung               | `src/env.ts`                                                                  | Parsen und Validieren aller Umgebungsvariablen, Fail-fast beim Start                                  |
-| Worker                 | `src/worker.ts`                                                               | Mail-Job- und Retention-Loop                                                                          |
-| OpenAPI                | `src/openapi/`                                                                | Spec-Generator, Routen-Registry, Antwort-Schemas                                                      |
+| Modul                  | Datei                                                                         | Aufgabe                                                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Dienste                | `src/service.ts`                                                              | Jobs anlegen/verarbeiten, SMTP-Configs verwalten, Token-Logik, Send-/Retry-Logik                                |
+| Anhang-Download        | `src/attachment-download.ts`                                                  | Lädt Anhänge per HTTPS-URL vor der Annahme herunter: Zielprüfung, gepinnte Adresse, Limits, Parallelitäts-Slots |
+| Empfänger              | `src/recipients.ts`                                                           | Strukturierte Adressierung normalisieren, Empfängerergebnisse speichern, lesen und zusammenführen               |
+| SMTP-Evidenz           | `src/smtp-evidence.ts`                                                        | SMTP-Transaktionslog auf Phasen und Antwortcodes reduzieren, Ergebnis je Empfänger klassifizieren               |
+| Sicherheit             | `src/security.ts`                                                             | AES-256-GCM für SMTP-Passwörter, JWT HS256, Token-Hashing (SHA-256)                                             |
+| Typen                  | `src/types.ts`                                                                | Zod-Schemas für alle öffentlichen Datenstrukturen                                                               |
+| Metriken               | `src/metrics.ts`                                                              | Datenbankgesundheit und Queue-Zähler für den `/metrics`-Endpunkt                                                |
+| Strukturiertes Logging | `src/structured-log.ts`                                                       | Ein JSON-Objekt pro Event auf stdout (`job_result`, `api_request_rejected`, `html_conversion_failed`)           |
+| Bounce-Versandseite    | `src/bounce-tracking.ts`, `src/smtp-handoffs.ts`                              | Welche Sends verfolgt werden, DSN-Optionen, Bereinigung von SMTP-Fehlern, Handoff-Persistenz                    |
+| Bounce-Eingang         | `src/bounce-intake.ts`, `src/bounce-imap-client.ts`, `src/delivery-report.ts` | IMAP-Polling, Parser für Zustellberichte und Zuordnung zum Empfänger                                            |
+| Retention              | `src/job-retention.ts`                                                        | SQL-Bedingungen für abgelaufene Jobs, gemeinsam für Sweep und Bounce-Schreibschutz                              |
+| Datenbank              | `src/db.ts`                                                                   | SQLite-Verbindung, Migrationen                                                                                  |
+| Umgebung               | `src/env.ts`                                                                  | Parsen und Validieren aller Umgebungsvariablen, Fail-fast beim Start                                            |
+| Worker                 | `src/worker.ts`                                                               | Mail-Job- und Retention-Loop                                                                                    |
+| OpenAPI                | `src/openapi/`                                                                | Spec-Generator, Routen-Registry, Antwort-Schemas                                                                |
 
 ## Send-Flow
 
 1. Client tauscht `client_id` und `client_secret` gegen ein kurzlebiges JWT: `POST /api/v1/token`.
-2. Client sendet `POST /api/v1/send` mit `Authorization: Bearer <jwt>`.
-3. Fehlt `text`, leitet `enqueueMail` den Klartext lokal aus `html` ab (`src/html-to-plain-text.ts`). Bei einem wiederholten `idempotencyKey` entfällt die Ableitung, und der ursprüngliche Job wird zurückgegeben. Schlägt die Ableitung fehl, endet die Anfrage mit HTTP 400 am Pfad `text`, ohne dass ein Job entsteht.
-4. Der Job wird mit dem endgültigen `text` in `mail_jobs` eingereiht (Modus `queued`) oder direkt zugestellt (Modus `direct`). Jeder Zustellversuch sendet denselben gespeicherten Text.
-5. Der Worker ruft `processDueJobs()` auf und sendet die Mail per SMTP.
-6. Status lässt sich über `GET /api/v1/jobs/:jobId` abfragen. Den Zustellstatus samt Empfängerergebnissen liefern `GET /api/v1/jobs/:jobId/delivery-status` und der Batch-Endpunkt `POST /api/v1/jobs/delivery-status`.
+2. Client sendet `POST /api/v1/send` mit `Authorization: Bearer <jwt>`. Jeder Anhang trägt genau eine Quelle: `contentBase64` oder `url`.
+3. Enthält die Anfrage `url`-Anhänge, lädt `submitMail()` in `service.ts` sie über `attachment-download.ts` herunter, bevor der Job entsteht. Das gilt in beiden Modi. Ein bereits vorhandener Job zum selben `idempotencyKey` wird ohne Download zurückgegeben. Schlägt ein Download fehl, entsteht kein Job; die Route bildet den Fehler auf `400`, `413`, `429`, `502` oder `504` ab.
+4. Fehlt `text`, leitet `service.ts` den Klartext beim Anlegen des Jobs lokal aus `html` ab (`src/html-to-plain-text.ts`), bei `url`-Anhängen also erst nach dem Download. Bei einem wiederholten `idempotencyKey` entfällt die Ableitung, und der ursprüngliche Job wird zurückgegeben. Schlägt die Ableitung fehl, endet die Anfrage mit HTTP 400 am Pfad `text`, ohne dass ein Job entsteht.
+5. Der Job wird mit den heruntergeladenen Inhalten und dem endgültigen `text` in `mail_jobs` eingereiht (Modus `queued`) oder direkt zugestellt (Modus `direct`). Jeder Zustellversuch sendet denselben gespeicherten Text.
+6. Der Worker ruft `processDueJobs()` auf und sendet die Mail per SMTP.
+7. Status lässt sich über `GET /api/v1/jobs/:jobId` abfragen. Den Zustellstatus samt Empfängerergebnissen liefern `GET /api/v1/jobs/:jobId/delivery-status` und der Batch-Endpunkt `POST /api/v1/jobs/delivery-status`.
+
+### Anhänge per URL
+
+`src/attachment-download.ts` ist für das Auflösen von `url`-Anhängen zuständig: Zielprüfung, Download, Redirects, Größen- und Zeitlimits sowie die Begrenzung paralleler Downloads. Die Anhänge stehen danach als Base64-Inhalt im Job.
+
+- **Der Worker lädt nie nach.** Der Download findet ausschließlich vor der Annahme statt. SMTP-Retries und manuelle Retries verwenden die gespeicherte Kopie, auch wenn die URL inzwischen abgelaufen ist. Ein Worker-Tick enthält dadurch keine ausgehenden Aufrufe an beliebige Hosts.
+- **Gepinnte Adresse (SSRF-Grenze).** Die URL und jedes Redirect-Ziel müssen HTTPS auf Port 443 ohne Zugangsdaten sein. Der Hostname wird aufgelöst, alle Antworten müssen öffentlich sein (nur globale Unicast-Adressen; ein verbotener Treffer verwirft den Hop), und die Verbindung geht an genau diese geprüfte Adresse, mit dem Hostnamen als SNI und für die Zertifikatsprüfung. Eine zweite Namensauflösung kann das Ziel nicht mehr ändern. Jeder Redirect durchläuft dieselbe Prüfung, erlaubt sind höchstens 3 je Anhang; Hosts, die nur über NAT64 (`64:ff9b::/96`) erreichbar sind, werden abgelehnt.
+- **Getrennt vom SMTP-Guard.** Diese Prüfung ist unabhängig von `assertSafeResolvedAddress()` in `service.ts`, das nur die SMTP-Ziele absichert. Beide Grenzen haben eigene Regeln und eigene Tests.
+- **Limits.** Maximal 10 Anhänge, 5 MiB je Datei und 20 MiB gesamt (Base64 und Downloads zusammen), eine gemeinsame Frist von 10 s je Anfrage, höchstens 4 gleichzeitige URL-Anfragen je Serverprozess und 2 je Anwendung. Ist die Kapazität erschöpft, antwortet die Route mit `429` und `Retry-After: 10`.
+- **Autorisierung.** Sie wird zu Beginn der Anfrage geprüft. Wird das Token während des Downloads widerrufen oder gelöscht, läuft die begonnene Anfrage zu Ende.
+- **Fehler.** `AttachmentDownloadError` trägt nur einen festen Code und den Anhang-Index, nie die URL, da sie vorsignierte Parameter enthalten kann. Antwort, Log und Fehlerprotokoll enthalten die URL deshalb nicht.
 
 ### Strukturierte Adressierung
 
