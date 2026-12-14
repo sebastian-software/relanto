@@ -627,7 +627,7 @@ describe.each([
       expect(processed.nextRetryAt).toBeUndefined();
       expect(readOutcomes(job.id)).toStrictEqual([
         { address: TO, role: "to", status: "uncertain" },
-        { address: CC, role: "cc", smtpCode: 450, status: "deferred" },
+        { address: CC, role: "cc", smtpCode: 450, status: "exhausted" },
         { address: BCC, role: "bcc", smtpCode: 550, status: "rejected" },
       ]);
     });

@@ -124,19 +124,19 @@ describe("openapi spec", () => {
     expect(regenerated).toStrictEqual(committed);
   });
 
-  it("declares a valid OpenAPI 3.1 document with all 27 operations", () => {
+  it("declares a valid OpenAPI 3.1 document with all 29 operations", () => {
     const document = buildOpenApiDocument();
 
     expect(document.openapi).toBe("3.1.1");
 
     const operationCount = operations.length;
-    expect(operationCount).toBe(27);
+    expect(operationCount).toBe(29);
 
     const specOperationCount = [...specMethodsByPath().values()].reduce(
       (sum, methods) => sum + methods.size,
       0,
     );
-    expect(specOperationCount).toBe(27);
+    expect(specOperationCount).toBe(29);
   });
 
   it("covers exactly the routes declared in routes.ts (both directions)", () => {

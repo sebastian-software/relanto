@@ -79,6 +79,7 @@ export function getQueueCounts(): Record<string, number> {
     processing: 0,
     queued: 0,
     retry_scheduled: 0,
+    scheduled: 0,
     sent: 0,
   };
 
@@ -95,6 +96,16 @@ export function getQueueCounts(): Record<string, number> {
     }
   }
 
+  // Noch nicht fällige Jobs stauen sich nicht und zählen deshalb getrennt von `queued`.
+  const notYetDue = database
+    .prepare(
+      "SELECT COUNT(*) AS count FROM mail_jobs WHERE status = 'queued' AND scheduled_at > ? AND deleted_at IS NULL",
+    )
+    .get(new Date().toISOString()) as { count: number };
+
+  counts.scheduled = notYetDue.count;
+  counts.queued -= notYetDue.count;
+
   return counts;
 }
 
@@ -105,7 +116,8 @@ export function getActivity(): {
   sent_last_hour: number;
 } {
   const database = getDatabase();
-  const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const now = new Date();
+  const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
 
   const lastSent = database
     .prepare(
@@ -125,11 +137,16 @@ export function getActivity(): {
     )
     .get(oneHourAgo) as { count: number };
 
+  // Ein geplanter Job wartet erst ab seiner Fälligkeit, nicht schon ab dem Anlegen.
   const oldestPending = database
     .prepare(
-      "SELECT created_at AS ts FROM mail_jobs WHERE status IN ('queued','paused','retry_scheduled') AND deleted_at IS NULL ORDER BY created_at ASC LIMIT 1",
+      `SELECT MIN(MAX(created_at, COALESCE(scheduled_at, created_at))) AS ts
+      FROM mail_jobs
+      WHERE status IN ('queued','paused','retry_scheduled')
+        AND deleted_at IS NULL
+        AND (scheduled_at IS NULL OR scheduled_at <= ?)`,
     )
-    .get() as undefined | { ts: null | string };
+    .get(now.toISOString()) as undefined | { ts: null | string };
 
   return {
     failed_last_hour: failedCount.count,

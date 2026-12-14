@@ -44,9 +44,9 @@ The API uses a deliberately mixed, pragmatic scheme rather than a strict REST ma
 
 - `GET` reads a resource or list and never changes state (`GET /api/v1/config`, `GET /api/v1/jobs`, `GET /api/v1/tokens/:tokenId`).
 - `POST` creates resources (`POST /api/v1/applications`, `POST /api/v1/configs`, `POST /api/v1/configs/:configId/tokens`) and is also the entry point for the token exchange (`POST /api/v1/token`) and mail send (`POST /api/v1/send`).
-- State transitions are modeled intentionally as RPC-style `POST` sub-actions on the resource rather than as field updates: `POST /api/v1/tokens/:tokenId/revoke`, `POST /api/v1/tokens/:tokenId/rotate`, `POST /api/v1/jobs/:jobId/pause`, `POST /api/v1/jobs/:jobId/resume`, `POST /api/v1/jobs/:jobId/retry`, `POST /api/v1/configs/:configId/validate`.
+- State transitions are modeled intentionally as RPC-style `POST` sub-actions on the resource rather than as field updates: `POST /api/v1/tokens/:tokenId/revoke`, `POST /api/v1/tokens/:tokenId/rotate`, `POST /api/v1/jobs/:jobId/pause`, `POST /api/v1/jobs/:jobId/resume`, `POST /api/v1/jobs/:jobId/retry`, `POST /api/v1/jobs/:jobId/cancel`, `POST /api/v1/configs/:configId/validate`.
 - `PUT` replaces a full resource representation (`PUT /api/v1/configs/:configId` takes the complete config body).
-- `PATCH` updates a single sub-field of a resource (`PATCH /api/v1/tokens/:tokenId/scopes` updates only the scope set).
+- `PATCH` updates a single sub-field of a resource (`PATCH /api/v1/tokens/:tokenId/scopes` updates only the scope set, `PATCH /api/v1/jobs/:jobId/schedule` moves only the scheduled delivery time).
 - `DELETE` removes a resource (`DELETE /api/v1/jobs/:jobId`, `DELETE /api/v1/tokens/:tokenId`).
 
 Calling a route with an unsupported method returns `405` with an `Allow` header listing the accepted methods.
@@ -71,7 +71,7 @@ Client rules for this auth flow:
 
 ## Important scopes
 
-- `send`: enqueue or directly send mail
+- `send`: enqueue or directly send mail, and change the delivery time of or cancel the application's own pending scheduled jobs (`PATCH /api/v1/jobs/:jobId/schedule`, `POST /api/v1/jobs/:jobId/cancel`)
 - `readStatus`: read job status metadata
 - `readConfig`: read the current application SMTP config without username or secrets
 - `validate`: validate SMTP configuration
@@ -137,8 +137,21 @@ Request body fields:
 - `from` (optional, string, email) — sender address. If omitted, Relanto uses the SMTP config's `defaultFromAddress`. Must be a syntactically valid email.
 - `headers` (optional, `Record<string, string>`) — extra mail headers. Default: `{}`. The map's keys and values are passed through verbatim; the header names are case-insensitive in SMTP. On structured requests (a `to` array, or any of `cc`, `bcc`, `replyTo` present) header names must be valid RFC 5322 field names and must not be `To`, `Cc`, `Bcc`, `Reply-To` or `Resent-*` (any case); such a request is rejected with `400` before anything is stored.
 - `attachments` (optional, array) — up to `10` items. Default: `[]`. Each entry uses the attachment object below. Base64 and URL entries can be mixed in one request.
-- `idempotencyKey` (optional, string) — opaque key, max `255` characters. If supplied, a second `POST /api/v1/send` for the same `(applicationId, idempotencyKey)` while the original job is alive does not create another job: Relanto returns the existing job (same `jobId`) instead, and URL attachments are not downloaded again. The repeated request body is not compared with the stored job. Reusing the key after the previous job is deleted is allowed. See "Idempotency".
+- `idempotencyKey` (optional, string) — opaque key, max `255` characters. If supplied, a second `POST /api/v1/send` for the same `(applicationId, idempotencyKey)` while the original job is alive does not create another job: Relanto returns the existing job (same `jobId`) instead, and URL attachments are not downloaded again. The repeated request body is not compared with the stored job. Reusing the key after the previous job is deleted or cancelled is allowed. See "Idempotency".
 - `deliveryMode` (optional, string) — `"queued"` or `"direct"`. Default: `"queued"`. With `"queued"`, the API accepts the job and returns immediately. With `"direct"`, the API waits for the SMTP attempt and returns the final status.
+- `scheduledAt` (optional, string) — earliest delivery time. Only valid with `deliveryMode` `"queued"` (or the default); see "Scheduled delivery" below.
+
+Scheduled delivery (`scheduledAt`):
+
+- Format: RFC 3339 date-time with an explicit time zone, either `Z` or a numeric UTC offset such as `+02:00`, e.g. `2026-12-24T08:00:00+01:00`. Up to three fractional digits are accepted; lowercase `t` and `z` are accepted. Rejected: a missing zone, the offset `-00:00`, leap seconds (`:60`), an invalid calendar date, more than three fractional digits, and an explicit `null` (omit the field for an unscheduled send).
+- Relanto normalizes the value to UTC with millisecond precision (`2026-12-24T07:00:00.000Z`) and returns that form as `scheduledAt` in status responses. Two offsets that denote the same instant are stored identically.
+- A time at or before the current time is valid: the job goes through the queue and is eligible immediately.
+- A time more than 365 days after the current time is rejected with `400`.
+- `scheduledAt` combined with `deliveryMode: "direct"` is rejected with `400` (`issues[].path` is `["scheduledAt"]`); no job is created.
+- `scheduledAt` is the earliest delivery time, not a guarantee. Actual delivery depends on worker availability and can be later than the scheduled time.
+- The schedule is stored persistently and survives a restart. While the job is not yet due, it stays in status `queued` and the worker does not claim it.
+- The send response is unchanged (`ok`, `jobId`, `status: "queued"`, `acceptedAt`) and does not echo `scheduledAt`; read it from the status endpoints.
+- To change or cancel the schedule, use `PATCH /api/v1/jobs/:jobId/schedule` or `POST /api/v1/jobs/:jobId/cancel`. A repeated send with the same `idempotencyKey` never changes the schedule.
 
 Attachment fields (each entry under `attachments`):
 
@@ -260,7 +273,8 @@ Important response behavior:
 - For a structured request in queued mode, HTTP `200` only acknowledges admission of the job. The response has no `recipientOutcomes`; read them from the delivery-status endpoints.
 - `recipientOutcomes` states what the SMTP relay did with each recipient. Relay acceptance is not delivery to the mailbox: a later bounce or spam decision is not tracked.
 - The send rate limit counts requests per application, not recipients. One request with 100 recipients costs the same as one with a single recipient.
-- Common error codes: `400` for validation, `403` if a system-admin session calls this endpoint, `409` for a non-successful direct send, `413` for oversized attachments, `429` for an exhausted send quota or too many concurrent attachment downloads, `502`/`504` for attachment URLs that cannot be retrieved in time.
+- A `direct` request whose `idempotencyKey` matches an existing scheduled job never sends inline, not even after the scheduled time has passed. For a job with a single string `to` it returns the existing job with HTTP `200` if that job is already `sent`, otherwise HTTP `409` (`ok: false`). A structured job is answered from the stored job like every structured replay (see "Idempotency"). Only the worker delivers scheduled jobs.
+- Common error codes: `400` for validation (including an invalid `scheduledAt` or `scheduledAt` with `direct`), `403` if a system-admin session calls this endpoint, `409` for a non-successful direct send, `413` for oversized attachments, `429` for an exhausted send quota or too many concurrent attachment downloads, `502`/`504` for attachment URLs that cannot be retrieved in time.
 
 ## Endpoint: Read application SMTP config
 
@@ -355,6 +369,7 @@ Response on success (HTTP `200`):
 Important response behavior:
 
 - The status view never returns `html`, `text`, full attachment payloads, or extra headers. Only filename, content type, content disposition, and optional `cid` are exposed per attachment.
+- `scheduledAt` (normalized UTC with milliseconds, e.g. `2026-12-24T07:00:00.000Z`) is present only for jobs submitted with a schedule and absent otherwise. It shows the current value after a reschedule and stays set after the time has passed.
 - `lastError`, `errorCategory`, `errorCode`, `errorPermanent`, `providerResponseCode`, `providerMessageId`, and `nextRetryAt` are present when the job has progressed through retry/failure handling and have not been redacted by retention.
 - Jobs that have been deleted (`deletedAt` set) are filtered out of the list.
 - `to` shows one address. For a structured job it is the first `to` address; `cc`, `bcc`, `replyTo` and the per-recipient outcomes are not part of the job views. Use the delivery-status endpoints for the outcomes.
@@ -380,7 +395,7 @@ Response on success (HTTP `200`):
 }
 ```
 
-The `job` object follows the same redacted shape as items in the list endpoint above.
+The `job` object follows the same redacted shape as items in the list endpoint above, including `scheduledAt` for scheduled jobs.
 
 Error codes:
 
@@ -411,6 +426,23 @@ Response on pending/queued job (HTTP `200`):
     "terminal": false,
     "retryCount": 0,
     "updatedAt": "2026-06-05T08:12:33.000Z"
+  }
+}
+```
+
+Response on a queued job with a schedule (HTTP `200`) additionally carries `scheduledAt`:
+
+```json
+{
+  "ok": true,
+  "status": {
+    "jobId": "job_…",
+    "deliveryStatus": "queued",
+    "jobStatus": "queued",
+    "terminal": false,
+    "retryCount": 0,
+    "scheduledAt": "2026-12-24T07:00:00.000Z",
+    "updatedAt": "2026-12-14T08:12:33.000Z"
   }
 }
 ```
@@ -515,8 +547,9 @@ Important response behavior:
 - `recipientOutcomes` is present only for structured jobs (sent with a `to` array, `cc`, `bcc` or `replyTo`). It lists every envelope recipient with `address`, `role` (`to`, `cc` or `bcc`), `status` and, for a refusal or deferral, the numeric `smtpCode`. It includes blind-copy recipients, so it is only returned to callers that may read the job under the normal ownership rules. The list is omitted when the stored recipient data is unreadable.
 - Recipient `status` values: `pending` (not decided yet), `accepted` (the relay took the message; never sent to again), `deferred` (temporarily refused, retried automatically), `rejected` (permanently refused; a `552` reply is `deferred` instead when the relay admitted other recipients in the same attempt, because it then usually signals a recipient limit), `uncertain` (the relay may have accepted the message but its final reply is missing), `exhausted` (the automatic attempts ended without a permanent refusal of this recipient; for example when the attempt failed before the relay answered for the recipient, such an entry has no `smtpCode`).
 - `deliveryStatus: "delivered"` means that the relay accepted every recipient. For a structured job with `failed` status and at least one accepted recipient the status is `permanently_failed`, never `bounced` or `rejected`. `providerResponseCode` is set only when no recipient was accepted and all recipients share one SMTP code.
-- `delivery_uncertain` on a structured job never leaves that state automatically: a late result of the interrupted attempt is merged into `recipientOutcomes`, and the job becomes `sent` only if the merge leaves every recipient `accepted`.
+- `delivery_uncertain` on a structured job never leaves that state automatically: a late result of the interrupted attempt is merged into `recipientOutcomes`, and the job becomes `sent` only if the merge leaves every recipient `accepted`. Recipients still `pending` or `deferred` become `exhausted` (their `smtpCode` is kept), because no automatic attempt follows.
 - `deliveryStatus` uses a client-facing model: `queued`, `processing`, `retrying`, `delivered`, `bounced`, `rejected`, `permanently_failed`, `cancelled`, `unknown`, `expired`.
+- `scheduledAt` is present only for jobs submitted with a schedule and shows the current normalized value, also after a reschedule. A job waiting for its scheduled time reports `deliveryStatus: "queued"`; compare `scheduledAt` with the current time to tell waiting from delayed. It is absent for unscheduled and unknown jobs. A cancelled job is soft-deleted and reported as `unknown`.
 - `terminal` is `false` for `queued`, `processing`, and `retrying`; it is `true` for all final success, failure, cancelled, unknown, or expired states. Exception: a `permanently_failed` result with `errorCode: "handoff_interrupted"` (job status `delivery_uncertain`) is reported as `terminal: true` but can still become `delivered` when a late send result arrives, so clients should keep polling such a job for a while instead of treating it as final.
 - Unknown, deleted, and retention-purged jobs are intentionally represented as `unknown` with `failureCategory: "expired_or_unknown"` because purged jobs no longer have tombstone data.
 - Job status remains queryable only while the job row is retained. The exact window depends on the token retention policy captured when the job was created: `retainSentJobsDays`, `retainFailedJobsDays`, and `retainErrorDetailsDays`. After purge, the API can no longer distinguish an expired job from a never-known `jobId`.
@@ -558,6 +591,7 @@ Important response behavior:
 - This endpoint is for polling locally known `jobId`s. It does not list failed jobs for an account, customer, application, or SMTP config.
 - Each entry of a structured job carries its own `recipientOutcomes`, exactly as in the single-job endpoint.
 - Batches above `50` entries are rejected with `400`.
+- Each status object carries `scheduledAt` under the same rules as the single delivery-status endpoint.
 - Repeated polling of the same batch is safe and idempotent.
 
 ## Endpoint: Delete job
@@ -583,6 +617,88 @@ Important behavior:
 - Jobs in status `processing` cannot be deleted (`409 Processing jobs cannot be deleted`).
 - Jobs in status `sent` cannot be deleted (`409 Sent jobs cannot be deleted`).
 - A successful delete sets `deletedAt` and transitions the job to `cancelled`; the same `idempotencyKey` may then be reused for a fresh send. For a structured job the stored addressing and recipient outcomes are cleared as well.
+- The delete is a conditional write: a job the worker claims first is not deleted and the request returns `409 Processing jobs cannot be deleted`.
+- This administrative delete keeps the stored message content (HTML, text, headers, attachments). To clear the content of a scheduled job, the owning application uses `POST /api/v1/jobs/:jobId/cancel` instead.
+
+## Endpoint: Reschedule job
+
+- `PATCH /api/v1/jobs/:jobId/schedule`
+
+Expected token scope: `send`. Only application tokens of the owning application can use this endpoint. System-admin sessions and application-admin tokens are rejected with `403`. A job from another application and a dashboard test job also return `403`.
+
+Path parameter:
+
+- `jobId` (required, string) — the job identifier returned by `POST /api/v1/send`.
+
+Request body fields:
+
+- `scheduledAt` (required, string) — the new earliest delivery time. Same format, normalization and 365-day limit as `scheduledAt` on `POST /api/v1/send`. `null` is rejected.
+
+Request example:
+
+```json
+{ "scheduledAt": "2026-12-24T08:00:00+01:00" }
+```
+
+Response on success (HTTP `200`):
+
+```json
+{ "ok": true, "jobId": "job_…", "scheduledAt": "2026-12-24T07:00:00.000Z" }
+```
+
+The response contains only the job ID and the normalized time. Read the job status with `readStatus` for more.
+
+Important behavior:
+
+- Only jobs that were submitted with a schedule and are in status `queued`, `paused`, or `retry_scheduled` can be rescheduled. This also holds after the old scheduled time has passed, as long as the worker has not claimed the job. Status, message content, retry state and `idempotencyKey` stay unchanged.
+- The change is a conditional write. If the worker claims the job first, the request fails with `409` and nothing is changed.
+- Sending now: send a `PATCH` with the current time. A past timestamp works too, but the `/metrics` field `oldest_pending_at` then counts the job as waiting since that time or its creation, whichever is later. The job stays in the queue and becomes eligible immediately; the worker still delivers it asynchronously.
+- A job in `retry_scheduled` additionally waits for its `nextRetryAt`; the new `scheduledAt` does not shorten the retry backoff.
+
+Errors:
+
+- `400` for a missing, `null` or invalid `scheduledAt`, or a time more than 365 days ahead.
+- `403` for a system-admin session, a token without `send`, a foreign job, or a dashboard test job.
+- `404` if the job does not exist or has been deleted.
+- `405` for any method other than `PATCH` (the `Allow` header lists `PATCH`).
+- `409 Job has no schedule` for a job submitted without `scheduledAt`.
+- `409 Only pending scheduled jobs can be rescheduled or cancelled` for a job that is processing, sent, failed or uncertain, or that the worker claimed first.
+
+## Endpoint: Cancel scheduled job
+
+- `POST /api/v1/jobs/:jobId/cancel`
+
+Expected token scope: `send`. Same access rules as the reschedule endpoint: only application tokens of the owning application; system-admin sessions, application-admin tokens, foreign jobs and dashboard test jobs return `403`.
+
+Path parameter:
+
+- `jobId` (required, string) — the job identifier returned by `POST /api/v1/send`.
+
+Request body: none.
+
+Response on success (HTTP `200`):
+
+```json
+{ "ok": true }
+```
+
+Important behavior:
+
+- Only jobs that were submitted with a schedule and are in status `queued`, `paused`, or `retry_scheduled` can be cancelled. The job is soft-deleted (`deletedAt` set, status `cancelled`) and no further delivery attempt is made.
+- The same write clears `html`, `text`, custom headers and attachments of the job and releases its `idempotencyKey`, so a new send with the same key creates a new job. Metadata (including recipient, subject and the error text of an earlier failed attempt) and audit history are kept. For a structured job the stored addressing and recipient outcomes are cleared, as with the administrative delete. Afterwards the job is hidden from `GET /api/v1/jobs/:jobId` and reported as `unknown` by the delivery-status endpoints.
+- This differs from the administrative `DELETE /api/v1/jobs/:jobId`, which keeps the message content.
+- A job the worker claims first is not cancelled and the request fails with `409`.
+- Cancelling cannot be undone. To only postpone a mail, use `PATCH /api/v1/jobs/:jobId/schedule`.
+
+Errors:
+
+- `403` for a system-admin session, a token without `send`, a foreign job, or a dashboard test job.
+- `404` if the job does not exist or has been deleted. Repeating a successful cancel also returns `404`.
+- `405` for any method other than `POST` (the `Allow` header lists `POST`).
+- `409 Job has no schedule` for a job submitted without `scheduledAt`.
+- `409 Only pending scheduled jobs can be rescheduled or cancelled` for a job that is processing, sent, failed or uncertain, or that the worker claimed first.
+
+Token revocation does not stop scheduled jobs. Pending jobs that a revoked token created stay in the queue and are delivered at their scheduled time. After revoking a token, review the pending jobs of its application (`GET /api/v1/jobs?status=queued`, `paused`, `retry_scheduled`; compare `scheduledAt`) and cancel the ones that must not go out, using a still valid `send` token of the same application or `DELETE /api/v1/jobs/:jobId` with `manageApplications`.
 
 ## Endpoint: Pause job
 
@@ -606,6 +722,8 @@ Errors:
 
 - `409 Only pending jobs can be paused` if the job is not in a pausable state.
 
+A paused scheduled job keeps its `scheduledAt`.
+
 ## Endpoint: Resume job
 
 - `POST /api/v1/jobs/:jobId/resume`
@@ -627,6 +745,8 @@ Response on success (HTTP `200`):
 Errors:
 
 - `409 Only paused jobs can be resumed`.
+
+Resuming a scheduled job keeps its `scheduledAt`: the job returns to `queued` and is still not delivered before that time.
 
 ## Endpoint: Retry job
 
@@ -1130,7 +1250,7 @@ Retries:
 
 - Automatic retries (exponential backoff, at most 5 attempts) only cover `pending` and `deferred` recipients. `rejected` recipients are not retried automatically. A job with an `uncertain` recipient is never retried automatically. When the attempts run out, the remaining recipients become `exhausted` and the job ends as `failed`.
 - A manual retry (`POST /api/v1/jobs/:jobId/retry`) also covers `rejected`, `uncertain` and `exhausted` recipients. It can send a duplicate to every `uncertain` recipient, because the relay may already have accepted the message. Decide per recipient before you retry.
-- If the process is interrupted during the SMTP handoff, or the final reply to the message is missing, the recipients of that attempt become `uncertain` and the job becomes `delivery_uncertain` with `errorCode: "handoff_interrupted"`. A late result of that attempt is merged into the recipients; the job becomes `sent` only if all recipients end up `accepted`, otherwise it stays `delivery_uncertain` without an automatic retry.
+- If the process is interrupted during the SMTP handoff, or the final reply to the message is missing, the recipients of that attempt become `uncertain` and the job becomes `delivery_uncertain` with `errorCode: "handoff_interrupted"`; recipients still `pending` or `deferred` become `exhausted`, because no automatic retry follows. A late result of that attempt is merged into the recipients; the job becomes `sent` only if all recipients end up `accepted`, otherwise it stays `delivery_uncertain` without an automatic retry.
 
 Privacy:
 
@@ -1157,7 +1277,7 @@ All API endpoints return JSON error responses.
 
 Status code semantics:
 
-- `400`: invalid payload or unsupported request shape (Zod validation, malformed JSON, missing `applicationId` etc.).
+- `400`: invalid payload or unsupported request shape (Zod validation, malformed JSON, missing `applicationId`, invalid `scheduledAt` etc.).
 - `401`: missing or invalid authentication (no bearer, expired JWT, wrong `client_secret`).
 - `403`: scope or ownership violation (including a valid token that lacks the required scope at the auth boundary), or a system-admin session calling an endpoint that requires an application token.
 - `404`: unknown resource (`Job not found`, `Token not found`, `SMTP config not found`, `Application not found`).
@@ -1198,20 +1318,22 @@ Do not treat `200` alone as sufficient proof of successful mail delivery unless 
 
 The `status` field on jobs (and the `GET /api/v1/jobs?status=…` filter) uses the following values:
 
-- `queued` — accepted, waiting for the worker to pick it up.
+- `queued` — accepted, waiting for the worker to pick it up. With `scheduledAt` set, the worker picks it up at or after that time.
 - `processing` — currently being delivered by the worker.
 - `paused` — held back from delivery by an operator or admin call. Resume to put it back in `queued`.
 - `retry_scheduled` — failed once and waiting for the next retry attempt. `nextRetryAt` shows the scheduled time.
 - `sent` — delivery attempt was accepted by the SMTP server. For a structured job every recipient was accepted by the relay. This is not proof of mailbox delivery.
 - `failed` — delivery failed permanently or no further retries are scheduled. `errorCategory`, `errorPermanent`, and `lastError` describe the cause. For a structured job some recipients may have been accepted; check `recipientOutcomes` in the delivery status. A structured job whose automatic attempts run out ends here, not in `delivery_uncertain`. A job whose stored recipient data is unreadable also ends here with `errorCode: "recipient_data_unreadable"` without any send.
 - `delivery_uncertain` — the final delivery outcome is unknown. It is set after the automatic retry threshold is reached (5 retryable failures) or when a recovery path (startup reclaim or processing-timeout reaper) finds an interrupted SMTP handoff, in which case `errorCode` is `"handoff_interrupted"`, `errorCategory` is `unknown`, `errorPermanent` is `false`, and the message may already have been delivered. The delivery-status API reports it as `deliveryStatus: "permanently_failed"` with `failureCategory: "delivery_uncertain"`. A late send result can still move such a job to `sent` (`delivered`). On a structured job this happens only if the late result leaves every recipient accepted; otherwise the job stays `delivery_uncertain` and never retries automatically. On a structured job the state is also set when the relay did not confirm the outcome for a recipient, for example after a lost final reply to the message. A manual retry (`POST /api/v1/jobs/:jobId/retry`) is allowed and may send a duplicate. Treat as a soft failure until a retry succeeds. The interrupted-handoff detection covers process crashes, OOM kills, and graceful-shutdown drain timeouts; after an OS crash or power loss one duplicate can still occur.
-- `cancelled` — the job was deleted before delivery finished. Idempotency keys can be reused.
+- `cancelled` — the job was deleted or, for a scheduled job, cancelled before delivery finished. Idempotency keys can be reused.
 
 ## Queue semantics
 
 Queued delivery creates a job and returns immediately.
 
 Direct delivery still works through the same job model, but the API waits for the job result in the same request. For a structured request, HTTP `200` in queued mode only means admission; in direct mode it means that at least one recipient was accepted by the relay.
+
+Scheduled delivery uses the same queue: a job with `scheduledAt` is a normal `queued` job that the worker does not claim before that time. Pending scheduled jobs outlive the token that created them; revoking a token does not cancel them.
 
 Useful status values include `queued`, `processing`, `paused`, `retry_scheduled`, `sent`, `failed`, `delivery_uncertain`, `cancelled` (see above for details).
 
@@ -1221,9 +1343,11 @@ Useful status values include `queued`, `processing`, `paused`, `retry_scheduled`
 
 - Keys are scoped to `(applicationId, idempotencyKey)`.
 - A second send with the same key while the original job exists is not rejected and does not create a job or download URL attachments again: the response describes the existing job (same `jobId`). The repeated body is not compared with the stored job.
+- A replay never changes the schedule. The existing job keeps its current `scheduledAt`, also after a `PATCH /api/v1/jobs/:jobId/schedule`, and also when the replay carries a different valid `scheduledAt` or none (an invalid value is rejected with `400` before the lookup). Change the schedule only through `PATCH`.
 - For a structured job (see "Multiple recipients, outcomes and retries") a replay never starts a delivery attempt. It answers from the stored job and ignores a different `deliveryMode` or addressing in the repeated request, so a caller can safely repeat a request after a timeout and then read `recipientOutcomes`.
-- For a scalar job, a replay with `deliveryMode: "direct"` may trigger the delivery of the existing job if it is `queued` or due for a retry.
-- After the original job is deleted (`DELETE /api/v1/jobs/:jobId` or retention purge), the key may be reused for a fresh send.
+- For a scalar job, a replay with `deliveryMode: "direct"` may trigger the delivery of the existing job if it is `queued` or due for a retry, unless the job is scheduled.
+- A `direct` replay that matches a scheduled scalar job never sends inline: HTTP `200` if the job is already `sent`, otherwise HTTP `409`. This also holds after the scheduled time has passed.
+- After the original job is deleted (`DELETE /api/v1/jobs/:jobId`), cancelled (`POST /api/v1/jobs/:jobId/cancel`) or purged by retention, the key may be reused for a fresh send.
 - The key is opaque, max `255` characters, trimmed before storage. Choose a value that uniquely identifies the business-level action you are protecting against duplicates.
 
 ## Frontend note
