@@ -12,6 +12,7 @@ import {
   enqueueMail,
   getJob,
   processDueJobs,
+  processJob,
   resetSmtpTestDependencies,
   runRetention,
   setSmtpTestDependencies,
@@ -73,6 +74,69 @@ function createSendMailInput(overrides = {}) {
     to: "recipient@example.com",
     ...overrides,
   };
+}
+
+const HTML_ONLY_MAIL = `Preview text before the document
+<html>
+<head><title>Hidden document title</title><style>.cta { color: red; }</style></head>
+Text before the body
+<body>
+<h1>Welcome Aboard</h1>
+<p>Fish &amp; chips are ready.<br>Second line of the first paragraph.</p>
+<p>Read <a href="https://example.com/offer">the offer</a> today.</p>
+<ul><li>Apples</li><li>Oranges</li></ul>
+<table><tr><td>A</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></table>
+<img src="https://example.com/pixel.gif" width="1" height="1" alt="">
+<a href="https://example.com/shop"><img src="https://example.com/banner.png" alt="Summer banner"></a>
+<a href="https://example.com/no-alt"><img src="https://example.com/button.png"></a>
+<a href="mailto:help@example.com">Write to us</a>
+<p hidden>Hidden paragraph</p>
+<script>trackOpen("secret-script");</script>
+</body>
+</html>`;
+
+function expectDerivedText(text) {
+  const lines = text.split("\n").map((line) => line.trim());
+  const lineWith = (fragment) => lines.findIndex((line) => line.includes(fragment));
+
+  // Heading case, entity decoding and content outside the body are kept.
+  expect(text).toContain("Preview text before the document");
+  expect(text).toContain("Text before the body");
+  expect(text).toContain("Welcome Aboard");
+  expect(text).toContain("Fish & chips are ready.");
+
+  // The line break stays within a paragraph, whereas paragraphs are separated by a blank line.
+  expect(lineWith("Second line of the first paragraph.")).toBe(
+    lineWith("Fish & chips are ready.") + 1,
+  );
+  expect(text).toMatch(/Second line of the first paragraph\.\n\s*\n\s*Read the offer/u);
+  expect(text).toContain("the offer [https://example.com/offer]");
+
+  // List items are on separate lines.
+  expect(lineWith("Apples")).toBeGreaterThan(-1);
+  expect(lineWith("Oranges")).toBe(lineWith("Apples") + 1);
+
+  // Cells are separated by whitespace and rows by line breaks.
+  expect(lines).toContain("A B");
+  expect(lineWith("C D")).toBe(lineWith("A B") + 1);
+
+  // Images contribute alt text only; a linked image without alt keeps its target.
+  expect(text).toContain("Summer banner [https://example.com/shop]");
+  expect(text).toContain("https://example.com/no-alt");
+  expect(text).toContain("Write to us [mailto:help@example.com]");
+  expect(text).not.toMatch(/\.(?:gif|png)/u);
+
+  expect(text).not.toContain("Hidden document title");
+  expect(text).not.toContain("Hidden paragraph");
+  expect(text).not.toContain("color: red");
+  expect(text).not.toContain("secret-script");
+}
+
+function useRecordingTransport(sendMail) {
+  setSmtpTestDependencies({
+    createMailerTransport: vi.fn(() => ({ close: vi.fn(), sendMail })),
+    lookupSmtpHost: vi.fn().mockResolvedValue([{ address: "8.8.8.8", family: 4 }]),
+  });
 }
 
 function jobEvents(jobId) {
@@ -308,5 +372,73 @@ describe("worker loop", () => {
     expect(jobEvents(secondJob.id).filter((event) => event.status === "processing")).toHaveLength(
       0,
     );
+  });
+  describe("HTML-only mail", () => {
+    it("sends the derived text and the original HTML for queued delivery", async () => {
+      const { authToken } = createFixture();
+      const sendMail = vi.fn().mockResolvedValue({ messageId: "provider-msg-2" });
+      useRecordingTransport(sendMail);
+      const job = enqueueMail(
+        authToken,
+        createSendMailInput({ html: HTML_ONLY_MAIL, text: undefined }),
+        "queued",
+      );
+
+      await processDueJobs();
+
+      expect(getJob(job.id).status).toBe("sent");
+      expect(sendMail).toHaveBeenCalledTimes(1);
+      const [message] = sendMail.mock.calls[0];
+      expect(message.html).toBe(HTML_ONLY_MAIL);
+      expect(message.text).toBe(job.text);
+      expectDerivedText(message.text);
+    });
+
+    it("sends the derived text and the original HTML for direct delivery", async () => {
+      const { authToken } = createFixture();
+      const sendMail = vi.fn().mockResolvedValue({ messageId: "provider-msg-3" });
+      useRecordingTransport(sendMail);
+      const job = enqueueMail(
+        authToken,
+        createSendMailInput({ html: HTML_ONLY_MAIL, text: undefined }),
+        "direct",
+      );
+
+      await expect(processJob(job.id)).resolves.toMatchObject({ status: "sent" });
+
+      const [message] = sendMail.mock.calls[0];
+      expect(message.html).toBe(HTML_ONLY_MAIL);
+      expect(message.text).toBe(job.text);
+      expectDerivedText(message.text);
+    });
+
+    it("sends the same stored text on a retry", async () => {
+      const { authToken } = createFixture();
+      const sendMail = vi
+        .fn()
+        .mockRejectedValueOnce(
+          Object.assign(new Error("Connection timeout"), { code: "ETIMEDOUT" }),
+        )
+        .mockResolvedValue({ messageId: "provider-msg-4" });
+      useRecordingTransport(sendMail);
+      const job = enqueueMail(
+        authToken,
+        createSendMailInput({ html: HTML_ONLY_MAIL, text: undefined }),
+        "queued",
+      );
+
+      await processJob(job.id);
+      expect(getJob(job.id).status).toBe("retry_scheduled");
+
+      getDatabase()
+        .prepare("UPDATE mail_jobs SET next_retry_at = ? WHERE id = ?")
+        .run("2000-01-01T00:00:00.000Z", job.id);
+      await processDueJobs();
+
+      expect(getJob(job.id).status).toBe("sent");
+      expect(sendMail).toHaveBeenCalledTimes(2);
+      expect(sendMail.mock.calls[1][0].text).toBe(sendMail.mock.calls[0][0].text);
+      expect(sendMail.mock.calls[1][0].text).toBe(job.text);
+    });
   });
 });

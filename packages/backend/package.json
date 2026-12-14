@@ -10,6 +10,7 @@
     "src/dashboard-setup.ts",
     "src/db.ts",
     "src/env.ts",
+    "src/html-to-plain-text.ts",
     "src/index.ts",
     "src/metrics.ts",
     "src/openapi/generate.ts",
@@ -37,11 +38,14 @@
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
+    "html-to-text": "^10.0.1",
+    "htmlparser2": "^10.1.0",
     "nodemailer": "^10.6.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
+    "@types/html-to-text": "^9.0.4",
     "@types/node": "^26.6.11",
     "@types/nodemailer": "^8.0.2",
     "@typescript/native": "npm:typescript@^7.0.2",

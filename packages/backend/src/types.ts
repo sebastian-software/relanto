@@ -265,6 +265,15 @@ export const listApiFailuresFilterSchema = z.object({
   toTimestamp: optionalString("toTimestamp").optional(),
 });
 
+const TEXT_NONEMPTY_MESSAGE = "text must be a nonempty string or be omitted";
+
+// Shared by supplied and derived text so that stored jobs meet one contract.
+export const mailTextSchema = z
+  .string({ error: TEXT_NONEMPTY_MESSAGE })
+  .trim()
+  .min(1, TEXT_NONEMPTY_MESSAGE)
+  .max(MAX_TEXT_LENGTH, `Text body must not exceed ${MAX_TEXT_LENGTH} characters`);
+
 export const sendMailInputSchema = z
   .object({
     attachments: z
@@ -294,10 +303,11 @@ export const sendMailInputSchema = z
       .optional(),
     messageId: headerSafeString("messageId"),
     subject: headerSafeString("subject"),
-    text: requiredString("text").max(
-      MAX_TEXT_LENGTH,
-      `Text body must not exceed ${MAX_TEXT_LENGTH} characters`,
-    ),
+    text: mailTextSchema
+      .optional()
+      .describe(
+        "Plain-text body. When omitted, it is generated from `html`. The request fails with HTTP 400 if no valid text can be generated; supply `text` in that case.",
+      ),
     to: emailAddressSchema,
   })
   .superRefine((value, context) => {
@@ -344,6 +354,7 @@ export type CreateApplicationTokenInput = z.infer<typeof createApplicationTokenI
 export type UpdateTokenScopesInput = z.infer<typeof updateTokenScopesInputSchema>;
 export type IssueClientAccessTokenInput = z.infer<typeof issueClientAccessTokenInputSchema>;
 export type SendMailInput = z.infer<typeof sendMailInputSchema>;
+export type ResolvedSendMailInput = SendMailInput & { from: string; text: string };
 
 export type ApplicationAdmin = {
   createdAt: string;

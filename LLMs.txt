@@ -130,11 +130,11 @@ Request body fields:
 - `to` (required, string) — recipient address. Passed through to the SMTP transport, which accepts a single address or a comma-separated list of RFC 5322 addresses.
 - `subject` (required, string) — RFC 5322 subject header.
 - `html` (required, string) — HTML body, max `200000` characters after trimming.
-- `text` (required, string) — plain-text body, max `100000` characters after trimming.
+- `text` (optional, string) — plain-text body, max `100000` characters after trimming. If omitted, Relanto derives it from `html` when the job is created and stores it, so every delivery attempt sends the same text. A supplied `text` always wins over derivation. An explicit `null`, an empty string, a whitespace-only string, or a value over `100000` characters is rejected with HTTP `400` at path `text`; omit the field instead of sending an empty value. Derivation fails with HTTP `400` at path `text` when `html` has no readable content, the derived text exceeds `100000` characters, `html` nests deeper than `256` elements, or the HTML cannot be processed. In that case, send the request again with an explicit `text`.
 - `from` (optional, string, email) — sender address. If omitted, Relanto uses the SMTP config's `defaultFromAddress`. Must be a syntactically valid email.
 - `headers` (optional, `Record<string, string>`) — extra mail headers. Default: `{}`. The map's keys and values are passed through verbatim; the header names are case-insensitive in SMTP.
 - `attachments` (optional, array) — up to `10` items. Default: `[]`. Each entry uses the attachment object below.
-- `idempotencyKey` (optional, string) — opaque key, max `255` characters. If supplied, Relanto rejects a second `POST /api/v1/send` for the same `(applicationId, idempotencyKey)` while the original job is alive. Reusing the key after the previous job is deleted is allowed.
+- `idempotencyKey` (optional, string) — opaque key, max `255` characters. If supplied, a repeated `POST /api/v1/send` for the same `(applicationId, idempotencyKey)` while the original job is alive creates no new job and returns the original job's `jobId` and status; the content of the repeated request is not compared. The job keeps the `text` stored when it was created; the repeated request does not change it. Reusing the key after the previous job is deleted is allowed.
 - `deliveryMode` (optional, string) — `"queued"` or `"direct"`. Default: `"queued"`. With `"queued"`, the API accepts the job and returns immediately. With `"direct"`, the API waits for the SMTP attempt and returns the final status.
 
 Attachment fields (each entry under `attachments`):
@@ -183,7 +183,8 @@ Response on direct send that did not end in `sent` (HTTP `409`):
 Important request behavior:
 
 - `from` is the only address that is server-side email-validated.
-- Bodies must be present in both `html` and `text`; multipart parts are derived from the values.
+- `html` is required. `text` is optional: when omitted, the plain-text part is derived from `html` (see the `text` field). Multipart parts are built from the stored values.
+- Derived text keeps paragraph and line breaks. Links appear as `Label [target]`; a link whose label equals its target appears once, a link without a readable label (for example an image without `alt`) appears as its bare target, and the target of a fragment-only link (`href="#…"`) is omitted. List items keep their markers, and images contribute only their `alt` text, never the image source. Hidden elements, scripts, styles and the document title are omitted.
 - A direct send returns inside the same request. Use it sparingly because it ties up the calling thread for the duration of the SMTP attempt.
 
 Important response behavior:
@@ -1012,7 +1013,7 @@ Errors:
 Relanto enforces server-side limits before persisting a job:
 
 - HTML body: max `200000` characters
-- Text body: max `100000` characters
+- Text body: max `100000` characters, supplied or derived from `html` (see the `text` field)
 - Attachments: max `10`
 - Single attachment size: max `5 MiB` decoded
 - Total decoded attachment size: max `20 MiB`
@@ -1086,7 +1087,7 @@ Useful status values include `queued`, `processing`, `paused`, `retry_scheduled`
 `POST /api/v1/send` honors an optional `idempotencyKey`:
 
 - Keys are scoped to `(applicationId, idempotencyKey)`.
-- A second send with the same key while the original job exists is rejected.
+- A second send with the same key while the original job exists creates no new job. It returns the original job's `jobId` and status, even if the repeated request carries different content. The job keeps the `text` stored when it was created; the repeated request does not change it. The repeated request must still pass validation, so an invalid explicit `text` is rejected with `400`.
 - After the original job is deleted (`DELETE /api/v1/jobs/:jobId` or retention purge), the key may be reused for a fresh send.
 - The key is opaque, max `255` characters, trimmed before storage. Choose a value that uniquely identifies the business-level action you are protecting against duplicates.
 

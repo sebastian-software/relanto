@@ -160,6 +160,55 @@ describe("api.send action", () => {
     });
   });
 
+  it("passes an omitted text through and maps a text conversion failure to 400", async () => {
+    requireAdminOrScope.mockResolvedValue({
+      kind: "token",
+      token: {
+        applicationId: "app_1",
+        configId: "cfg_1",
+        kind: "application",
+        scopes: ["send"],
+        tokenId: "tok_1",
+      },
+    });
+    const issues = [
+      {
+        message: "text could not be generated from html: html has no readable content",
+        path: ["text"],
+      },
+    ];
+    enqueueMail.mockImplementation(() => {
+      throw { issues };
+    });
+
+    const { action } = await import("./api.send");
+    const response = await action({
+      request: new Request("http://localhost/api/v1/send", {
+        body: JSON.stringify({
+          deliveryMode: "queued",
+          html: "<p> </p>",
+          messageId: "msg-1",
+          subject: "Subject",
+          to: "recipient@example.com",
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    });
+
+    expect(enqueueMail).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.not.objectContaining({ text: expect.anything() }),
+      "queued",
+    );
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toStrictEqual({
+      error: "Validation failed",
+      issues,
+      ok: false,
+    });
+  });
+
   it("returns a mapped domain error response for send-specific business failures", async () => {
     requireAdminOrScope.mockResolvedValue({
       kind: "token",

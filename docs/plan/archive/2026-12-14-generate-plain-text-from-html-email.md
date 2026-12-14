@@ -1,6 +1,6 @@
 # Generate plain text from HTML email
 
-**Plan status:** Not implemented
+**Plan status:** Implemented
 **Source:** $effective-flow plan
 **Recommended workflow:** Feature (`$effective-flow build`)
 **Issue:** #79
@@ -89,10 +89,7 @@ Verified against `origin/main` at `82f2c74c9122b1b8c22b45408ed051b8ab5951ea` on 
   {
     "site": "S-DEC",
     "question": "Which converter should derive plain text from HTML mail?",
-    "options": [
-      "html-to-text with a limit guard",
-      "parse5 with an own renderer"
-    ],
+    "options": ["html-to-text with a limit guard", "parse5 with an own renderer"],
     "escape": [],
     "scores": [
       {
@@ -110,10 +107,7 @@ Verified against `origin/main` at `82f2c74c9122b1b8c22b45408ed051b8ab5951ea` on 
   {
     "site": "S-DEC",
     "question": "How should the OpenAPI contract version treat the optional request text?",
-    "options": [
-      "Bump to 1.1.0",
-      "Keep 1.0.0"
-    ],
+    "options": ["Bump to 1.1.0", "Keep 1.0.0"],
     "escape": [],
     "scores": [
       {
@@ -229,3 +223,52 @@ Result at that time: Approved
 ## Open points
 
 - No open points.
+
+## Build completion
+
+### Requirement
+
+`POST /api/v1/send` accepts HTML-only mail. When `text` is omitted, Relanto derives a bounded plain-text alternative from the validated HTML for each new job, stores it in `text_body` and sends that stored text on every delivery attempt. Supplied `text` keeps precedence ([issue #79](https://github.com/sebastian-software/relanto/issues/79)).
+
+### Architecture decisions
+
+- Validation, including a supplied `text`, runs before the idempotency lookup. A repeated key returns the original job without converting the new HTML. Conversion runs only for a new job, before the insert.
+- Conversion uses `html-to-text` 10.x behind `packages/backend/src/html-to-plain-text.ts`. A streaming `htmlparser2` pre-check enforces a depth limit of 256 during parsing. `htmlparser2` is now declared directly and must resolve to the same module as the one `html-to-text` uses; a test asserts this.
+- The library limits are pinned explicitly. The ellipsis is a private-use sentinel, and output that contains it is rejected, so a partial result can never pass.
+- Every conversion failure becomes a `ZodError` at path `text` and thus HTTP 400, never 500. Unexpected converter errors also emit the structured log event `html_conversion_failed` with the error type, the HTML length and at most five stack frames, never message content.
+- The OpenAPI contract version is now `1.1.0`.
+
+### Affected files
+
+- `packages/backend/src/html-to-plain-text.ts` (new), `packages/backend/src/service.ts`, `packages/backend/src/types.ts`, `packages/backend/src/structured-log.ts`
+- `packages/backend/package.json`, `pnpm-lock.yaml` (`html-to-text`, `htmlparser2`, `@types/html-to-text`)
+- `packages/backend/src/openapi/generate.ts`, `packages/backend/openapi.json`
+- Tests: `packages/backend/src/html-to-plain-text.test.mjs` (new), `send-mail-limits.test.mjs`, `worker.test.mjs`, `structured-log.test.mjs`, `openapi/openapi.test.ts`, `packages/frontend/app/routes/api.send.test.ts`
+- Documentation: `LLMs.txt`, `docs/developer-guide/architecture.md`, `packages/backend/README.md`
+
+### Implementation details
+
+- Error messages: `text must be a nonempty string or be omitted` for invalid explicit text, and `text could not be generated from html: <reason>; supply text explicitly` for failed derivation. Reasons cover oversized HTML, excessive nesting, no readable content, a result over 100,000 characters (with a separate reason for the per-level growth guard on nested lists and quotes), skipped content and unprocessable HTML.
+- Layout tables separate cells with whitespace and rows with line breaks. Images contribute only nonempty `alt` text. Links render as `Label [target]`; a link whose label equals its target appears once, a link without a readable label shows its target, and fragment-only targets are omitted. Headings keep their case, and `head`, `title`, `script`, `style` and `[hidden]` are skipped.
+- `service.test.mjs` stayed unchanged; the persistence and SMTP payload assertions live in `worker.test.mjs` for both delivery modes.
+
+### Test results
+
+- Phase 5 full gate: `pnpm agent:check` exit 0 (backend 253, frontend 287 tests), `pnpm --filter @relanto/backend test:coverage` passed, `pnpm audit --prod --audit-level high` passed (one pre-existing moderate advisory for `morgan`), `openapi:generate` idempotent. The deployed-server check from the validation plan returned HTTP 200 with a nonempty stored `text_body` for an HTML-only request.
+- After the review corrections, a targeted final validation over the changed paths: `pnpm lint`, `pnpm format:check`, `pnpm typecheck` and `pnpm build` exit 0; six affected test files with 75 tests exit 0; `openapi:generate` left `openapi.json` unchanged.
+
+### Review result
+
+One Node.js review with a follow-up check of the corrections found 8 findings (1 Important, 7 Notes). All were fixed in this run; no finding remains open.
+
+## Review findings
+
+**Date:** 2026-12-14
+**Reviewer:** effective-flow-nodejs-reviewer
+
+### Summary
+
+| Status                 | Count |
+| ---------------------- | ----: |
+| Fixed                  |     8 |
+| Open / Not implemented |     0 |

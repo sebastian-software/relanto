@@ -12,6 +12,7 @@ import {
   getProcessingTimeoutMs,
   getSendRateLimitPerMinute,
 } from "./env.js";
+import { htmlToPlainText } from "./html-to-plain-text.js";
 import {
   createId,
   createPlainToken,
@@ -68,6 +69,7 @@ import {
   renameApplicationAdminInputSchema,
   type RenameApplicationInput,
   renameApplicationInputSchema,
+  type ResolvedSendMailInput,
   type SendMailInput,
   sendMailInputSchema,
   type SmtpConfigSecret,
@@ -3337,14 +3339,16 @@ export function listJobDeliveryStatusesForToken(
  * an `idempotencyKey` and a non-deleted job with that key already exists for the same
  * application, the existing job is returned without creating a duplicate — enabling safe
  * retries from the caller. The `from` address falls back to the config's
- * `defaultFromAddress` when not provided. Retention settings are read from the token's
- * policy at enqueue time.
+ * `defaultFromAddress` when not provided. For a new job, a missing `text` is derived
+ * from `html` and stored, so every delivery attempt sends the same text. Retention
+ * settings are read from the token's policy at enqueue time.
  *
  * @param authToken - The authenticated application token.
  * @param input - Mail content and optional idempotency key.
  * @param deliveryMode - `"queued"` to hand off to the worker, `"direct"` to process inline.
  * @returns The newly created (or idempotently matched) mail job in `queued` status.
- * @throws {Error} If `authToken` is not an application token.
+ * @throws {Error} If `authToken` is not an application token, the input is invalid, or no
+ *   valid `text` can be derived from `html`. The latter two carry validation `issues`.
  */
 export function enqueueMail(
   authToken: AuthenticatedToken,
@@ -3357,13 +3361,9 @@ export function enqueueMail(
 
   const parsed = sendMailInputSchema.parse(input);
   const config = getSmtpConfig(authToken.configId);
-  const resolvedInput: SendMailInput & { from: string } = {
-    ...parsed,
-    from: parsed.from ?? config.defaultFromAddress,
-  };
   const retentionPolicy = getTokenRetentionPolicy(authToken.tokenId, authToken.kind);
   const existing =
-    resolvedInput.idempotencyKey !== undefined
+    parsed.idempotencyKey !== undefined
       ? databaseGet(
           `SELECT
             id,
@@ -3401,13 +3401,19 @@ export function enqueueMail(
             AND idempotency_key = ?
             AND deleted_at IS NULL`,
           authToken.applicationId,
-          resolvedInput.idempotencyKey,
+          parsed.idempotencyKey,
         )
       : undefined;
 
   if (existing) {
     return mapMailJob(existing);
   }
+
+  const resolvedInput: ResolvedSendMailInput = {
+    ...parsed,
+    from: parsed.from ?? config.defaultFromAddress,
+    text: parsed.text ?? htmlToPlainText(parsed.html),
+  };
 
   return createMailJob({
     applicationId: authToken.applicationId,
@@ -3437,7 +3443,7 @@ function createMailJob(options: {
   deliveryMode: DeliveryMode;
   eventMeta: Record<string, unknown>;
   initialClaim?: string;
-  input: SendMailInput & { from: string };
+  input: ResolvedSendMailInput;
   retentionPolicy: {
     retainAttachmentsDays: number;
     retainErrorDetailsDays: number;
@@ -3570,6 +3576,7 @@ function createTestMailJob(
   recipientEmail: string,
   initialClaim?: string,
 ): MailJob {
+  const text = "This is a Relanto test email.";
   const parsedInput = sendMailInputSchema.parse({
     attachments: [],
     from: config.defaultFromAddress,
@@ -3577,12 +3584,13 @@ function createTestMailJob(
     html: "<p>This is a Relanto test email.</p>",
     messageId: `<${createId("testmail")}@relanto.local>`,
     subject: "Relanto SMTP test email",
-    text: "This is a Relanto test email.",
+    text,
     to: recipientEmail,
   } satisfies SendMailInput);
-  const resolvedInput: SendMailInput & { from: string } = {
+  const resolvedInput: ResolvedSendMailInput = {
     ...parsedInput,
     from: config.defaultFromAddress,
+    text,
   };
   return createMailJob({
     applicationId: config.applicationId,
