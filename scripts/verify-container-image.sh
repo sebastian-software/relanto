@@ -320,6 +320,12 @@ expected_backend_inventory="$(cat <<'EOF'
 ./package.json
 ./src/dashboard-delivery-schema.ts
 ./src/dashboard-queries.ts
+./src/dashboard-sender-dns-dkim.ts
+./src/dashboard-sender-dns-dmarc.ts
+./src/dashboard-sender-dns-names.ts
+./src/dashboard-sender-dns-spf.ts
+./src/dashboard-sender-dns-txt.ts
+./src/dashboard-sender-dns.ts
 ./src/dashboard-setup.ts
 ./src/db.ts
 ./src/env.ts
