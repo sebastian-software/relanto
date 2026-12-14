@@ -10,6 +10,14 @@ msgstr ""
 msgid "{activeTokenCount} active admin tokens"
 msgstr "{activeTokenCount} active admin tokens"
 
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#lookupErrorMessage
+msgid ""
+"{cause} This does not say whether the record exists. Run the check again in a "
+"few minutes."
+msgstr ""
+"{cause} This does not say whether the record exists. Run the check again in a "
+"few minutes."
+
 #: packages/frontend/app/routes/dashboard.jobs.tsx#jobsResult
 msgid "{count, plural, one {# job on this page} other {# jobs on this page}}"
 msgstr "{count, plural, one {# job on this page} other {# jobs on this page}}"
@@ -47,6 +55,14 @@ msgstr "{length, plural, one {# application} other {# applications}}"
 #: packages/frontend/app/routes/dashboard.applications.tsx
 msgid "{length} of {length_1} applications"
 msgstr "{length} of {length_1} applications"
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeValidDmarc
+msgid ""
+"{problem} Because a reporting address is published, the policy p=none takes "
+"effect instead."
+msgstr ""
+"{problem} Because a reporting address is published, the policy p=none takes "
+"effect instead."
 
 #: packages/frontend/app/routes/dashboard.tsx
 msgid "{readyCount} ready, {inSetupCount} in setup"
@@ -151,6 +167,14 @@ msgstr "All reasons"
 #: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
 msgid "All statuses"
 msgstr "All statuses"
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSpfReason
+msgid "An SPF mechanism has an invalid value."
+msgstr "An SPF mechanism has an invalid value."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSpfReason
+msgid "An SPF modifier has an invalid value."
+msgstr "An SPF modifier has an invalid value."
 
 #: packages/frontend/app/routes/dashboard.api-failures.view.tsx#FailureClientCell
 msgid "Anonymous"
@@ -288,6 +312,14 @@ msgstr "Cancelled"
 msgid "Category"
 msgstr "Category"
 
+#: packages/frontend/app/routes/dashboard.sender-dns.results.tsx#CheckResults
+msgid "Check completed"
+msgstr "Check completed"
+
+#: packages/frontend/app/routes/dashboard.sender-dns.tsx#CheckForm
+msgid "Check DNS records"
+msgstr "Check DNS records"
+
 #: packages/frontend/app/routes/dashboard.action.ts#getMailerFailureNotice
 msgid ""
 "Check host, port and TLS settings. The connection data is not accepted in this"
@@ -303,6 +335,15 @@ msgstr "Check the required fields and allowed values before continuing."
 #: packages/frontend/app/routes/dashboard.action.ts#getMailerFailureNotice
 msgid "Check user name and password. The SMTP server rejected the credentials."
 msgstr "Check user name and password. The SMTP server rejected the credentials."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.results.tsx#CheckResults
+msgid "Checked domain"
+msgstr "Checked domain"
+
+#: packages/frontend/app/routes/dashboard.sender-dns.responses.ts#describeStatus
+#: packages/frontend/app/routes/dashboard.sender-dns.tsx#CheckForm
+msgid "Checking DNS records…"
+msgstr "Checking DNS records…"
 
 #: packages/frontend/app/routes/dashboard.operations-filters.tsx#OperationsPicker
 msgid "Choose a match to apply the filter."
@@ -352,6 +393,11 @@ msgstr "Code"
 #: packages/frontend/app/routes/dashboard.wizard.server.ts#submitTest
 msgid "Complete the remaining setup steps first."
 msgstr "Complete the remaining setup steps first."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDmarc
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkim
+msgid "Configuration error"
+msgstr "Configuration error"
 
 #: packages/frontend/app/routes/dashboard.view.tsx#ConfirmableActionForm
 msgid "Confirm action"
@@ -563,6 +609,38 @@ msgstr "Details unreadable"
 msgid "Discard setup draft"
 msgstr "Discard setup draft"
 
+#: packages/frontend/app/routes/dashboard.sender-dns.selector-form.tsx#SelectorField
+msgid "DKIM selector"
+msgstr "DKIM selector"
+
+#: packages/frontend/app/routes/dashboard.sender-dns.status.ts#getSelectorStatus
+msgid "DKIM selector removed."
+msgstr "DKIM selector removed."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.status.ts#getSelectorStatus
+msgid "DKIM selector saved. It applies from the next check."
+msgstr "DKIM selector saved. It applies from the next check."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.status.ts#getCheckStatus
+msgid "DNS check completed."
+msgstr "DNS check completed."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.status.ts#getCheckStatus
+msgid ""
+"DNS check completed. At least one lookup failed. Run the check again in a few "
+"minutes."
+msgstr ""
+"DNS check completed. At least one lookup failed. Run the check again in a few "
+"minutes."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.results.tsx#CheckResults
+msgid "DNS check results"
+msgstr "DNS check results"
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#lookupErrorMessage
+msgid "DNS error"
+msgstr "DNS error"
+
 #: packages/frontend/app/routes/dashboard.view.tsx#JobTable
 msgid "Do you really want to delete this job? This action cannot be undone."
 msgstr "Do you really want to delete this job? This action cannot be undone."
@@ -595,6 +673,10 @@ msgstr "Does sending work?"
 msgid "Domain error"
 msgstr "Domain error"
 
+#: packages/frontend/app/routes/dashboard.sender-dns.tsx#SavedSettings
+msgid "Each check uses these saved values:"
+msgstr "Each check uses these saved values:"
+
 #: packages/frontend/app/routes/dashboard.view.tsx#TokenList
 msgid "Edit scopes"
 msgstr "Edit scopes"
@@ -618,6 +700,14 @@ msgstr "Enter all three digits. Showing the previous results."
 #: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#StatusFilter
 msgid "Enter an HTTP status between 100 and 599."
 msgstr "Enter an HTTP status between 100 and 599."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSelectorError
+msgid ""
+"Enter only the selector, the part before ._domainkey. The rest of the DNS name"
+" is added automatically."
+msgstr ""
+"Enter only the selector, the part before ._domainkey. The rest of the DNS name"
+" is added automatically."
 
 #: packages/frontend/app/routes/dashboard.wizard.server.ts#mutationError
 msgid "Enter the SMTP password to verify these settings."
@@ -716,6 +806,10 @@ msgstr "Implicit TLS"
 #: packages/frontend/app/routes/dashboard.applications.tsx
 msgid "In setup"
 msgstr "In setup"
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#invalidMessage
+msgid "Invalid record"
+msgstr "Invalid record"
 
 #: packages/frontend/app/routes/dashboard.view.tsx#AdminManagement
 msgid "Issue admin token"
@@ -869,6 +963,20 @@ msgstr ""
 msgid "More filters"
 msgstr "More filters"
 
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkimReason
+msgid ""
+"More than one DKIM record is published for this selector. Only one is allowed."
+msgstr ""
+"More than one DKIM record is published for this selector. Only one is allowed."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDmarcReason
+msgid "More than one DMARC record is published. Only one is allowed."
+msgstr "More than one DMARC record is published. Only one is allowed."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSpfReason
+msgid "More than one SPF record is published. Only one is allowed."
+msgstr "More than one SPF record is published. Only one is allowed."
+
 #: packages/frontend/app/routes/dashboard.action.ts#action
 #: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
 #: packages/frontend/app/routes/dashboard.wizard.tsx#OwnerStep
@@ -916,6 +1024,30 @@ msgstr "No applications yet."
 msgid "No details saved yet."
 msgstr "No details saved yet."
 
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkim
+msgid ""
+"No DKIM record is published at this name. Compare the selector with the one "
+"your SMTP provider uses."
+msgstr ""
+"No DKIM record is published at this name. Compare the selector with the one "
+"your SMTP provider uses."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDmarc
+msgid ""
+"No DMARC record is published at this name. A policy of the parent domain may "
+"still apply."
+msgstr ""
+"No DMARC record is published at this name. A policy of the parent domain may "
+"still apply."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.status.ts#describeFailedCheck
+msgid ""
+"No DNS lookup was started because the saved default from address cannot be "
+"used."
+msgstr ""
+"No DNS lookup was started because the saved default from address cannot be "
+"used."
+
 #: packages/frontend/app/routes/dashboard.view.tsx#JobTable
 msgid "No jobs match these filters."
 msgstr "No jobs match these filters."
@@ -925,13 +1057,27 @@ msgstr "No jobs match these filters."
 msgid "No profiles"
 msgstr "No profiles"
 
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSpf
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDmarc
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkim
+msgid "No record found"
+msgstr "No record found"
+
 #: packages/frontend/app/routes/dashboard.application-group.tsx#GroupProfiles
 msgid "No sending profiles yet. Create a profile here or through the API."
 msgstr "No sending profiles yet. Create a profile here or through the API."
 
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSpf
+msgid "No SPF record is published at this name."
+msgstr "No SPF record is published at this name."
+
 #: packages/frontend/app/routes/dashboard.view.tsx#TokenList
 msgid "No tokens yet."
 msgstr "No tokens yet."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.tsx#SavedSettings
+msgid "Not configured"
+msgstr "Not configured"
 
 #: packages/frontend/app/routes/dashboard.view.tsx#getSmtpDeliveryLabel
 msgid "Not delivered. The SMTP server reported a permanent delivery failure."
@@ -1084,6 +1230,10 @@ msgstr "Profile"
 #: packages/frontend/app/routes/dashboard.action.ts#getMailerDiagnostics
 msgid "Provider response"
 msgstr "Provider response"
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeValidDmarc
+msgid "Published policy for this domain: p={policy}."
+msgstr "Published policy for this domain: p={policy}."
 
 #: packages/frontend/app/routes/dashboard.jobs.tsx#JobStatusFilter
 msgid "Queue (waiting and processing)"
@@ -1273,9 +1423,23 @@ msgstr "Rotate secret"
 msgid "Rotate token"
 msgstr "Rotate token"
 
+#: packages/frontend/app/routes/dashboard.sender-dns.tsx#SenderDnsPanel
+msgid ""
+"Save an SMTP configuration first. The check uses its default from address."
+msgstr ""
+"Save an SMTP configuration first. The check uses its default from address."
+
 #: packages/frontend/app/routes/dashboard.view.tsx#EditScopesForm
 msgid "Save scopes"
 msgstr "Save scopes"
+
+#: packages/frontend/app/routes/dashboard.sender-dns.selector-form.tsx#SelectorForm
+msgid "Save selector"
+msgstr "Save selector"
+
+#: packages/frontend/app/routes/dashboard.sender-dns.tsx#SavedSettings
+msgid "Saved DKIM selector"
+msgstr "Saved DKIM selector"
 
 #: packages/frontend/app/routes/dashboard.applications.tsx#Drafts
 #: packages/frontend/app/routes/dashboard.wizard.tsx#SetupWizard
@@ -1285,6 +1449,11 @@ msgstr "Saved owners, applications and credentials are kept."
 #: packages/frontend/app/routes/dashboard.view.tsx#EditScopesForm
 msgid "Saving scopes…"
 msgstr "Saving scopes…"
+
+#: packages/frontend/app/routes/dashboard.sender-dns.responses.ts#describeStatus
+#: packages/frontend/app/routes/dashboard.sender-dns.selector-form.tsx#SelectorForm
+msgid "Saving selector…"
+msgstr "Saving selector…"
 
 #: packages/frontend/app/routes/dashboard.api-failures.helpers.ts#getReasonLabel
 msgid "Scope missing"
@@ -1323,6 +1492,10 @@ msgstr "Secure connection failed"
 msgid "Select and copy the secret manually."
 msgstr "Select and copy the secret manually."
 
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkim
+msgid "Selector not configured"
+msgstr "Selector not configured"
+
 #: packages/frontend/app/routes/dashboard.view.tsx#getTokenScopeLabel
 #: packages/frontend/app/routes/dashboard.wizard.fields.tsx#scopeLabel
 msgid "Send"
@@ -1355,6 +1528,14 @@ msgstr "Send test mail"
 #: packages/frontend/app/routes/dashboard.readiness.tsx#getReadinessLabel
 msgid "Send token missing"
 msgstr "Send token missing"
+
+#: packages/frontend/app/routes/dashboard.sender-dns.tsx#SavedSettings
+msgid "Sender domain"
+msgstr "Sender domain"
+
+#: packages/frontend/app/routes/dashboard.sender-dns.tsx#SenderDnsPanel
+msgid "Sender domain DNS check"
+msgstr "Sender domain DNS check"
 
 #: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#MoreFilters
 #: packages/frontend/app/routes/dashboard.application-group.tsx#GroupProfiles
@@ -1596,6 +1777,20 @@ msgstr ""
 msgid "The application can now be validated and receive application tokens."
 msgstr "The application can now be validated and receive application tokens."
 
+#: packages/frontend/app/routes/dashboard.sender-dns.tsx#SenderDnsPanel
+msgid ""
+"The check covers only the records published at the SPF, DMARC and DKIM names "
+"of the sender domain. A DMARC policy of the parent domain may still apply. The"
+" result does not show whether emails are delivered or whether your SMTP "
+"provider signs them. The queried names are sent to the DNS resolver configured"
+" for this installation."
+msgstr ""
+"The check covers only the records published at the SPF, DMARC and DKIM names "
+"of the sender domain. A DMARC policy of the parent domain may still apply. The"
+" result does not show whether emails are delivered or whether your SMTP "
+"provider signs them. The queried names are sent to the DNS resolver configured"
+" for this installation."
+
 #: packages/frontend/app/routes/dashboard.action.ts#getValidationNotice
 msgid ""
 "The connection test failed. Please review the SMTP settings and try again."
@@ -1611,6 +1806,103 @@ msgid ""
 "The delivery period in this link is invalid. Reset the filters to continue."
 msgstr ""
 "The delivery period in this link is invalid. Reset the filters to continue."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkimReason
+msgid "The DKIM key has been revoked. The public key is empty."
+msgstr "The DKIM key has been revoked. The public key is empty."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkimReason
+msgid "The DKIM key type is not supported. RSA and Ed25519 are allowed."
+msgstr "The DKIM key type is not supported. RSA and Ed25519 are allowed."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkim
+msgid ""
+"The DKIM lookup was skipped. Save the selector of your SMTP provider to "
+"include it."
+msgstr ""
+"The DKIM lookup was skipped. Save the selector of your SMTP provider to "
+"include it."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkimReason
+msgid "The DKIM record contains a tag more than once."
+msgstr "The DKIM record contains a tag more than once."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkimReason
+msgid "The DKIM record contains no public key (p)."
+msgstr "The DKIM record contains no public key (p)."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkimReason
+msgid "The DKIM record does not allow SHA-256."
+msgstr "The DKIM record does not allow SHA-256."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkimReason
+msgid "The DKIM record does not allow use for email."
+msgstr "The DKIM record does not allow use for email."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkimReason
+msgid "The DKIM record is malformed."
+msgstr "The DKIM record is malformed."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkimReason
+msgid "The DKIM record is too long to be checked."
+msgstr "The DKIM record is too long to be checked."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describePolicyProblem
+msgid "The DMARC policy (p) has an invalid value."
+msgstr "The DMARC policy (p) has an invalid value."
+
+#~ #@ obsolete-since: 2026-12-14
+#~ #: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describePolicyProblem
+#~ msgid "The DMARC policy for subdomains (sp or np) has an invalid value."
+#~ msgstr "The DMARC policy for subdomains (sp or np) has an invalid value."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDmarcReason
+msgid "The DMARC record contains a tag more than once."
+msgstr "The DMARC record contains a tag more than once."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describePolicyProblem
+msgid "The DMARC record contains no policy (p)."
+msgstr "The DMARC record contains no policy (p)."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDmarcReason
+msgid "The DMARC record does not start with the exact version v=DMARC1."
+msgstr "The DMARC record does not start with the exact version v=DMARC1."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDmarcReason
+msgid "The DMARC record is too long to be checked."
+msgstr "The DMARC record is too long to be checked."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.status.ts#describeFailedCheck
+msgid "The DNS check could not be completed. Please try again."
+msgstr "The DNS check could not be completed. Please try again."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeLookupError
+msgid "The DNS query timed out."
+msgstr "The DNS query timed out."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeLookupError
+msgid "The DNS resolver could not be reached."
+msgstr "The DNS resolver could not be reached."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeLookupError
+msgid "The DNS resolver refused the query."
+msgstr "The DNS resolver refused the query."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeLookupError
+msgid "The DNS resolver returned an unreadable reply."
+msgstr "The DNS resolver returned an unreadable reply."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeLookupError
+msgid "The DNS server reported a failure."
+msgstr "The DNS server reported a failure."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDmarc
+msgid "The domain is too long for a DMARC lookup."
+msgstr "The domain is too long for a DMARC lookup."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDomainError
+msgid "The domain of the saved default from address is not a valid DNS name."
+msgstr "The domain of the saved default from address is not a valid DNS name."
 
 #: packages/frontend/app/routes/dashboard.api-failures.filters.tsx#MoreFilters
 msgid "The end time must be on or after the start time."
@@ -1644,6 +1936,26 @@ msgstr ""
 "The page could not be loaded right now. Please go back or try again in a "
 "moment."
 
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkimReason
+msgid "The public DKIM key cannot be read."
+msgstr "The public DKIM key cannot be read."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkim
+msgid ""
+"The published DKIM key is valid. Whether the provider signs with it is not "
+"checked."
+msgstr ""
+"The published DKIM key is valid. Whether the provider signs with it is not "
+"checked."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSpf
+msgid ""
+"The published SPF record is syntactically valid. Included records and "
+"authorized IP addresses are not evaluated."
+msgstr ""
+"The published SPF record is syntactically valid. Included records and "
+"authorized IP addresses are not evaluated."
+
 #: packages/frontend/app/root.tsx#describeError
 msgid "The requested page could not be found."
 msgstr "The requested page could not be found."
@@ -1652,6 +1964,24 @@ msgstr "The requested page could not be found."
 msgid "The requested page could not be loaded right now. Please try again."
 msgstr "The requested page could not be loaded right now. Please try again."
 
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkimReason
+msgid "The RSA key is shorter than 1024 bits."
+msgstr "The RSA key is shorter than 1024 bits."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDomainError
+msgid "The saved default from address is not a usable email address."
+msgstr "The saved default from address is not a usable email address."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDomainError
+msgid "The saved default from address uses an IP address instead of a domain."
+msgstr "The saved default from address uses an IP address instead of a domain."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.status.ts#getCheckStatus
+msgid ""
+"The saved settings have changed since the last check. Run the check again."
+msgstr ""
+"The saved settings have changed since the last check. Run the check again."
+
 #: packages/frontend/app/routes/dashboard.action.ts#mapActionError
 msgid ""
 "The selected application admin no longer exists. Please refresh the page and "
@@ -1668,6 +1998,28 @@ msgstr ""
 "The selected application no longer exists. Please refresh the page and try "
 "again."
 
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSelectorError
+msgid ""
+"The selector and the domain together exceed the maximum length of a DNS name."
+msgstr ""
+"The selector and the domain together exceed the maximum length of a DNS name."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.status.ts#describeRejectedSelector
+msgid "The selector could not be saved. Please try again."
+msgstr "The selector could not be saved. Please try again."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSelectorError
+msgid ""
+"The selector may contain only letters, digits, hyphens, underscores and dots "
+"between its parts."
+msgstr ""
+"The selector may contain only letters, digits, hyphens, underscores and dots "
+"between its parts."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.status.ts#describeRejectedSelector
+msgid "The selector was not saved. Correct the value and try again."
+msgstr "The selector was not saved. Correct the value and try again."
+
 #: packages/frontend/app/routes/dashboard.action.ts#mapActionError
 msgid ""
 "The SMTP configuration could not be found anymore. Please refresh the page and"
@@ -1675,10 +2027,30 @@ msgid ""
 msgstr ""
 "The SMTP configuration could not be found anymore. Please refresh the page and"
 " try again."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.status.ts#describeFailedCheck
+msgid ""
+"The SMTP configuration has been replaced. Review the saved values and run the "
+"check again."
+msgstr ""
+"The SMTP configuration has been replaced. Review the saved values and run the "
+"check again."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.status.ts#describeRejectedSelector
+msgid ""
+"The SMTP configuration has been replaced. Review the saved values and save the"
+" selector again."
+msgstr ""
+"The SMTP configuration has been replaced. Review the saved values and save the"
+" selector again."
 
 #: packages/frontend/app/routes/dashboard.action.ts#action
 msgid "The SMTP configuration has been updated successfully."
 msgstr "The SMTP configuration has been updated successfully."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.status.ts#describeRejectedSelector
+msgid "The SMTP configuration is locked. The selector was not saved."
+msgstr "The SMTP configuration is locked. The selector was not saved."
 
 #: packages/frontend/app/routes/dashboard.action.ts#action
 msgid ""
@@ -1691,6 +2063,14 @@ msgstr ""
 #: packages/frontend/app/routes/dashboard.action.ts#action
 msgid "The SMTP configuration is now unlocked."
 msgstr "The SMTP configuration is now unlocked."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.status.ts#describeFailedCheck
+msgid "The SMTP configuration no longer exists. No DNS lookup was started."
+msgstr "The SMTP configuration no longer exists. No DNS lookup was started."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.status.ts#describeRejectedSelector
+msgid "The SMTP configuration no longer exists. The selector was not saved."
+msgstr "The SMTP configuration no longer exists. The selector was not saved."
 
 #: packages/frontend/app/routes/dashboard.view.tsx#JobTable
 msgid ""
@@ -1721,6 +2101,38 @@ msgstr ""
 #: packages/frontend/app/routes/dashboard.view.tsx#SmtpDeliveryDetails
 msgid "The SMTP server never confirmed that it accepted the message."
 msgstr "The SMTP server never confirmed that it accepted the message."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSpfReason
+msgid "The SPF record contains an unknown mechanism."
+msgstr "The SPF record contains an unknown mechanism."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSpfReason
+msgid "The SPF record contains characters that are not allowed."
+msgstr "The SPF record contains characters that are not allowed."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSpfReason
+msgid ""
+"The SPF record contains more than 10 terms that need DNS lookups. Receivers "
+"then treat SPF as a permanent error."
+msgstr ""
+"The SPF record contains more than 10 terms that need DNS lookups. Receivers "
+"then treat SPF as a permanent error."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSpfReason
+msgid "The SPF record contains the redirect or exp modifier more than once."
+msgstr "The SPF record contains the redirect or exp modifier more than once."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSpfReason
+msgid "The SPF record is too long to be checked."
+msgstr "The SPF record is too long to be checked."
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeValidDmarc
+msgid ""
+"The subdomain policy (sp or np) has an invalid value. Receivers ignore it and "
+"apply their defaults for subdomains."
+msgstr ""
+"The subdomain policy (sp or np) has an invalid value. Receivers ignore it and "
+"apply their defaults for subdomains."
 
 #: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#attemptMessage
 msgid "The test job is no longer available."
@@ -1817,6 +2229,10 @@ msgstr "Transport"
 msgid "Unlock config"
 msgstr "Unlock config"
 
+#: packages/frontend/app/routes/dashboard.sender-dns.selector-form.tsx#SelectorField
+msgid "Unlock the SMTP configuration to change the selector."
+msgstr "Unlock the SMTP configuration to change the selector."
+
 #: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
 msgid "Update config"
 msgstr "Update config"
@@ -1839,6 +2255,14 @@ msgid ""
 msgstr ""
 "Use admin tokens for configuration work across the assigned applications."
 
+#: packages/frontend/app/routes/dashboard.sender-dns.selector-form.tsx#SelectorField
+msgid ""
+"Use the selector your SMTP provider specifies. Save an empty field to remove "
+"it."
+msgstr ""
+"Use the selector your SMTP provider specifies. Save an empty field to remove "
+"it."
+
 #: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
 msgid "Used when the send API request does not provide a from address."
 msgstr "Used when the send API request does not provide a from address."
@@ -1848,6 +2272,16 @@ msgstr "Used when the send API request does not provide a from address."
 #: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
 msgid "Username"
 msgstr "Username"
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSpf
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeValidDmarc
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeDkim
+msgid "Valid record"
+msgstr "Valid record"
+
+#: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeValidDmarc
+msgid "Valid with fallback policy"
+msgstr "Valid with fallback policy"
 
 #: packages/frontend/app/routes/dashboard.view.tsx#getTokenScopeLabel
 msgid "Validate"

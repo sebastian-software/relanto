@@ -7,6 +7,7 @@ import type {
   getSmtpConfigByApplicationId,
   listApplicationAdmins,
   listApplications,
+  SenderDnsSettings,
   SmtpDelivery,
   SmtpDeliveryStatus,
 } from "@relanto/backend";
@@ -87,6 +88,7 @@ import {
 import { disclosure } from "./dashboard.layout.css";
 import { applicationGroupHref, applicationHref, jobsHref } from "./dashboard.links";
 import { compactOperationsTable } from "./dashboard.operations-table.css";
+import { SenderDnsPanel } from "./dashboard.sender-dns";
 import {
   CREATE_ADMIN_FORM_KEY,
   type DashboardActionData,
@@ -118,6 +120,11 @@ type ApplicationDetailData = Extract<
   DashboardDetailLoaderData,
   { kind: "application" }
 >["application"];
+
+type SenderDnsSection = {
+  /** `null` steht für eine fehlende SMTP-Konfiguration. Ohne Angabe entfällt die DNS-Prüfung. */
+  senderDns?: null | SenderDnsSettings;
+};
 
 function getTokenScopeLabel(scope: (typeof TOKEN_SCOPES)[number]): string {
   switch (scope) {
@@ -795,7 +802,8 @@ export function ApplicationSections({
 }: {
   actionData: DashboardActionData | undefined;
   application: ApplicationDetailData &
-    DashboardApplicationSummary & { externalReference: null | string };
+    DashboardApplicationSummary &
+    SenderDnsSection & { externalReference: null | string };
   jobs: Parameters<typeof JobTable>[0]["jobs"];
   locale: Locale;
   section?: "api-tokens" | "jobs" | "overview" | "smtp";
@@ -875,6 +883,9 @@ export function ApplicationSections({
             ) : null}
           </div>
         </ApplicationDisclosure>
+      ) : null}
+      {section === "smtp" && application.senderDns !== undefined ? (
+        <SenderDnsPanel key={application.id} locale={locale} settings={application.senderDns} />
       ) : null}
       {section === undefined || section === "api-tokens" ? (
         <ApplicationDisclosure

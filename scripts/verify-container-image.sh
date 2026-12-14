@@ -325,6 +325,12 @@ expected_backend_inventory="$(cat <<'EOF'
 ./src/bounce-tracking.ts
 ./src/dashboard-delivery-schema.ts
 ./src/dashboard-queries.ts
+./src/dashboard-sender-dns-dkim.ts
+./src/dashboard-sender-dns-dmarc.ts
+./src/dashboard-sender-dns-names.ts
+./src/dashboard-sender-dns-spf.ts
+./src/dashboard-sender-dns-txt.ts
+./src/dashboard-sender-dns.ts
 ./src/dashboard-setup.ts
 ./src/db.ts
 ./src/delivery-report.ts

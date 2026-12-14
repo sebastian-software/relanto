@@ -1565,7 +1565,7 @@ function getMailerTokenRecord(tokenId: string): DatabaseRecord {
   throw new Error("Token not found");
 }
 
-function logAudit(
+export function logAudit(
   actorType: "system" | ActorType,
   actorId: string,
   action: string,

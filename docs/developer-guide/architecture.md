@@ -96,6 +96,7 @@ Skalare und ältere Jobs behalten in allen vier Spalten `NULL` und lesen ihren e
 | Typen                  | `src/types.ts`                                                                | Zod-Schemas für alle öffentlichen Datenstrukturen                                                               |
 | Metriken               | `src/metrics.ts`                                                              | Datenbankgesundheit und Queue-Zähler für den `/metrics`-Endpunkt                                                |
 | Strukturiertes Logging | `src/structured-log.ts`                                                       | Ein JSON-Objekt pro Event auf stdout (`job_result`, `api_request_rejected`, `html_conversion_failed`)           |
+| Absender-DNS-Prüfung   | `src/dashboard-sender-dns*.ts`                                                | Prüft SPF, DMARC und DKIM (TXT-Records) der Absenderdomain eines Versandprofils                                 |
 | Bounce-Versandseite    | `src/bounce-tracking.ts`, `src/smtp-handoffs.ts`                              | Welche Sends verfolgt werden, DSN-Optionen, Bereinigung von SMTP-Fehlern, Handoff-Persistenz                    |
 | Bounce-Eingang         | `src/bounce-intake.ts`, `src/bounce-imap-client.ts`, `src/delivery-report.ts` | IMAP-Polling, Parser für Zustellberichte und Zuordnung zum Empfänger                                            |
 | Retention              | `src/job-retention.ts`                                                        | SQL-Bedingungen für abgelaufene Jobs, gemeinsam für Sweep und Bounce-Schreibschutz                              |
@@ -347,3 +348,5 @@ Die vollständige API-Beschreibung mit Request-/Response-Schemata steht in `LLMs
 ### Begriffe im Dashboard
 
 Eine **Anwendung** im Dashboard bündelt Versandprofile und entspricht dem API-Objekt `ApplicationAdmin`. Jedes **Versandprofil** entspricht einer `Application` mit eigener SMTP-Konfiguration und eigenen Versand-Tokens. Ein einzelnes Profil für eine einfach eingerichtete Anwendung ist direkt über die Reiter der Anwendung erreichbar. Bei mehreren Profilen oder Einrichtung per API zeigt das Dashboard die Profile und Verwaltungs-Tokens innerhalb der Anwendung.
+
+Im SMTP-Bereich eines Versandprofils prüft das Dashboard die DNS-Records der Absenderdomain (SPF, DMARC, DKIM). Den optionalen DKIM-Selector speichert die Spalte `smtp_configs.dkim_selector`; eine Änderung wird im Audit-Log protokolliert. Die Route des Versandprofils verarbeitet dafür die Intents `checkSenderDns` und `updateSenderDnsSelector`, andere Dashboard-Routen weisen sie ab.

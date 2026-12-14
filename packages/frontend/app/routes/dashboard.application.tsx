@@ -5,6 +5,7 @@ import {
   getApplicationSetupStatus,
   getDashboardApplication,
   getDashboardLastSent,
+  getDashboardSenderDnsSettings,
   getSendRateLimitPerMinute,
   getSmtpConfigByApplicationId,
   listApplicationTokensByApplication,
@@ -16,6 +17,7 @@ import type { Route } from "./+types/dashboard.application";
 import type { DashboardActionData } from "./dashboard.shared";
 
 import { buildPageMeta } from "../lib/i18n/meta";
+import { action as dashboardAction } from "./dashboard.action";
 import {
   ApplicationSectionNavigation,
   getSendingProfileSection,
@@ -41,11 +43,16 @@ import {
   setupHref,
 } from "./dashboard.links";
 import { Readiness } from "./dashboard.readiness";
+import { handleSenderDnsAction } from "./dashboard.sender-dns.action.server";
 import { ApplicationSections, formatTimestamp } from "./dashboard.view";
 
 const RECENT_JOBS_LIMIT = 5;
 
-export { action } from "./dashboard.action";
+// Nur diese Route kennt die DNS-Intents. Alle anderen gehen an die gemeinsame Action.
+export async function action(args: Route.ActionArgs): Promise<Response> {
+  const response = await handleSenderDnsAction(args.params.applicationId, args.request);
+  return response ?? dashboardAction(args);
+}
 
 export function meta({ matches }: Route.MetaArgs): Route.MetaDescriptors {
   return buildPageMeta(matches, "applications");
@@ -62,6 +69,8 @@ export async function loader({ params, request }: Route.LoaderArgs) {
       application: {
         ...application,
         config: getSmtpConfigByApplicationId(applicationId),
+        // Nur die SMTP-Sektion zeigt die DNS-Prüfung. Die Action prüft die Konfiguration selbst.
+        senderDns: section === "smtp" ? getDashboardSenderDnsSettings(applicationId) : undefined,
         tokens: listApplicationTokensByApplication(applicationId),
       },
       filters: applicationListFilters(search),
