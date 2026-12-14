@@ -178,7 +178,11 @@ function initializeSchema(databaseInstance: DatabaseSync): void {
         processing_started_at TEXT,
         handoff_started_at TEXT,
         sent_at TEXT,
-        deleted_at TEXT
+        deleted_at TEXT,
+        addressing_json TEXT,
+        recipient_outcomes_json TEXT,
+        delivery_attempt_id TEXT,
+        delivery_attempt_recipients_json TEXT
       );
 
       CREATE UNIQUE INDEX IF NOT EXISTS mail_jobs_application_idempotency_key
@@ -695,6 +699,40 @@ function migrateHandoffMarkerSchema(databaseInstance: DatabaseSync): void {
   setUserVersion(databaseInstance, 13);
 }
 
+/**
+ * Adds the nullable columns for structured addressing to `mail_jobs` (schema version 14).
+ *
+ * - `addressing_json`: visible `to`/`cc` lists and `replyTo` used for the headers.
+ * - `recipient_outcomes_json`: role, address and relay outcome of every envelope recipient.
+ * - `delivery_attempt_id` / `delivery_attempt_recipients_json`: identity and envelope of the
+ *   attempt that owns the current or last interrupted SMTP handoff.
+ *
+ * Existing and scalar jobs keep NULL in all four columns and recover their single recipient
+ * from `to_address`.
+ *
+ * @param databaseInstance - The SQLite connection to migrate.
+ */
+function migrateStructuredRecipientsSchema(databaseInstance: DatabaseSync): void {
+  const userVersion = getUserVersion(databaseInstance);
+
+  if (userVersion >= 14) {
+    return;
+  }
+
+  for (const column of [
+    "addressing_json",
+    "recipient_outcomes_json",
+    "delivery_attempt_id",
+    "delivery_attempt_recipients_json",
+  ]) {
+    if (!hasColumn(databaseInstance, "mail_jobs", column)) {
+      execute(databaseInstance, `ALTER TABLE mail_jobs ADD COLUMN ${column} TEXT`);
+    }
+  }
+
+  setUserVersion(databaseInstance, 14);
+}
+
 function migrateLegacySchema(databaseInstance: DatabaseSync): void {
   const userVersion = getUserVersion(databaseInstance);
 
@@ -1160,22 +1198,30 @@ function migrateDashboardSetupSchema(databaseInstance: DatabaseSync): void {
     .immediate();
 }
 
+// Order matters: every migration builds on the schema left by the previous one.
+const migrations = [
+  migrateLegacySchema,
+  initializeSchema,
+  migrateRetentionPolicySchema,
+  migrateDefaultFromAddressSchema,
+  migrateClientCredentialsSchema,
+  migrateLockedAtSchema,
+  migrateApiRequestFailuresSchema,
+  migrateMailJobsIndexesSchema,
+  migrateSmtpConfigSendRateLimitSchema,
+  migrateSmtpConfigsPrimaryKeySchema,
+  migrateLegacyTokenScopesSchema,
+  migrateLegacyTlsVersionSchema,
+  migrateHandoffMarkerSchema,
+  migrateStructuredRecipientsSchema,
+  migrateDashboardSetupSchema,
+  migrateDashboardDelivery,
+];
+
 function migrateDatabase(databaseInstance: DatabaseSync): void {
-  migrateLegacySchema(databaseInstance);
-  initializeSchema(databaseInstance);
-  migrateRetentionPolicySchema(databaseInstance);
-  migrateDefaultFromAddressSchema(databaseInstance);
-  migrateClientCredentialsSchema(databaseInstance);
-  migrateLockedAtSchema(databaseInstance);
-  migrateApiRequestFailuresSchema(databaseInstance);
-  migrateMailJobsIndexesSchema(databaseInstance);
-  migrateSmtpConfigSendRateLimitSchema(databaseInstance);
-  migrateSmtpConfigsPrimaryKeySchema(databaseInstance);
-  migrateLegacyTokenScopesSchema(databaseInstance);
-  migrateLegacyTlsVersionSchema(databaseInstance);
-  migrateHandoffMarkerSchema(databaseInstance);
-  migrateDashboardSetupSchema(databaseInstance);
-  migrateDashboardDelivery(databaseInstance);
+  for (const migrate of migrations) {
+    migrate(databaseInstance);
+  }
 }
 
 export function getDatabase(): DatabaseSync {

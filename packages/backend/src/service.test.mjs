@@ -20,13 +20,18 @@ import {
   getJobDeliveryStatus,
   getJobDeliveryStatusForToken,
   getJob,
+  getJobRecipientOutcomes,
   getSmtpConfig,
+  applyJobRetention,
   assertSafeResolvedAddress,
+  deleteJob,
   enqueueMail,
   issueClientAccessToken,
   listJobDeliveryStatuses,
   listJobDeliveryStatusesForToken,
+  listJobs,
   listJobStatusViews,
+  pauseJob,
   listSmtpConfigs,
   processDueJobs,
   processJob,
@@ -2012,5 +2017,879 @@ describe("authenticateAccessToken with a non-writable database", () => {
       getDatabase().pragma("query_only = false");
       consoleError.mockRestore();
     }
+  });
+});
+
+const TO = "to1@example.com";
+const CC = "cc1@example.com";
+const BCC = "bcc1@example.com";
+const PAST = "2000-01-01T00:00:00.000Z";
+
+function enqueueStructuredMail(authToken, overrides = {}) {
+  return enqueueMail(
+    authToken,
+    {
+      attachments: [],
+      bcc: [BCC],
+      cc: [CC],
+      from: "sender@example.com",
+      headers: {},
+      html: "<p>Hello</p>",
+      messageId: `msg-structured-${Math.random()}`,
+      replyTo: "reply@example.com",
+      subject: "Subject",
+      text: "Hello",
+      to: [TO],
+      ...overrides,
+    },
+    "queued",
+  );
+}
+
+function useSendMail(sendMail) {
+  const createMailerTransport = vi.fn(() => ({ close: vi.fn(), sendMail, verify: vi.fn() }));
+
+  setSmtpTestDependencies({
+    createMailerTransport,
+    lookupSmtpHost: vi.fn().mockResolvedValue([{ address: "203.0.114.80", family: 4 }]),
+  });
+
+  return createMailerTransport;
+}
+
+function readRow(jobId) {
+  return getDatabase().prepare("SELECT * FROM mail_jobs WHERE id = ?").get(jobId);
+}
+
+function readOutcomes(jobId) {
+  return JSON.parse(readRow(jobId).recipient_outcomes_json);
+}
+
+function statusesByAddress(jobId) {
+  return Object.fromEntries(readOutcomes(jobId).map(({ address, status }) => [address, status]));
+}
+
+function makeDue(jobId) {
+  getDatabase().prepare("UPDATE mail_jobs SET next_retry_at = ? WHERE id = ?").run(PAST, jobId);
+}
+
+function envelopeOf(sendMail, call = 0) {
+  return sendMail.mock.calls[call][0].envelope.to;
+}
+
+// The resolved value Nodemailer returns when the relay accepted part of the envelope.
+function resolvedResult({ accepted, rejected = [] }) {
+  return {
+    accepted,
+    messageId: "<provider@example.com>",
+    rejected: rejected.map(([address]) => address),
+    rejectedErrors: rejected.map(([recipient, responseCode]) =>
+      Object.assign(new Error(`${responseCode} refused`), {
+        code: "EENVELOPE",
+        command: "RCPT TO",
+        recipient,
+        responseCode,
+      }),
+    ),
+  };
+}
+
+// The error Nodemailer throws when every recipient was refused.
+function allRejectedError(rejected) {
+  return Object.assign(new Error("Can't send mail - all recipients were rejected"), {
+    code: "EENVELOPE",
+    command: "RCPT TO",
+    rejected: rejected.map(([address]) => address),
+    rejectedErrors: rejected.map(([recipient, responseCode]) =>
+      Object.assign(new Error(`${responseCode} refused`), { recipient, responseCode }),
+    ),
+    responseCode: rejected[0][1],
+  });
+}
+
+function connectionRefused() {
+  return Object.assign(new Error("connect ECONNREFUSED"), {
+    code: "ECONNECTION",
+    command: "CONN",
+    originalCode: "ECONNREFUSED",
+  });
+}
+
+describe("structured recipients through the SMTP injection seam", () => {
+  let authToken = null;
+  let tempDir = "";
+
+  beforeEach(() => {
+    tempDir = mkdtempSync(join(tmpdir(), "relanto-structured-recipients-test-"));
+    process.env.MAILER_DB_PATH = join(tempDir, "mailer.sqlite");
+    process.env.MAILER_SECRET_KEY = "test-mailer-secret-with-at-least-32-chars";
+    resetDatabase();
+    ({ authToken } = createSendContext());
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetSmtpTestDependencies();
+    resetDatabase();
+    delete process.env.MAILER_DB_PATH;
+    delete process.env.MAILER_SECRET_KEY;
+    rmSync(tempDir, { force: true, recursive: true });
+  });
+
+  describe("message composition", () => {
+    it("sends visible addressing in the message and every recipient in the envelope", async () => {
+      const sendMail = vi.fn().mockResolvedValue(resolvedResult({ accepted: [TO, CC, BCC] }));
+      const createMailerTransport = useSendMail(sendMail);
+      const job = enqueueStructuredMail(authToken);
+
+      const processed = await processJob(job.id);
+
+      expect(processed.status).toBe("sent");
+      expect(processed.providerMessageId).toBe("<provider@example.com>");
+      expect(sendMail).toHaveBeenCalledTimes(1);
+
+      const message = sendMail.mock.calls[0][0];
+
+      expect(message).toMatchObject({
+        cc: [CC],
+        envelope: { from: "sender@example.com", to: [TO, CC, BCC] },
+        replyTo: "reply@example.com",
+        to: [TO],
+      });
+      expect(message).not.toHaveProperty("bcc");
+      expect(JSON.stringify(message.headers)).not.toContain(BCC);
+      // The evidence collector is attached through the transaction log, never through debug.
+      expect(createMailerTransport.mock.calls[0][0]).toMatchObject({ transactionLog: true });
+      expect(createMailerTransport.mock.calls[0][0]).not.toHaveProperty("debug");
+      expect(statusesByAddress(job.id)).toStrictEqual({
+        [BCC]: "accepted",
+        [CC]: "accepted",
+        [TO]: "accepted",
+      });
+    });
+
+    it("filters reserved headers of a stored structured job again at composition", async () => {
+      const sendMail = vi.fn().mockResolvedValue(resolvedResult({ accepted: [TO, CC, BCC] }));
+      useSendMail(sendMail);
+      const job = enqueueStructuredMail(authToken, { headers: { "X-Custom": "keep" } });
+
+      getDatabase()
+        .prepare("UPDATE mail_jobs SET headers_json = ? WHERE id = ?")
+        .run(
+          JSON.stringify({
+            "B cc": BCC,
+            BCC,
+            "Reply-To": "evil@example.com",
+            "Resent-To": BCC,
+            "X-Custom": "keep",
+          }),
+          job.id,
+        );
+      await processJob(job.id);
+
+      expect(sendMail.mock.calls[0][0].headers).toStrictEqual([{ key: "X-Custom", value: "keep" }]);
+    });
+
+    it("keeps the scalar composition for a scalar job", async () => {
+      const sendMail = vi.fn().mockResolvedValue({ messageId: "provider-scalar" });
+      const createMailerTransport = useSendMail(sendMail);
+      const job = enqueueTestMail(authToken, "msg-scalar-composition");
+
+      await processJob(job.id);
+
+      expect(sendMail.mock.calls[0][0]).toMatchObject({ to: "recipient@example.com" });
+      expect(sendMail.mock.calls[0][0]).not.toHaveProperty("envelope");
+      expect(createMailerTransport.mock.calls[0][0]).not.toHaveProperty("transactionLog");
+      expect(getJobRecipientOutcomes(job.id)).toBeUndefined();
+    });
+  });
+
+  describe("result classification", () => {
+    it("keeps accepted, deferred and rejected recipients apart and retries only the deferred one", async () => {
+      const sendMail = vi
+        .fn()
+        .mockResolvedValueOnce(
+          resolvedResult({
+            accepted: [TO],
+            rejected: [
+              [CC, 450],
+              [BCC, 550],
+            ],
+          }),
+        )
+        .mockResolvedValueOnce(resolvedResult({ accepted: [CC] }));
+      useSendMail(sendMail);
+      const job = enqueueStructuredMail(authToken);
+
+      const first = await processJob(job.id);
+
+      expect(first.status).toBe("retry_scheduled");
+      expect(first.nextRetryAt).toBeDefined();
+      expect(readOutcomes(job.id)).toStrictEqual([
+        { address: TO, role: "to", status: "accepted" },
+        { address: CC, role: "cc", smtpCode: 450, status: "deferred" },
+        { address: BCC, role: "bcc", smtpCode: 550, status: "rejected" },
+      ]);
+      // Accepted and rejected recipients leave no aggregate code behind.
+      expect(readRow(job.id).provider_response_code).toBeNull();
+
+      makeDue(job.id);
+      const second = await processJob(job.id);
+
+      expect(envelopeOf(sendMail, 1)).toStrictEqual([CC]);
+      // Visible addressing stays complete on the retry.
+      expect(sendMail.mock.calls[1][0]).toMatchObject({
+        cc: [CC],
+        replyTo: "reply@example.com",
+        to: [TO],
+      });
+      // The permanently refused recipient keeps the job from being fully delivered.
+      expect(second.status).toBe("failed");
+      expect(statusesByAddress(job.id)).toStrictEqual({
+        [BCC]: "rejected",
+        [CC]: "accepted",
+        [TO]: "accepted",
+      });
+    });
+
+    it("marks every recipient uncertain when the provider result has no recipient metadata", async () => {
+      useSendMail(vi.fn().mockResolvedValue({ messageId: "<only-id@example.com>" }));
+      const job = enqueueStructuredMail(authToken);
+
+      const processed = await processJob(job.id);
+
+      expect(processed.status).toBe("delivery_uncertain");
+      expect(processed.errorCode).toBe("handoff_interrupted");
+      expect(processed.nextRetryAt).toBeUndefined();
+      expect(statusesByAddress(job.id)).toStrictEqual({
+        [BCC]: "uncertain",
+        [CC]: "uncertain",
+        [TO]: "uncertain",
+      });
+    });
+
+    it("marks recipients uncertain when the provider metadata is incomplete or contradictory", async () => {
+      useSendMail(
+        vi.fn().mockResolvedValue({
+          accepted: [TO, CC],
+          messageId: "<m@example.com>",
+          // CC is also listed as rejected, BCC is not mentioned at all.
+          rejected: [CC],
+        }),
+      );
+      const job = enqueueStructuredMail(authToken);
+
+      const processed = await processJob(job.id);
+
+      expect(processed.status).toBe("delivery_uncertain");
+      expect(statusesByAddress(job.id)).toStrictEqual({
+        [BCC]: "uncertain",
+        [CC]: "uncertain",
+        [TO]: "accepted",
+      });
+    });
+
+    it("matches provider addresses with exact local part and case-insensitive domain", async () => {
+      useSendMail(
+        vi.fn().mockResolvedValue({
+          // The domain differs in case only; the local part of the other address does too.
+          accepted: ["to1@EXAMPLE.COM", "CC1@example.com", BCC],
+          messageId: "<m@example.com>",
+          rejected: [],
+        }),
+      );
+      const job = enqueueStructuredMail(authToken);
+
+      await processJob(job.id);
+
+      expect(statusesByAddress(job.id)).toStrictEqual({
+        [BCC]: "accepted",
+        [CC]: "uncertain",
+        [TO]: "accepted",
+      });
+    });
+
+    it("reads the recipient replies of a thrown all-rejected error", async () => {
+      useSendMail(
+        vi.fn().mockRejectedValue(
+          allRejectedError([
+            [TO, 550],
+            [CC, 451],
+            [BCC, 554],
+          ]),
+        ),
+      );
+      const job = enqueueStructuredMail(authToken);
+
+      const processed = await processJob(job.id);
+
+      // A temporary refusal stays retryable although another recipient was refused for good.
+      expect(processed.status).toBe("retry_scheduled");
+      expect(readOutcomes(job.id)).toStrictEqual([
+        { address: TO, role: "to", smtpCode: 550, status: "rejected" },
+        { address: CC, role: "cc", smtpCode: 451, status: "deferred" },
+        { address: BCC, role: "bcc", smtpCode: 554, status: "rejected" },
+      ]);
+    });
+
+    it("treats an unclassifiable transport failure as uncertain", async () => {
+      useSendMail(vi.fn().mockRejectedValue(new Error("something odd")));
+      const job = enqueueStructuredMail(authToken);
+
+      const processed = await processJob(job.id);
+
+      expect(processed.status).toBe("delivery_uncertain");
+      expect(processed.errorCode).toBe("handoff_interrupted");
+      expect(Object.values(statusesByAddress(job.id))).toStrictEqual([
+        "uncertain",
+        "uncertain",
+        "uncertain",
+      ]);
+    });
+
+    it("stores only a fixed sanitized summary and no provider text", async () => {
+      useSendMail(
+        vi.fn().mockRejectedValue(
+          Object.assign(allRejectedError([[BCC, 550]]), {
+            message: `550 5.1.1 <${BCC}> mailbox unknown`,
+            response: `550 5.1.1 <${BCC}> mailbox unknown`,
+          }),
+        ),
+      );
+      const job = enqueueStructuredMail(authToken, { bcc: [BCC], cc: [], to: [TO] });
+
+      const processed = await processJob(job.id);
+      const row = readRow(job.id);
+
+      expect(JSON.stringify(processed)).not.toContain(BCC);
+      expect([row.last_error, row.error_category, row.error_code].join(" ").includes(BCC)).toBe(
+        false,
+      );
+    });
+  });
+
+  describe("failures before any recipient reply", () => {
+    it("keeps recipients eligible after a transient failure and exhausts them with the budget", async () => {
+      useSendMail(vi.fn().mockRejectedValue(connectionRefused()));
+      const job = enqueueStructuredMail(authToken);
+
+      for (let attempt = 1; attempt <= 4; attempt += 1) {
+        const processed = await processJob(job.id);
+
+        expect(processed.status).toBe("retry_scheduled");
+        expect(processed.retryCount).toBe(attempt);
+        expect(Object.values(statusesByAddress(job.id))).toStrictEqual([
+          "pending",
+          "pending",
+          "pending",
+        ]);
+        makeDue(job.id);
+      }
+
+      const last = await processJob(job.id);
+
+      expect(last.status).toBe("failed");
+      expect(last.retryCount).toBe(5);
+      expect(last.nextRetryAt).toBeUndefined();
+      expect(readOutcomes(job.id)).toStrictEqual([
+        { address: TO, role: "to", status: "exhausted" },
+        { address: CC, role: "cc", status: "exhausted" },
+        { address: BCC, role: "bcc", status: "exhausted" },
+      ]);
+      expect(readRow(job.id).provider_response_code).toBeNull();
+      expect(last.errorCategory).toBe("network");
+    });
+
+    it("exhausts the recipients at once after a permanent failure and records no SMTP code", async () => {
+      const sendMail = vi.fn().mockRejectedValue(
+        Object.assign(new Error("Invalid login: 535 5.7.8 credentials rejected"), {
+          code: "EAUTH",
+          command: "AUTH PLAIN",
+          responseCode: 535,
+        }),
+      );
+      useSendMail(sendMail);
+      const job = enqueueStructuredMail(authToken);
+
+      const processed = await processJob(job.id);
+
+      expect(processed.status).toBe("failed");
+      expect(processed.errorCategory).toBe("auth");
+      expect(processed.errorPermanent).toBe(true);
+      expect(processed.lastError).not.toContain("535");
+      expect(readOutcomes(job.id).map(({ smtpCode, status }) => [smtpCode, status])).toStrictEqual([
+        [undefined, "exhausted"],
+        [undefined, "exhausted"],
+        [undefined, "exhausted"],
+      ]);
+      expect(readRow(job.id).provider_response_code).toBeNull();
+
+      makeDue(job.id);
+      await processJob(job.id);
+      expect(sendMail).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("manual retry", () => {
+    it("resets every unaccepted recipient to pending and never an accepted one", async () => {
+      const sendMail = vi
+        .fn()
+        .mockResolvedValueOnce(
+          resolvedResult({
+            accepted: [TO],
+            rejected: [
+              [CC, 550],
+              [BCC, 553],
+            ],
+          }),
+        )
+        .mockResolvedValueOnce(resolvedResult({ accepted: [CC, BCC] }));
+      useSendMail(sendMail);
+      const job = enqueueStructuredMail(authToken);
+
+      expect((await processJob(job.id)).status).toBe("failed");
+
+      const retried = retryJob("system-admin-1", "systemAdmin", job.id);
+
+      expect(retried.status).toBe("queued");
+      expect(readOutcomes(job.id)).toStrictEqual([
+        { address: TO, role: "to", status: "accepted" },
+        { address: CC, role: "cc", status: "pending" },
+        { address: BCC, role: "bcc", status: "pending" },
+      ]);
+
+      expect((await processJob(job.id)).status).toBe("sent");
+      expect(envelopeOf(sendMail, 1)).toStrictEqual([CC, BCC]);
+    });
+
+    it("makes uncertain and exhausted recipients eligible again", async () => {
+      useSendMail(
+        vi
+          .fn()
+          .mockResolvedValueOnce({
+            accepted: [TO],
+            messageId: "<m@example.com>",
+            rejected: [],
+          })
+          .mockResolvedValueOnce(resolvedResult({ accepted: [CC, BCC] })),
+      );
+      const job = enqueueStructuredMail(authToken);
+
+      expect((await processJob(job.id)).status).toBe("delivery_uncertain");
+      getDatabase()
+        .prepare("UPDATE mail_jobs SET recipient_outcomes_json = ? WHERE id = ?")
+        .run(
+          JSON.stringify([
+            { address: TO, role: "to", status: "accepted" },
+            { address: CC, role: "cc", status: "uncertain" },
+            { address: BCC, role: "bcc", smtpCode: 421, status: "exhausted" },
+          ]),
+          job.id,
+        );
+
+      retryJob("system-admin-1", "systemAdmin", job.id);
+
+      expect(readOutcomes(job.id)).toStrictEqual([
+        { address: TO, role: "to", status: "accepted" },
+        { address: CC, role: "cc", status: "pending" },
+        { address: BCC, role: "bcc", status: "pending" },
+      ]);
+      expect((await processJob(job.id)).status).toBe("sent");
+    });
+
+    it("retries automatically after a manual retry that failed to connect", async () => {
+      const sendMail = vi
+        .fn()
+        .mockResolvedValueOnce(
+          resolvedResult({
+            accepted: [TO],
+            rejected: [
+              [CC, 550],
+              [BCC, 550],
+            ],
+          }),
+        )
+        .mockRejectedValueOnce(connectionRefused())
+        .mockResolvedValueOnce(resolvedResult({ accepted: [CC, BCC] }));
+      useSendMail(sendMail);
+      const job = enqueueStructuredMail(authToken);
+
+      await processJob(job.id);
+      retryJob("system-admin-1", "systemAdmin", job.id);
+
+      const failedToConnect = await processJob(job.id);
+
+      // The connection failure is no refusal: the earlier rejections stay reset.
+      expect(failedToConnect.status).toBe("retry_scheduled");
+      expect(failedToConnect.retryCount).toBe(1);
+      expect(statusesByAddress(job.id)).toStrictEqual({
+        [BCC]: "pending",
+        [CC]: "pending",
+        [TO]: "accepted",
+      });
+
+      makeDue(job.id);
+      const automatic = await processJob(job.id);
+
+      expect(automatic.status).toBe("sent");
+      expect(envelopeOf(sendMail, 2)).toStrictEqual([CC, BCC]);
+      expect(sendMail).toHaveBeenCalledTimes(3);
+    });
+
+    it("never resends an accepted recipient on automatic or manual retry", async () => {
+      const sendMail = vi.fn().mockResolvedValue(
+        resolvedResult({
+          accepted: [TO],
+          rejected: [
+            [CC, 451],
+            [BCC, 451],
+          ],
+        }),
+      );
+      useSendMail(sendMail);
+      const job = enqueueStructuredMail(authToken);
+
+      await processJob(job.id);
+      makeDue(job.id);
+      await processJob(job.id);
+      getDatabase().prepare("UPDATE mail_jobs SET status = 'failed' WHERE id = ?").run(job.id);
+      retryJob("system-admin-1", "systemAdmin", job.id);
+      await processJob(job.id);
+
+      expect(sendMail.mock.calls.map((_, index) => envelopeOf(sendMail, index))).toStrictEqual([
+        [TO, CC, BCC],
+        [CC, BCC],
+        [CC, BCC],
+      ]);
+    });
+
+    it("refuses a manual retry of unreadable recipient state", async () => {
+      useSendMail(vi.fn().mockResolvedValue({ messageId: "<m@example.com>" }));
+      const job = enqueueStructuredMail(authToken);
+
+      await processJob(job.id);
+      getDatabase()
+        .prepare("UPDATE mail_jobs SET recipient_outcomes_json = ? WHERE id = ?")
+        .run("{not json", job.id);
+
+      expect(() => retryJob("system-admin-1", "systemAdmin", job.id)).toThrowError(/unreadable/);
+      expect(getJob(job.id).status).toBe("delivery_uncertain");
+    });
+  });
+
+  describe("delivery status", () => {
+    it("reports a partial acceptance with a 550 as permanently failed without an aggregate code", async () => {
+      useSendMail(
+        vi.fn().mockResolvedValue(
+          resolvedResult({
+            accepted: [TO, CC],
+            rejected: [[BCC, 550]],
+          }),
+        ),
+      );
+      const job = enqueueStructuredMail(authToken);
+
+      await processJob(job.id);
+
+      const status = getJobDeliveryStatus(job.id);
+
+      expect(status).toMatchObject({
+        deliveryStatus: "permanently_failed",
+        jobStatus: "failed",
+        terminal: true,
+      });
+      expect(status.providerResponseCode).toBeUndefined();
+      expect(status.recipientOutcomes).toStrictEqual([
+        { address: TO, role: "to", status: "accepted" },
+        { address: CC, role: "cc", status: "accepted" },
+        { address: BCC, role: "bcc", smtpCode: 550, status: "rejected" },
+      ]);
+      expect(listJobDeliveryStatuses([job.id])[0]).toStrictEqual(status);
+    });
+
+    it("leaves the aggregate code empty for two different 5xx codes", async () => {
+      useSendMail(
+        vi.fn().mockRejectedValue(
+          allRejectedError([
+            [TO, 550],
+            [CC, 554],
+            [BCC, 554],
+          ]),
+        ),
+      );
+      const job = enqueueStructuredMail(authToken);
+
+      await processJob(job.id);
+
+      const status = getJobDeliveryStatus(job.id);
+
+      expect(status.jobStatus).toBe("failed");
+      expect(status.providerResponseCode).toBeUndefined();
+      expect(status.deliveryStatus).toBe("permanently_failed");
+      expect(readRow(job.id).provider_response_code).toBeNull();
+    });
+
+    it("keeps the shared aggregate code when every recipient got the same 5xx", async () => {
+      useSendMail(
+        vi.fn().mockRejectedValue(
+          allRejectedError([
+            [TO, 550],
+            [CC, 550],
+            [BCC, 550],
+          ]),
+        ),
+      );
+      const job = enqueueStructuredMail(authToken);
+
+      await processJob(job.id);
+
+      expect(getJobDeliveryStatus(job.id)).toMatchObject({
+        deliveryStatus: "bounced",
+        providerResponseCode: 550,
+      });
+    });
+
+    it("omits undecodable recipient state while keeping the aggregate status", async () => {
+      useSendMail(
+        vi.fn().mockResolvedValue(
+          resolvedResult({
+            accepted: [TO],
+            rejected: [
+              [CC, 550],
+              [BCC, 550],
+            ],
+          }),
+        ),
+      );
+      const damaged = [
+        "{not json",
+        JSON.stringify([{ address: TO, role: "to", status: "bogus" }]),
+        // Recipients that do not match the visible addressing.
+        JSON.stringify([{ address: TO, role: "to", status: "accepted" }]),
+        // The blind recipient is missing.
+        JSON.stringify([
+          { address: TO, role: "to", status: "accepted" },
+          { address: CC, role: "cc", status: "rejected" },
+        ]),
+        JSON.stringify([
+          { address: TO, role: "to", status: "accepted" },
+          { address: TO, role: "to", status: "accepted" },
+        ]),
+      ];
+
+      for (const [index, outcomes] of damaged.entries()) {
+        const job = enqueueStructuredMail(authToken, { messageId: `msg-damaged-${index}` });
+
+        await processJob(job.id);
+        getDatabase()
+          .prepare("UPDATE mail_jobs SET recipient_outcomes_json = ? WHERE id = ?")
+          .run(outcomes, job.id);
+
+        const [listed] = listJobDeliveryStatuses([job.id]);
+
+        expect(getJobDeliveryStatus(job.id)).not.toHaveProperty("recipientOutcomes");
+        expect(listed).not.toHaveProperty("recipientOutcomes");
+        expect(listed).toMatchObject({ jobStatus: "failed", terminal: true });
+        expect(() => retryJob("system-admin-1", "systemAdmin", job.id)).toThrowError(/unreadable/);
+      }
+    });
+  });
+
+  describe("general job views", () => {
+    it("omit the internal fields and every blind recipient", async () => {
+      useSendMail(
+        vi.fn().mockResolvedValue(
+          resolvedResult({
+            accepted: [TO],
+            rejected: [
+              [CC, 451],
+              [BCC, 550],
+            ],
+          }),
+        ),
+      );
+      const scalar = enqueueTestMail(authToken, "msg-scalar-view");
+      const job = enqueueStructuredMail(authToken);
+
+      await processJob(job.id);
+
+      const keys = (value) => Object.keys(value).toSorted();
+      const views = {
+        job: getJob(job.id),
+        listed: listJobs().find(({ id }) => id === job.id),
+        paused: pauseJob("system-admin-1", "systemAdmin", job.id),
+        statusView: listJobStatusViews().find(({ id }) => id === job.id),
+      };
+
+      for (const view of Object.values(views)) {
+        expect(JSON.stringify(view)).not.toContain(BCC);
+        expect(
+          Object.keys(view).filter((key) => /recipient|addressing|attempt/iu.test(key)),
+        ).toStrictEqual([]);
+        expect(view.to).toBe(TO);
+      }
+
+      expect(keys(views.job)).toStrictEqual(keys(getJob(scalar.id)));
+      expect(keys(views.statusView)).toStrictEqual(keys(listJobStatusViews()[0]));
+      getDatabase().prepare("UPDATE mail_jobs SET status = 'failed' WHERE id = ?").run(job.id);
+
+      const retried = retryJob("system-admin-1", "systemAdmin", job.id);
+
+      expect(keys(retried)).toStrictEqual(keys(getJob(scalar.id)));
+      expect(JSON.stringify(retried)).not.toContain(BCC);
+    });
+  });
+
+  describe("retention", () => {
+    function createFailedJob(overrides = {}, columns = {}) {
+      const job = enqueueStructuredMail(authToken, overrides);
+
+      getDatabase()
+        .prepare(
+          `UPDATE mail_jobs SET
+            status = 'failed',
+            last_error = ?,
+            retain_attachments_days = ?,
+            retain_error_details_days = ?,
+            retain_failed_jobs_days = 3650,
+            updated_at = ?,
+            recipient_outcomes_json = ?
+          WHERE id = ?`,
+        )
+        .run(
+          columns.lastError ?? null,
+          columns.attachmentDays ?? 3650,
+          columns.errorDays ?? 5,
+          columns.updatedAt ?? "2026-12-01T00:00:00.000Z",
+          JSON.stringify([
+            { address: TO, role: "to", status: "accepted" },
+            { address: CC, role: "cc", smtpCode: 451, status: "exhausted" },
+            { address: BCC, role: "bcc", smtpCode: 550, status: "rejected" },
+          ]),
+          job.id,
+        );
+
+      return job;
+    }
+
+    const NOW = "2026-12-14T00:00:00.000Z";
+
+    it("redacts recipient codes of an expired job without an aggregate error", () => {
+      const job = createFailedJob();
+
+      const result = applyJobRetention(NOW);
+
+      expect(result).toMatchObject({ purgedJobs: 0, redactedErrorDetails: 1 });
+      expect(readOutcomes(job.id)).toStrictEqual([
+        { address: TO, role: "to", status: "accepted" },
+        { address: CC, role: "cc", status: "exhausted" },
+        { address: BCC, role: "bcc", status: "rejected" },
+      ]);
+      expect(getJob(job.id).status).toBe("failed");
+    });
+
+    it("keeps the codes inside the retention window and for jobs that are not terminal", () => {
+      const fresh = createFailedJob({}, { errorDays: 30 });
+      const retrying = createFailedJob({}, {});
+
+      getDatabase()
+        .prepare("UPDATE mail_jobs SET status = 'retry_scheduled' WHERE id = ?")
+        .run(retrying.id);
+
+      expect(applyJobRetention(NOW)).toMatchObject({ redactedErrorDetails: 0 });
+      expect(readOutcomes(fresh.id)[1].smtpCode).toBe(451);
+      expect(readOutcomes(retrying.id)[1].smtpCode).toBe(451);
+    });
+
+    it("redacts the codes in the same run as an attachment redaction", () => {
+      const attachment = {
+        contentBase64: Buffer.from("data").toString("base64"),
+        contentDisposition: "attachment",
+        contentType: "text/plain",
+        filename: "a.txt",
+      };
+      // Both windows have ended; the attachment update must not move the error window.
+      const job = createFailedJob(
+        { attachments: [attachment] },
+        { attachmentDays: 1, errorDays: 5, updatedAt: "2026-12-08T00:00:00.000Z" },
+      );
+
+      const result = applyJobRetention(NOW);
+
+      expect(result).toMatchObject({ redactedAttachments: 1, redactedErrorDetails: 1 });
+      expect(getJob(job.id).attachments).toStrictEqual([]);
+      expect(readOutcomes(job.id)[1]).not.toHaveProperty("smtpCode");
+      expect(readOutcomes(job.id)[2]).not.toHaveProperty("smtpCode");
+    });
+
+    it("redacts recipient codes together with the aggregate error", () => {
+      const job = createFailedJob({}, { lastError: "Relay refused" });
+
+      applyJobRetention(NOW);
+
+      expect(readRow(job.id).last_error).toBeNull();
+      expect(readOutcomes(job.id)[2]).not.toHaveProperty("smtpCode");
+    });
+
+    it("ignores unreadable recipient state", () => {
+      const job = createFailedJob();
+
+      getDatabase()
+        .prepare("UPDATE mail_jobs SET recipient_outcomes_json = ? WHERE id = ?")
+        .run("{not json", job.id);
+
+      expect(() => applyJobRetention(NOW)).not.toThrow();
+      expect(readRow(job.id).recipient_outcomes_json).toBe("{not json");
+    });
+
+    it("redacts codes next to entries of the wrong type without stopping the sweep", () => {
+      const job = createFailedJob();
+
+      getDatabase()
+        .prepare("UPDATE mail_jobs SET recipient_outcomes_json = ? WHERE id = ?")
+        .run(JSON.stringify([{ address: TO, smtpCode: 550 }, "x", 7, null]), job.id);
+
+      expect(() => applyJobRetention(NOW)).not.toThrow();
+      expect(readOutcomes(job.id)).toStrictEqual([{ address: TO }, "x", 7, null]);
+    });
+  });
+
+  describe("soft delete", () => {
+    it("clears addressing, outcomes and attempt data", async () => {
+      useSendMail(
+        vi.fn().mockResolvedValue(
+          resolvedResult({
+            accepted: [TO],
+            rejected: [
+              [CC, 451],
+              [BCC, 550],
+            ],
+          }),
+        ),
+      );
+      const job = enqueueStructuredMail(authToken, { idempotencyKey: "delete-me" });
+
+      await processJob(job.id);
+      getDatabase()
+        .prepare(
+          `UPDATE mail_jobs SET delivery_attempt_id = 'attempt-x',
+            delivery_attempt_recipients_json = ? WHERE id = ?`,
+        )
+        .run(JSON.stringify([CC, BCC]), job.id);
+
+      deleteJob("system-admin-1", "systemAdmin", job.id);
+
+      expect(readRow(job.id)).toMatchObject({
+        addressing_json: null,
+        delivery_attempt_id: null,
+        delivery_attempt_recipients_json: null,
+        recipient_outcomes_json: null,
+        status: "cancelled",
+      });
+      expect(readRow(job.id).deleted_at).not.toBeNull();
+      expect(getJobRecipientOutcomes(job.id)).toBeUndefined();
+      expect(getJobDeliveryStatus(job.id)).toMatchObject({ deliveryStatus: "unknown" });
+    });
   });
 });

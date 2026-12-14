@@ -6,6 +6,7 @@ import {
   createDashboardDraft,
   type DashboardDraftMutation,
   type DashboardSetup,
+  emailAddressSchema,
   getApplicationSetupStatus,
   getDashboardIntegrationMode,
   getDashboardTestAttempt,
@@ -16,7 +17,6 @@ import {
   loadDashboardDraftByApplication,
   mutateDashboardDraft,
   runDashboardTestMail,
-  sendMailInputSchema,
   upsertSmtpConfigInputSchema,
 } from "@relanto/backend";
 import { randomUUID } from "node:crypto";
@@ -30,7 +30,7 @@ import { requireMethod } from "./require-method";
 const headers = { "Cache-Control": "no-store" };
 const smtpInputSchema = upsertSmtpConfigInputSchema.omit({ applicationId: true });
 const tokenInputSchema = createApplicationTokenInputSchema.omit({ applicationId: true });
-const recipientSchema = sendMailInputSchema.shape.to;
+const recipientSchema = emailAddressSchema;
 
 type WizardActionData = { error?: string; issuedToken?: CreatedApplicationToken };
 
