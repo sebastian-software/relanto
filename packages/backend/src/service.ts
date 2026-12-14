@@ -5179,7 +5179,10 @@ function writeStructuredTransition(
     retryCount < MAX_AUTOMATIC_ATTEMPTS &&
     getEligibleAddresses(recipients).length > 0;
   const status = isUncertain ? "delivery_uncertain" : canRetry ? "retry_scheduled" : "failed";
-  const finalRecipients = status === "failed" ? exhaustEligibleRecipients(recipients) : recipients;
+  // Only a scheduled retry attempts the eligible recipients again; every other outcome ends
+  // their automatic attempts, so their state must not promise one.
+  const finalRecipients =
+    status === "retry_scheduled" ? recipients : exhaustEligibleRecipients(recipients);
   const providerResponseCode = getSharedSmtpCode(finalRecipients);
 
   databaseRun(
@@ -5256,7 +5259,8 @@ function mergeLateStructuredResult(
         updated_at = ?
       WHERE id = ?`,
       result.providerMessageId,
-      JSON.stringify(recipients),
+      // The job stays uncertain and gets no automatic attempt, so nothing remains eligible.
+      JSON.stringify(exhaustEligibleRecipients(recipients)),
       nowIso(),
       attempt.job.id,
     );
