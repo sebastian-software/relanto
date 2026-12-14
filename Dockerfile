@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.29
 
-ARG NODE_IMAGE=node:26.14.0-trixie-slim
+ARG NODE_IMAGE=node:26.15.0-trixie-slim
 
 FROM ${NODE_IMAGE} AS context-probe
 
@@ -81,6 +81,8 @@ WORKDIR /app
 # Apply available Debian updates for these packages between Node image rebuilds.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends --only-upgrade \
+    libc-bin \
+    libc6 \
     libpcre2-8-0 \
     libpam0g \
     libpam-modules \
@@ -88,7 +90,9 @@ RUN apt-get update \
     libpam-runtime \
     libssl3t64 \
     libzstd1 \
+    login.defs \
     openssl-provider-legacy \
+    passwd \
     zlib1g \
   && rm -rf /var/lib/apt/lists/*
 
