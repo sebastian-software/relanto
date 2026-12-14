@@ -91,6 +91,11 @@ export const deliveryFailureCategorySchema = z.enum([
   "expired_or_unknown",
 ]);
 
+/**
+ * Delivery outcome of one tracked SMTP handoff, as reported by the controlled relay.
+ */
+export const smtpDeliveryStatusSchema = z.enum(["relay_accepted", "delayed", "bounced"]);
+
 export const deliveryStatusBatchInputSchema = z.object({
   jobIds: z.array(z.string().trim().min(1, "jobId must not be empty")).min(1).max(50),
 });
@@ -330,6 +335,7 @@ export type ListApiFailuresFilter = z.infer<typeof listApiFailuresFilterSchema>;
 export type MailJobStatus = z.infer<typeof mailJobStatusSchema>;
 export type DeliveryMode = z.infer<typeof deliveryModeSchema>;
 export type DeliveryStatus = z.infer<typeof deliveryStatusSchema>;
+export type SmtpDeliveryStatus = z.infer<typeof smtpDeliveryStatusSchema>;
 export type DeliveryFailureCategory = z.infer<typeof deliveryFailureCategorySchema>;
 export type DeliveryStatusBatchInput = z.infer<typeof deliveryStatusBatchInputSchema>;
 export type CreateApplicationAdminInput = z.infer<typeof createApplicationAdminInputSchema>;
@@ -504,6 +510,22 @@ export type MailJobStatusView = Omit<MailJob, "attachments" | "headers" | "html"
   attachments: MailAttachmentStatusMetadata[];
 };
 
+/**
+ * Observed SMTP delivery facts of a tracked job. They are independent of the send
+ * projection (`deliveryStatus`, `terminal`) and can still change after a terminal send.
+ */
+export type SmtpDelivery = {
+  /** The job's recipient that the facts apply to. */
+  recipient: string;
+  /** When the relay accepted the message. Absent if the acceptance is unconfirmed. */
+  relayAcceptedAt?: string;
+  /** When the first delivery report with the current status was recorded. */
+  reportedAt?: string;
+  status: SmtpDeliveryStatus;
+  /** Enhanced status code (RFC 3463) of the delivery report, e.g. `5.1.1`. */
+  statusCode?: string;
+};
+
 export type DeliveryStatusResult = {
   deliveryStatus: DeliveryStatus;
   errorCode?: string;
@@ -516,6 +538,7 @@ export type DeliveryStatusResult = {
   providerResponseCode?: number;
   retryCount?: number;
   sentAt?: string;
+  smtpDelivery?: SmtpDelivery;
   terminal: boolean;
   updatedAt?: string;
 };

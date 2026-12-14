@@ -5,18 +5,24 @@
   "license": "MIT",
   "files": [
     "openapi.json",
+    "src/bounce-imap-client.ts",
+    "src/bounce-intake.ts",
+    "src/bounce-tracking.ts",
     "src/dashboard-delivery-schema.ts",
     "src/dashboard-queries.ts",
     "src/dashboard-setup.ts",
     "src/db.ts",
+    "src/delivery-report.ts",
     "src/env.ts",
     "src/index.ts",
+    "src/job-retention.ts",
     "src/metrics.ts",
     "src/openapi/generate.ts",
     "src/openapi/registry.ts",
     "src/openapi/responses.ts",
     "src/security.ts",
     "src/service.ts",
+    "src/smtp-handoffs.ts",
     "src/structured-log.ts",
     "src/types.ts",
     "src/worker.ts"
@@ -36,7 +42,9 @@
     "typecheck": "tsc --project tsconfig.json"
   },
   "dependencies": {
+    "@zone-eu/mailsplit": "^5.4.31",
     "better-sqlite3": "^13.2.0",
+    "imapflow": "^2.12.3",
     "nodemailer": "^10.6.3",
     "zod": "^4.6.7"
   },

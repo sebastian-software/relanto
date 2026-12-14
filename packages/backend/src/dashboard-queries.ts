@@ -1,5 +1,11 @@
 import { getDatabase } from "./db.js";
-import { mailerErrorCategorySchema, type MailJob, mailJobStatusSchema } from "./types.js";
+import { loadSmtpDeliveries } from "./smtp-handoffs.js";
+import {
+  mailerErrorCategorySchema,
+  type MailJob,
+  mailJobStatusSchema,
+  type SmtpDelivery,
+} from "./types.js";
 
 export type DashboardJob = Pick<
   MailJob,
@@ -14,7 +20,12 @@ export type DashboardJob = Pick<
   | "status"
   | "subject"
   | "updatedAt"
-> & { detailsUnavailable?: true; purpose: "admin_test" | "delivery" };
+> & {
+  detailsUnavailable?: true;
+  purpose: "admin_test" | "delivery";
+  /** Observed SMTP delivery outcome of a tracked job, as on the Delivery Status API. */
+  smtpDelivery?: SmtpDelivery;
+};
 
 const jobPageSize = 50;
 const sendWindowMilliseconds = 604_800_000;
@@ -109,7 +120,10 @@ export function listDashboardJobs(filters: DashboardJobFilters = {}): {
   `)
     .all(...values, jobPageSize + 1);
 
-  const jobs = rows.slice(0, jobPageSize).map((row): DashboardJob => ({
+  const pageRows = rows.slice(0, jobPageSize);
+  // Purged and deleted jobs have no delivery facts left, so ledger-only rows stay without them.
+  const smtpDeliveries = loadSmtpDeliveries(pageRows.map((row) => String(row.job_id)));
+  const jobs = pageRows.map((row): DashboardJob => ({
     applicationId: typeof row.application_id === "string" ? row.application_id : "",
     createdAt: String(row.created_at ?? row.sent_at),
     ...(row.unavailable === 1 ? { detailsUnavailable: true } : {}),
@@ -120,6 +134,7 @@ export function listDashboardJobs(filters: DashboardJobFilters = {}): {
     purpose: row.is_test === 1 ? "admin_test" : "delivery",
     retryCount: Number(row.retry_count),
     sentAt: typeof row.sent_at === "string" ? row.sent_at : undefined,
+    smtpDelivery: smtpDeliveries.get(String(row.job_id)),
     status: mailJobStatusSchema.parse(row.status),
     subject: typeof row.subject === "string" ? row.subject : "",
     updatedAt: String(row.updated_at ?? row.sent_at),

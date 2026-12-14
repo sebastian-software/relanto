@@ -51,6 +51,12 @@ describe("validateRequiredEnvironment", () => {
       temporaryDirectory = undefined;
     }
 
+    for (const key of Object.keys(process.env)) {
+      if (key.startsWith("SMTP_BOUNCE_")) {
+        delete process.env[key];
+      }
+    }
+
     for (const key of REQUIRED_KEYS) {
       const value = originalEnvironment.get(key);
 
@@ -139,5 +145,69 @@ describe("validateRequiredEnvironment", () => {
     delete process.env.POCKET_ID_REDIRECT_URI;
 
     expect(validateRequiredEnvironment()).toStrictEqual([]);
+  });
+
+  it("accepts a complete bounce configuration and none at all", () => {
+    setValidProductionEnvironment();
+    for (const key of Object.keys(process.env)) {
+      if (key.startsWith("SMTP_BOUNCE_")) {
+        delete process.env[key];
+      }
+    }
+
+    expect(validateRequiredEnvironment()).toStrictEqual([]);
+
+    process.env.SMTP_BOUNCE_ADDRESS = "bounces@mail.example.com";
+    process.env.SMTP_BOUNCE_IMAP_HOST = "imap.example.com";
+    process.env.SMTP_BOUNCE_IMAP_USERNAME = "bounces";
+    process.env.SMTP_BOUNCE_IMAP_PASSWORD = "imap-secret";
+    process.env.SMTP_BOUNCE_APPROVED_PROFILES = "smtp_a:3";
+
+    expect(validateRequiredEnvironment()).toStrictEqual([]);
+  });
+
+  it.each([
+    // Every case except the missing password sets the password, so the last
+    // assertion proves that the secret never reaches the error message.
+    [
+      "approvals without a mailbox",
+      { SMTP_BOUNCE_APPROVED_PROFILES: "smtp_a:3", SMTP_BOUNCE_IMAP_PASSWORD: "imap-secret" },
+    ],
+    [
+      "a missing password",
+      {
+        SMTP_BOUNCE_ADDRESS: "bounces@mail.example.com",
+        SMTP_BOUNCE_IMAP_HOST: "imap.example.com",
+        SMTP_BOUNCE_IMAP_USERNAME: "bounces",
+      },
+    ],
+    [
+      "an approval without revision",
+      {
+        SMTP_BOUNCE_ADDRESS: "bounces@mail.example.com",
+        SMTP_BOUNCE_APPROVED_PROFILES: "smtp_a",
+        SMTP_BOUNCE_IMAP_HOST: "imap.example.com",
+        SMTP_BOUNCE_IMAP_PASSWORD: "imap-secret",
+        SMTP_BOUNCE_IMAP_USERNAME: "bounces",
+      },
+    ],
+    [
+      "a malformed host",
+      {
+        SMTP_BOUNCE_ADDRESS: "bounces@mail.example.com",
+        SMTP_BOUNCE_IMAP_HOST: "imaps://imap.example.com",
+        SMTP_BOUNCE_IMAP_PASSWORD: "imap-secret",
+        SMTP_BOUNCE_IMAP_USERNAME: "bounces",
+      },
+    ],
+  ])("reports %s as a startup error without leaking secrets", (_label, bounce) => {
+    setValidProductionEnvironment();
+    Object.assign(process.env, bounce);
+
+    const errors = validateRequiredEnvironment();
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain("SMTP_BOUNCE_");
+    expect(errors[0]).not.toContain("imap-secret");
   });
 });

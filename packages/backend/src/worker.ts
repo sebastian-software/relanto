@@ -1,5 +1,12 @@
+import { type BounceIntake, startBounceIntake } from "./bounce-intake.js";
+import { reportUnapprovedRevisions } from "./bounce-tracking.js";
 import { closeDatabase } from "./db.js";
-import { getRetentionIntervalMs, getShutdownTimeoutMs, getWorkerIntervalMs } from "./env.js";
+import {
+  getRetentionIntervalMs,
+  getShutdownTimeoutMs,
+  getSmtpBounceConfig,
+  getWorkerIntervalMs,
+} from "./env.js";
 import { processDueJobs, reclaimStuckProcessingJobs, runRetention } from "./service.js";
 
 let started = false;
@@ -10,6 +17,7 @@ let timer: NodeJS.Timeout | undefined;
 let retentionTimer: NodeJS.Timeout | undefined;
 let lastTickAt: number | undefined;
 let currentTick: Promise<unknown> | undefined;
+let bounceIntake: BounceIntake | undefined;
 let signalHandlersRegistered = false;
 
 function tickWorker(): void {
@@ -90,12 +98,73 @@ function reclaimStuckJobsOnStartup(): void {
 }
 
 /**
+ * Starts the bounce intake if it is configured. It polls on its own and never delays a
+ * worker tick. A failure here only switches the intake off, not the mail delivery.
+ */
+function startBounceIntakeIfConfigured(): void {
+  let config: ReturnType<typeof getSmtpBounceConfig>;
+  try {
+    config = getSmtpBounceConfig();
+
+    if (config) {
+      bounceIntake = startBounceIntake(config);
+    }
+  } catch {
+    console.error(
+      "[smtp-bounce] startup failed; check the SMTP_BOUNCE_* configuration and the database",
+    );
+    return;
+  }
+
+  if (!config) {
+    return;
+  }
+
+  // Only a notice for operators. The running intake and tracked sends do not depend on it.
+  try {
+    reportUnapprovedRevisions(config);
+  } catch {
+    console.error(
+      "[smtp-bounce] checking the approved SMTP profile revisions failed; the bounce intake keeps running",
+    );
+  }
+}
+
+/**
+ * Aborts the bounce intake.
+ *
+ * @returns The promise of its last poll, or `undefined` if the intake is off.
+ */
+function stopBounceIntake(): Promise<void> | undefined {
+  const stopped = bounceIntake?.stop();
+  bounceIntake = undefined;
+  return stopped;
+}
+
+async function waitAtMost(work: Promise<unknown>, timeoutMs: number): Promise<void> {
+  let timeoutHandle: NodeJS.Timeout | undefined;
+  const timeoutPromise = new Promise<void>((resolve) => {
+    timeoutHandle = setTimeout(resolve, timeoutMs);
+    timeoutHandle.unref();
+  });
+
+  try {
+    await Promise.race([work, timeoutPromise]);
+  } finally {
+    if (timeoutHandle) {
+      clearTimeout(timeoutHandle);
+    }
+  }
+}
+
+/**
  * Starts the in-process mailer worker loop.
  *
  * On the first call, reclaims any jobs orphaned in `processing` status by a
  * previous crash, then schedules a mail-processing tick and a retention sweep at
  * the configured intervals. Both timers are `unref`'d so they do not prevent a
- * natural process exit when no other work is pending.
+ * natural process exit when no other work is pending. If asynchronous SMTP bounces are
+ * configured, also starts polling the bounce mailbox.
  *
  * Idempotent: subsequent calls while the loop is already running are no-ops.
  */
@@ -116,6 +185,7 @@ export function startWorkerLoop(): void {
   timer.unref();
   retentionTimer = setInterval(tickRetention, getRetentionIntervalMs());
   retentionTimer.unref();
+  startBounceIntakeIfConfigured();
 }
 
 /**
@@ -134,19 +204,7 @@ export async function waitForCurrentTick(timeoutMs = getShutdownTimeoutMs()): Pr
     return;
   }
 
-  let timeoutHandle: NodeJS.Timeout | undefined;
-  const timeoutPromise = new Promise<void>((resolve) => {
-    timeoutHandle = setTimeout(resolve, timeoutMs);
-    timeoutHandle.unref();
-  });
-
-  try {
-    await Promise.race([tick, timeoutPromise]);
-  } finally {
-    if (timeoutHandle) {
-      clearTimeout(timeoutHandle);
-    }
-  }
+  await waitAtMost(tick, timeoutMs);
 }
 
 /**
@@ -154,7 +212,8 @@ export async function waitForCurrentTick(timeoutMs = getShutdownTimeoutMs()): Pr
  *
  * Stops the interval timers, drains the current in-flight tick (up to the
  * configured or provided timeout; the tick finishes its claimed job but claims
- * no new ones), closes the SQLite database, and by default
+ * no new ones), aborts the bounce intake within the same time budget, closes the
+ * SQLite database, and by default
  * terminates the process with exit code 0. Pass `exit: false` in tests or
  * embedding contexts where process termination is undesirable.
  *
@@ -177,7 +236,10 @@ export async function shutdownWorker(
     timer = undefined;
   }
 
-  await waitForCurrentTick(timeoutMs);
+  // The intake is aborted, not drained: an interrupted message is read again after a restart.
+  const intakeStopped = stopBounceIntake();
+
+  await waitAtMost(Promise.all([currentTick, intakeStopped]), timeoutMs ?? getShutdownTimeoutMs());
 
   closeDatabase();
 
@@ -219,6 +281,7 @@ export function stopWorkerLoop(): void {
     retentionTimer = undefined;
   }
 
+  void stopBounceIntake();
   unregisterShutdownHandlers();
   started = false;
   tickInFlight = false;

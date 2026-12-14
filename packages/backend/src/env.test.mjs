@@ -7,6 +7,7 @@ import {
   getRetentionIntervalMs,
   getSendMaxRequestBodyBytes,
   getSendRateLimitPerMinute,
+  getSmtpBounceConfig,
   getTokenMaxRequestBodyBytes,
   getTokenRateLimitPerMinute,
 } from "./env.ts";
@@ -231,5 +232,63 @@ describe("getTokenMaxRequestBodyBytes", () => {
 
     process.env.MAILER_TOKEN_MAX_BODY_BYTES = "0";
     expect(getTokenMaxRequestBodyBytes()).toBe(32_768);
+  });
+});
+
+describe("getSmtpBounceConfig", () => {
+  const complete = {
+    SMTP_BOUNCE_ADDRESS: "bounces@example.com",
+    SMTP_BOUNCE_IMAP_HOST: "imap.example.com",
+    SMTP_BOUNCE_IMAP_PASSWORD: " secret \n",
+    SMTP_BOUNCE_IMAP_USERNAME: "bounces",
+  };
+
+  afterEach(() => {
+    for (const name of Object.keys(process.env)) {
+      if (name.startsWith("SMTP_BOUNCE_")) {
+        delete process.env[name];
+      }
+    }
+  });
+
+  it("is off without variables and runs intake only without approvals", () => {
+    expect(getSmtpBounceConfig()).toBeUndefined();
+
+    Object.assign(process.env, complete, { SMTP_BOUNCE_APPROVED_PROFILES: "" });
+    expect(getSmtpBounceConfig()).toEqual({
+      approvals: [],
+      envelopeFrom: "bounces@example.com",
+      imap: {
+        host: "imap.example.com",
+        mailbox: "INBOX",
+        password: " secret ",
+        port: 993,
+        username: "bounces",
+      },
+    });
+  });
+
+  it("parses approved profile revisions", () => {
+    Object.assign(process.env, complete, { SMTP_BOUNCE_APPROVED_PROFILES: "smtp_a:0, smtp-b:12" });
+
+    expect(getSmtpBounceConfig()?.approvals).toEqual([
+      { configId: "smtp_a", revision: 0 },
+      { configId: "smtp-b", revision: 12 },
+    ]);
+  });
+
+  it.each([
+    ["approvals alone", { SMTP_BOUNCE_APPROVED_PROFILES: "smtp_a:1" }, {}],
+    ["a missing password", { SMTP_BOUNCE_IMAP_PASSWORD: "" }, complete],
+    ["a malformed address", { SMTP_BOUNCE_ADDRESS: "Bounces <bounces@example.com>" }, complete],
+    ["a malformed host", { SMTP_BOUNCE_IMAP_HOST: "imaps://imap.example.com" }, complete],
+    ["a malformed port", { SMTP_BOUNCE_IMAP_PORT: "70000" }, complete],
+    ["an approval without revision", { SMTP_BOUNCE_APPROVED_PROFILES: "smtp_a" }, complete],
+    ["a duplicate approval", { SMTP_BOUNCE_APPROVED_PROFILES: "smtp_a:1,smtp_a:2" }, complete],
+  ])("rejects %s without naming secrets", (_label, overrides, base) => {
+    Object.assign(process.env, base, overrides);
+
+    expect(() => getSmtpBounceConfig()).toThrowError(/SMTP_BOUNCE_/u);
+    expect(() => getSmtpBounceConfig()).not.toThrowError(/secret/u);
   });
 });

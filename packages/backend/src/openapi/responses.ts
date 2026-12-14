@@ -41,6 +41,8 @@ import {
   mailJobStatusSchema,
   type MailJobStatusView,
   type SmtpConfigView,
+  type SmtpDelivery,
+  smtpDeliveryStatusSchema,
   tlsVersionSchema,
   tokenKindSchema,
   tokenScopeSchema,
@@ -161,6 +163,35 @@ export const mailJobStatusViewSchema = mailJobSchema
   .omit({ attachments: true, headers: true, html: true, text: true })
   .extend({ attachments: z.array(mailAttachmentStatusMetadataSchema) });
 
+/**
+ * Observed SMTP delivery facts of a tracked job. Present only for jobs that were sent with
+ * bounce tracking and have a recorded relay acceptance or delivery report.
+ */
+export const smtpDeliverySchema = z
+  .object({
+    recipient: z.string().describe("The job's recipient that the observed outcome applies to."),
+    relayAcceptedAt: z
+      .string()
+      .optional()
+      .describe(
+        "When the SMTP relay accepted the message. Absent if the acceptance could not be confirmed.",
+      ),
+    reportedAt: z
+      .string()
+      .optional()
+      .describe("When the first delivery report with the current status was recorded."),
+    status: smtpDeliveryStatusSchema.describe(
+      "relay_accepted: accepted by the relay, no report yet. delayed: temporary delay, the relay keeps trying. bounced: final non-delivery.",
+    ),
+    statusCode: z
+      .string()
+      .optional()
+      .describe("Enhanced status code (RFC 3463) of the delivery report."),
+  })
+  .describe(
+    "Asynchronous SMTP delivery outcome of a tracked job. Independent of deliveryStatus and terminal; it can still change after a terminal send result.",
+  );
+
 export const deliveryStatusResultSchema = z.object({
   deliveryStatus: deliveryStatusSchema,
   errorCode: z.string().optional(),
@@ -173,6 +204,7 @@ export const deliveryStatusResultSchema = z.object({
   providerResponseCode: z.number().int().optional(),
   retryCount: z.number().int().optional(),
   sentAt: z.string().optional(),
+  smtpDelivery: smtpDeliverySchema.optional(),
   terminal: z.boolean(),
   updatedAt: z.string().optional(),
 });
@@ -463,6 +495,7 @@ export type ResponseSchemaConformance = [
   >,
   Expect<Equal<z.infer<typeof mailJobSchema>, Simplify<MailJob>>>,
   Expect<Equal<z.infer<typeof mailJobStatusViewSchema>, Simplify<MailJobStatusView>>>,
+  Expect<Equal<z.infer<typeof smtpDeliverySchema>, Simplify<SmtpDelivery>>>,
   Expect<Equal<z.infer<typeof deliveryStatusResultSchema>, Simplify<DeliveryStatusResult>>>,
   Expect<Equal<z.infer<typeof mailerTokenSchema>, Simplify<MailerToken>>>,
   Expect<Equal<z.infer<typeof applicationAdminTokenSchema>, Simplify<ApplicationAdminToken>>>,

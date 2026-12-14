@@ -175,6 +175,12 @@ vi.mock("./dashboard.css", () => ({
   sectionStack: "sectionStack",
   selectControl: "selectControl",
   shell: "shell",
+  smtpDelivery: "smtpDelivery",
+  smtpDeliveryOutcomeVariants: {
+    bounced: "smtpDeliveryOutcomeBounced",
+    delayed: "smtpDeliveryOutcomeDelayed",
+    relay_accepted: "smtpDeliveryOutcomeRelayAccepted",
+  },
   statCard: "statCard",
   statGrid: "statGrid",
   statHint: "statHint",
@@ -1576,6 +1582,135 @@ describe("dashboard accessibility affordances", () => {
 
     expect(container.textContent).toContain("Delivery uncertain");
     expect(container.textContent).not.toContain("The SMTP handoff was interrupted");
+  });
+
+  describe("SMTP delivery outcome", () => {
+    const recipient = "a.very.long.recipient.address@subdomain.example.com";
+    const relayAcceptedAt = "2026-06-05T12:01:00Z";
+    const reportedAt = "2026-06-05T14:30:00Z";
+    const unconfirmed = "The SMTP server never confirmed that it accepted the message.";
+
+    async function renderJob(job: Record<string, unknown>): Promise<void> {
+      useLoaderData.mockReturnValue({
+        admins: [baseAdmin()],
+        jobs: [{ ...failedJob, ...job }],
+        user: {
+          email: "admin@example.com",
+          label: "System Admin",
+          oidcSubject: "oidc-1",
+        },
+      });
+      await renderDashboard();
+    }
+
+    function getDeliveryLines(): (null | string)[] {
+      return [...container.querySelectorAll("[data-smtp-delivery] p")].map(
+        (node) => node.textContent,
+      );
+    }
+
+    function getDeliveryLineClasses(): string[] {
+      return [...container.querySelectorAll("[data-smtp-delivery] p")].map(
+        (node) => node.className,
+      );
+    }
+
+    it("shows relay acceptance without claiming delivery", async () => {
+      await renderJob({
+        smtpDelivery: { recipient, relayAcceptedAt, status: "relay_accepted" },
+        status: "sent",
+      });
+
+      expect(getDeliveryLines()).toStrictEqual([
+        "Accepted by the SMTP server. This does not confirm delivery to the recipient.",
+        `Recipient: ${recipient}`,
+        "Accepted at: Jun 5, 2026, 2:01 PM",
+      ]);
+      expect(getDeliveryLineClasses()).toStrictEqual([
+        "smtpDeliveryOutcomeRelayAccepted",
+        "fieldHint",
+        "fieldHint",
+      ]);
+      expect(container.querySelector("tbody tr")?.textContent).toContain("Sent");
+    });
+
+    it("shows a delay with its report and the relay acceptance", async () => {
+      await renderJob({
+        smtpDelivery: {
+          recipient,
+          relayAcceptedAt,
+          reportedAt,
+          status: "delayed",
+          statusCode: "4.4.1",
+        },
+        status: "sent",
+      });
+
+      expect(getDeliveryLines()).toStrictEqual([
+        "Delivery delayed. The SMTP server keeps trying to deliver the message.",
+        `Recipient: ${recipient}`,
+        "Reported: Jun 5, 2026, 4:30 PM",
+        "Status code: 4.4.1",
+        "Accepted at: Jun 5, 2026, 2:01 PM",
+      ]);
+      expect(getDeliveryLineClasses()[0]).toBe("smtpDeliveryOutcomeDelayed");
+    });
+
+    it("shows a bounce with its report and the relay acceptance", async () => {
+      await renderJob({
+        smtpDelivery: {
+          recipient,
+          relayAcceptedAt,
+          reportedAt,
+          status: "bounced",
+          statusCode: "5.1.1",
+        },
+        status: "sent",
+      });
+
+      expect(getDeliveryLines()).toStrictEqual([
+        "Not delivered. The SMTP server reported a permanent delivery failure.",
+        `Recipient: ${recipient}`,
+        "Reported: Jun 5, 2026, 4:30 PM",
+        "Status code: 5.1.1",
+        "Accepted at: Jun 5, 2026, 2:01 PM",
+      ]);
+      // The bounce is emphasized as the main outcome; the details stay secondary.
+      expect(getDeliveryLineClasses()).toStrictEqual([
+        "smtpDeliveryOutcomeBounced",
+        "fieldHint",
+        "fieldHint",
+        "fieldHint",
+        "fieldHint",
+      ]);
+    });
+
+    it("shows a bounce without acceptance next to the unchanged send status and error", async () => {
+      await renderJob({
+        errorCode: "handoff_interrupted",
+        smtpDelivery: { recipient, reportedAt, status: "bounced", statusCode: "5.1.1" },
+        status: "delivery_uncertain",
+      });
+
+      expect(getDeliveryLines()).toStrictEqual([
+        "Not delivered. The SMTP server reported a permanent delivery failure.",
+        `Recipient: ${recipient}`,
+        "Reported: Jun 5, 2026, 4:30 PM",
+        "Status code: 5.1.1",
+        unconfirmed,
+      ]);
+      expect(container.textContent).toContain("Delivery uncertain");
+      expect(container.textContent).toContain("The SMTP handoff was interrupted");
+      expect(getButtonByText("Show error")).toBeTruthy();
+      expect(getButtonByText("Retry")).toBeTruthy();
+    });
+
+    it("shows nothing for jobs without a recorded outcome", async () => {
+      await renderJob({ status: "sent" });
+
+      expect(container.querySelector("[data-smtp-delivery]")).toBeNull();
+      expect(container.textContent).not.toContain(unconfirmed);
+    });
   });
 
   it("renders an error notice as an assertive alert region", async () => {

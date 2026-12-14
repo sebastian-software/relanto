@@ -603,7 +603,7 @@ describe("legacy schema migration (table rewrite)", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(13);
+    expect(userVersion(database)).toBe(14);
 
     // The table-rewrite branch drops the legacy tables entirely.
     expect(tableExists(database, "principals")).toBe(false);
@@ -751,7 +751,7 @@ describe("incremental ALTER/UPDATE migrations", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(13);
+    expect(userVersion(database)).toBe(14);
 
     // Retention columns added to mail_jobs and backfilled from the owning token.
     const job = database
@@ -825,7 +825,7 @@ describe("no-op migration path", () => {
     // Second open must take the no-op path for every migration.
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(13);
+    expect(userVersion(database)).toBe(14);
     expect(tableExists(database, "principals")).toBe(false);
     expect(tableExists(database, "access_tokens")).toBe(false);
     expect(tableExists(database, "applications")).toBe(true);
@@ -838,7 +838,7 @@ describe("smtp config primary-key repair migration", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(13);
+    expect(userVersion(database)).toBe(14);
     expect(primaryKeyColumns(database, "smtp_configs")).toContain("id");
     expect(
       database
@@ -908,7 +908,7 @@ describe("handoff marker migration (v12 to v13)", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(13);
+    expect(userVersion(database)).toBe(14);
     expect(columnNames(database, "mail_jobs")).toContain("handoff_started_at");
 
     const marker = (id) =>
@@ -918,5 +918,48 @@ describe("handoff marker migration (v12 to v13)", () => {
     expect(marker("job-processing")).toBe("2024-04-01T12:00:00.000Z");
     expect(marker("job-processing-no-start")).toBe("2024-04-03T00:00:00.000Z");
     expect(marker("job-queued")).toBeNull();
+  });
+});
+
+describe("SMTP bounce migration (v13 to v14)", () => {
+  it("adds the failure stage, handoffs and mailbox cursors without changing jobs", () => {
+    getDatabase();
+    resetDatabase();
+
+    const legacy = new BetterSqlite3(databasePath);
+    legacy.exec(`
+      DROP TABLE smtp_handoffs;
+      DROP TABLE smtp_bounce_cursors;
+      ALTER TABLE mail_jobs DROP COLUMN error_stage;
+    `);
+    legacy.pragma("foreign_keys = OFF");
+    legacy
+      .prepare(
+        `INSERT INTO mail_jobs (
+           id, application_id, config_id, message_id, from_address, to_address, subject, html,
+           text_body, headers_json, attachments_json, status, delivery_mode, retry_count,
+           created_at, updated_at
+         ) VALUES ('job-sent', 'app-x', 'config-x', 'm', 'a@example.com', 'b@example.com', 's',
+           'h', 't', '{}', '[]', 'sent', 'queued', 0, '2024-04-01', '2024-04-01')`,
+      )
+      .run();
+    legacy.pragma("user_version = 13");
+    legacy.close();
+
+    const database = getDatabase();
+
+    expect(userVersion(database)).toBe(14);
+    expect(database.prepare("SELECT status, error_stage FROM mail_jobs").all()).toEqual([
+      { error_stage: null, status: "sent" },
+    ]);
+    expect(database.prepare("SELECT * FROM smtp_handoffs").all()).toEqual([]);
+
+    const insert = database.prepare(
+      "INSERT INTO smtp_handoffs (job_id, envelope_id, reserved_at) VALUES ('job-sent', 'e1', 'now')",
+    );
+    insert.run();
+    expect(() => insert.run()).toThrowError(/UNIQUE/u);
+    database.prepare("DELETE FROM mail_jobs").run();
+    expect(database.prepare("SELECT * FROM smtp_handoffs").all()).toEqual([]);
   });
 });

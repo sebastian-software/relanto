@@ -5,6 +5,16 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { createTransport } from "nodemailer";
 
+import {
+  buildTrackedSendOptions,
+  ENVELOPE_SENDER_STAGE,
+  isRecipientAccepted,
+  resetBounceTrackingNotices,
+  resolveTrackedEnvelope,
+  sanitizeTrackedSmtpError,
+  type TrackedEnvelope,
+  TrackedSmtpError,
+} from "./bounce-tracking.js";
 import { dashboardSendCutoff } from "./dashboard-queries.js";
 import { getDatabase } from "./db.js";
 import {
@@ -12,6 +22,7 @@ import {
   getProcessingTimeoutMs,
   getSendRateLimitPerMinute,
 } from "./env.js";
+import { JOB_EXPIRED_SQL, JOB_TERMINAL_AT_SQL, retentionCutoffSql } from "./job-retention.js";
 import {
   createId,
   createPlainToken,
@@ -24,6 +35,17 @@ import {
   verifyJwt,
   verifyTokenHash,
 } from "./security.js";
+import {
+  acceptSmtpHandoff,
+  discardOpenSmtpHandoffs,
+  finalizeLostSmtpHandoffs,
+  isSmtpHandoffCurrent,
+  loadSmtpDeliveries,
+  rejectSmtpHandoff,
+  reserveSmtpHandoff,
+  resetPendingSmtpCallbacks,
+  withPendingSmtpCallback,
+} from "./smtp-handoffs.js";
 import { logJobResult } from "./structured-log.js";
 import {
   type ApiFailureReason,
@@ -72,6 +94,7 @@ import {
   sendMailInputSchema,
   type SmtpConfigSecret,
   type SmtpConfigView,
+  type SmtpDelivery,
   storedAttachmentsSchema,
   storedHeadersSchema,
   storedTokenScopesSchema,
@@ -103,6 +126,8 @@ type LegacyCreateTokenInput = {
   retainSentJobsDays: number;
   scopes: TokenScope[];
 };
+/** SMTP settings together with the configuration revision from the same database read. */
+type SmtpConfigSnapshot = SmtpConfigSecret & { revision: number };
 type SmtpResolvedTarget = {
   address: string;
   family: number;
@@ -495,13 +520,51 @@ function unknownDeliveryStatus(jobId: string): DeliveryStatusResult {
   };
 }
 
-function getFailureCategory(job: MailJobStatusView): DeliveryFailureCategory | undefined {
+/** Internal facts that complete the delivery projection of a job but are not part of its view. */
+type JobDeliveryFacts = {
+  relayRefusedSender: boolean;
+  smtpDelivery?: SmtpDelivery;
+};
+
+/**
+ * Batch-loads the stored failure stages and the tracked SMTP delivery outcomes.
+ *
+ * @param jobIds - The jobs to project.
+ * @returns A lookup that returns the facts of one of these jobs.
+ */
+function loadJobDeliveryFacts(jobIds: string[]): (jobId: string) => JobDeliveryFacts {
+  const uniqueJobIds = [...new Set(jobIds)];
+  const smtpDeliveries = loadSmtpDeliveries(uniqueJobIds);
+  const refusedSenderJobIds = new Set(
+    databaseAll(
+      `SELECT id FROM mail_jobs
+      WHERE error_stage = ? AND id IN (${uniqueJobIds.map(() => "?").join(", ")})`,
+      ENVELOPE_SENDER_STAGE,
+      ...uniqueJobIds,
+    ).map((record) => String(record.id)),
+  );
+
+  return (jobId) => ({
+    relayRefusedSender: refusedSenderJobIds.has(jobId),
+    smtpDelivery: smtpDeliveries.get(jobId),
+  });
+}
+
+function getFailureCategory(
+  job: MailJobStatusView,
+  relayRefusedSender: boolean,
+): DeliveryFailureCategory | undefined {
   if (job.status === "delivery_uncertain") {
     return "delivery_uncertain";
   }
 
   if (job.status !== "failed") {
     return undefined;
+  }
+
+  // The reply code alone cannot tell a refused bounce address from a refused recipient.
+  if (relayRefusedSender) {
+    return "relay_rejection";
   }
 
   const providerResponseCode = job.providerResponseCode;
@@ -533,7 +596,10 @@ function getFailureCategory(job: MailJobStatusView): DeliveryFailureCategory | u
   return undefined;
 }
 
-function getDeliveryStatus(job: MailJobStatusView): DeliveryStatus {
+function getDeliveryStatus(
+  job: MailJobStatusView,
+  failureCategory: DeliveryFailureCategory | undefined,
+): DeliveryStatus {
   switch (job.status) {
     case "cancelled": {
       return "cancelled";
@@ -542,8 +608,6 @@ function getDeliveryStatus(job: MailJobStatusView): DeliveryStatus {
       return "permanently_failed";
     }
     case "failed": {
-      const failureCategory = getFailureCategory(job);
-
       return failureCategory === "unknown_recipient" || failureCategory === "mailbox_unavailable"
         ? "bounced"
         : failureCategory === "relay_rejection" || failureCategory === "provider_rejection"
@@ -578,9 +642,12 @@ function isDeliveryStatusTerminal(deliveryStatus: DeliveryStatus): boolean {
   ].includes(deliveryStatus);
 }
 
-function mapJobDeliveryStatus(job: MailJobStatusView): DeliveryStatusResult {
-  const deliveryStatus = getDeliveryStatus(job);
-  const failureCategory = getFailureCategory(job);
+function mapJobDeliveryStatus(
+  job: MailJobStatusView,
+  facts: JobDeliveryFacts = loadJobDeliveryFacts([job.id])(job.id),
+): DeliveryStatusResult {
+  const failureCategory = getFailureCategory(job, facts.relayRefusedSender);
+  const deliveryStatus = getDeliveryStatus(job, failureCategory);
 
   return {
     deliveryStatus,
@@ -594,6 +661,7 @@ function mapJobDeliveryStatus(job: MailJobStatusView): DeliveryStatusResult {
     providerResponseCode: job.providerResponseCode,
     retryCount: job.retryCount,
     sentAt: job.sentAt,
+    smtpDelivery: facts.smtpDelivery,
     terminal: isDeliveryStatusTerminal(deliveryStatus),
     updatedAt: job.updatedAt,
   };
@@ -744,13 +812,6 @@ function calculateRetentionCutoff(now: Date, retainDays: number): string {
   return new Date(now.getTime() - retainDays * 24 * 60 * 60 * 1000).toISOString();
 }
 
-// Per-row cutoff string reproduces calculateRetentionCutoff (now minus N days) in the
-// exact ISO 8601 millisecond format `YYYY-MM-DDTHH:MM:SS.sss` with a trailing Z so the
-// TEXT comparisons stay identical to the previous JS string comparisons.
-function retentionCutoffSql(retentionDaysColumn: string): string {
-  return `strftime('%Y-%m-%dT%H:%M:%fZ', @now, '-' || ${retentionDaysColumn} || ' days')`;
-}
-
 /**
  * Enforces per-token retention policies on mail jobs in a single database transaction.
  *
@@ -772,35 +833,20 @@ export function applyJobRetention(now = nowIso()): {
 } {
   const database = getDatabase();
 
-  // Terminal timestamp mirrors the previous JS expression `sent_at || updated_at`:
-  // an empty or null sent_at falls back to updated_at, otherwise sent_at wins.
-  const terminalAt = "COALESCE(NULLIF(sent_at, ''), updated_at)";
-
   const attachmentCondition = `
     deleted_at IS NULL
     AND status IN ('cancelled', 'delivery_uncertain', 'failed', 'sent')
     AND attachments_json <> '[]'
-    AND ${terminalAt} <= ${retentionCutoffSql("retain_attachments_days")}`;
+    AND ${JOB_TERMINAL_AT_SQL} <= ${retentionCutoffSql("retain_attachments_days")}`;
 
   const errorCondition = `
     deleted_at IS NULL
     AND status IN ('delivery_uncertain', 'failed')
     AND last_error IS NOT NULL
     AND last_error <> ''
-    AND ${terminalAt} <= ${retentionCutoffSql("retain_error_details_days")}`;
+    AND ${JOB_TERMINAL_AT_SQL} <= ${retentionCutoffSql("retain_error_details_days")}`;
 
-  const purgeCondition = `
-    deleted_at IS NULL
-    AND (
-      (
-        status = 'sent'
-        AND ${terminalAt} <= ${retentionCutoffSql("retain_sent_jobs_days")}
-      )
-      OR (
-        status IN ('cancelled', 'delivery_uncertain', 'failed')
-        AND ${terminalAt} <= ${retentionCutoffSql("retain_failed_jobs_days")}
-      )
-    )`;
+  const purgeCondition = `deleted_at IS NULL AND ${JOB_EXPIRED_SQL}`;
 
   const applyRetention = database.transaction((nowValue: string) => {
     const parameters = { now: nowValue };
@@ -840,6 +886,7 @@ export function applyJobRetention(now = nowIso()): {
           error_permanent = CASE WHEN (${errorCondition}) THEN NULL ELSE error_permanent END,
           error_code = CASE WHEN (${errorCondition}) THEN NULL ELSE error_code END,
           provider_response_code = CASE WHEN (${errorCondition}) THEN NULL ELSE provider_response_code END,
+          error_stage = CASE WHEN (${errorCondition}) THEN NULL ELSE error_stage END,
           updated_at = CASE WHEN (${attachmentCondition}) OR (${errorCondition}) THEN @now ELSE updated_at END
         WHERE (${attachmentCondition}) OR (${errorCondition})`,
       )
@@ -1371,7 +1418,7 @@ function getApplicationConfigByApplicationId(applicationId: string): DatabaseRec
   );
 }
 
-function readConfigSecret(configId: string): SmtpConfigSecret {
+function readConfigSecret(configId: string): SmtpConfigSnapshot {
   const record = getConfigRecord(configId);
 
   if (!record.password_encrypted) {
@@ -1384,6 +1431,7 @@ function readConfigSecret(configId: string): SmtpConfigSecret {
       has_password: record.password_encrypted ? 1 : 0,
     }),
     password: decryptSecret(String(record.password_encrypted)),
+    revision: Number(record.dashboard_revision),
   };
 }
 
@@ -3301,14 +3349,23 @@ export function getJobDeliveryStatusForToken(
   return mapJobDeliveryStatus(job);
 }
 
-export function listJobDeliveryStatuses(jobIds: string[]): DeliveryStatusResult[] {
-  const jobsById = listJobStatusViewRecordsByIds(jobIds);
+function mapJobDeliveryStatuses(
+  jobIds: string[],
+  jobsById: Map<string, MailJobStatusView>,
+): DeliveryStatusResult[] {
+  const getFacts = loadJobDeliveryFacts([...jobsById.keys()]);
 
   return jobIds.map((jobId) => {
     const job = jobsById.get(jobId);
 
-    return job ? mapJobDeliveryStatus(job) : unknownDeliveryStatus(jobId);
+    return job ? mapJobDeliveryStatus(job, getFacts(jobId)) : unknownDeliveryStatus(jobId);
   });
+}
+
+export function listJobDeliveryStatuses(jobIds: string[]): DeliveryStatusResult[] {
+  const jobsById = listJobStatusViewRecordsByIds(jobIds);
+
+  return mapJobDeliveryStatuses(jobIds, jobsById);
 }
 
 export function listJobDeliveryStatusesForToken(
@@ -3323,11 +3380,7 @@ export function listJobDeliveryStatusesForToken(
     }
   }
 
-  return jobIds.map((jobId) => {
-    const job = jobsById.get(jobId);
-
-    return job ? mapJobDeliveryStatus(job) : unknownDeliveryStatus(jobId);
-  });
+  return mapJobDeliveryStatuses(jobIds, jobsById);
 }
 
 /**
@@ -3855,6 +3908,7 @@ export function retryJob(
       error_category = NULL,
       error_permanent = NULL,
       error_code = NULL,
+      error_stage = NULL,
       provider_response_code = NULL,
       handoff_started_at = NULL,
       updated_at = ?
@@ -3905,6 +3959,7 @@ export function deleteJob(
       nowIso(),
       jobId,
     );
+    discardOpenSmtpHandoffs(jobId);
     writeJobEvent(jobId, "cancelled", { deleted: true });
     logAudit(actorType, actorId, "mail_job.deleted", "mail_job", jobId, {});
   })();
@@ -3920,7 +3975,8 @@ const HANDOFF_INTERRUPTED_MESSAGE =
  * Shared by {@link reclaimStuckProcessingJobs} and {@link reapTimedOutProcessingJobs}.
  * Such a job may already have been accepted by the relay, so it is never resent
  * automatically; operators resolve it through the manual retry. `retry_count` stays
- * unchanged. Must run inside a transaction.
+ * unchanged. Also ends tracked handoffs whose SMTP callback is gone. Must run inside a
+ * transaction.
  *
  * @param now - ISO timestamp used as the new `updated_at` value.
  * @param extraCondition - Additional SQL condition (e.g. the reaper cutoff).
@@ -3940,6 +3996,7 @@ function markHandoffInterruptedJobsUncertain(
       last_error = ?,
       error_category = 'unknown',
       error_permanent = 0,
+      error_stage = NULL,
       provider_response_code = NULL,
       next_retry_at = NULL,
       processing_started_at = NULL,
@@ -3955,6 +4012,10 @@ function markHandoffInterruptedJobsUncertain(
     now,
     ...parameters,
   );
+
+  // Not limited to the rows above: after a restart this also ends the handoffs of jobs that
+  // the previous process had already marked. Handoffs with a live callback stay provisional.
+  finalizeLostSmtpHandoffs();
 
   return rows.map((record) => String(record.id));
 }
@@ -4209,6 +4270,41 @@ function isSmtpHandoffStillOwned(jobId: string, handoffStartedAt: string): boole
 }
 
 /**
+ * Prepares the job's handoff records for the SMTP transaction that starts next. Every new
+ * transaction supersedes earlier unaccepted handoffs, also if it is not tracked itself. Must
+ * run in the same transaction as the ownership check of the attempt.
+ *
+ * @param jobId - The job of this attempt.
+ * @param tracked - Whether the next transaction is tracked.
+ * @returns The envelope ID of the next transaction, or `null` if it is not tracked.
+ */
+function prepareSmtpTransaction(jobId: string, tracked: boolean): null | string {
+  if (tracked) {
+    return reserveSmtpHandoff(jobId, nowIso());
+  }
+
+  discardOpenSmtpHandoffs(jobId);
+  return null;
+}
+
+/**
+ * Settles a tracked handoff whose SMTP transaction ended with an error. A definitive
+ * rejection removes it; any other error leaves its acceptance open until the job is
+ * terminal. Must run after the job's final write in the same transaction.
+ *
+ * @param envelopeId - The handoff of the failed transaction, or `null` if there is none.
+ * @param error - The error as returned by the send operation.
+ */
+function settleFailedSmtpHandoff(envelopeId: null | string, error: unknown): void {
+  if (envelopeId !== null && error instanceof TrackedSmtpError && error.isDefinitiveRejection) {
+    rejectSmtpHandoff(envelopeId);
+  }
+
+  // Also covers an earlier attempt's open handoff if this attempt never reached SMTP.
+  finalizeLostSmtpHandoffs();
+}
+
+/**
  * Records the outcome of a send whose final write no longer matched the job, because a
  * recovery path, a newer attempt or an operator already changed it. Only a `job_events`
  * entry is written under the job's current status; no status, error text or log line.
@@ -4249,6 +4345,10 @@ function lateErrorDetails(classified: MailerErrorResult): Record<string, unknown
  * job that a recovery path already moved to `delivery_uncertain`. A final write that
  * matches no row only adds a `lateOutcome` job event.
  *
+ * A send that qualifies for bounce tracking additionally reserves one handoff per SMTP
+ * transaction together with the marker or its re-check. Its success is only recorded while
+ * that handoff was not superseded by a newer transaction.
+ *
  * @param job - The job as returned by the claim of this attempt.
  * @param test - SMTP snapshot and revision used for an interactive test.
  * @param test.config - Snapshot used for the sender and transport.
@@ -4261,8 +4361,19 @@ async function processClaimedJobDetailed(
 ): Promise<{ error?: MailerErrorResult; job: MailJob }> {
   const jobId = job.id;
   const claimedAt = job.processingStartedAt ?? null;
-  const config = test?.config ?? readConfigSecret(job.configId);
-  const handoff: { startedAt: null | string } = { startedAt: null };
+  let config: SmtpConfigSecret;
+  let trackedEnvelope: TrackedEnvelope | undefined;
+  if (test) {
+    config = test.config;
+  } else {
+    const snapshot = readConfigSecret(job.configId);
+    config = snapshot;
+    trackedEnvelope = resolveTrackedEnvelope(snapshot.id, snapshot.revision, job);
+  }
+  const handoff: { envelopeId: null | string; startedAt: null | string } = {
+    envelopeId: null,
+    startedAt: null,
+  };
   let previousTargetError: unknown;
 
   const attempt = await withResolvedSmtpTargets(
@@ -4270,39 +4381,55 @@ async function processClaimedJobDetailed(
     "send",
     async (target) => {
       if (handoff.startedAt === null) {
-        handoff.startedAt = test
-          ? getDatabase()
-              .transaction(() => {
-                if (
-                  !databaseGet(
-                    "SELECT id FROM smtp_configs WHERE id = ? AND dashboard_revision = ?",
-                    job.configId,
-                    test.revision,
-                  )
-                ) {
-                  throw new Error("SMTP configuration changed before the test could send");
-                }
-                return beginSmtpHandoff(jobId, claimedAt);
-              })
-              .immediate()
-          : beginSmtpHandoff(jobId, claimedAt);
-      } else if (!isSmtpHandoffStillOwned(jobId, handoff.startedAt)) {
-        // A recovery path classified the job while the previous target was failing:
-        // keep that target's classified failure as an event, then stop without a fallback send.
-        if (previousTargetError !== undefined) {
-          const previousClassified = classifyMailerError(previousTargetError);
-          getDatabase().transaction(() => {
-            recordLateOutcome(jobId, lateErrorDetails(previousClassified));
-          })();
+        const started = getDatabase()
+          .transaction(() => {
+            if (
+              test &&
+              !databaseGet(
+                "SELECT id FROM smtp_configs WHERE id = ? AND dashboard_revision = ?",
+                job.configId,
+                test.revision,
+              )
+            ) {
+              throw new Error("SMTP configuration changed before the test could send");
+            }
+            const startedAt = beginSmtpHandoff(jobId, claimedAt);
+            return {
+              envelopeId: prepareSmtpTransaction(jobId, trackedEnvelope !== undefined),
+              startedAt,
+            };
+          })
+          .immediate();
+        handoff.startedAt = started.startedAt;
+        handoff.envelopeId = started.envelopeId;
+      } else {
+        const { envelopeId: previousEnvelopeId, startedAt } = handoff;
+        const isOwned = getDatabase()
+          .transaction(() => {
+            if (isSmtpHandoffStillOwned(jobId, startedAt)) {
+              handoff.envelopeId = prepareSmtpTransaction(jobId, trackedEnvelope !== undefined);
+              return true;
+            }
+
+            // A recovery path classified the job while the previous target was failing:
+            // keep that target's classified failure as an event, then stop without a fallback send.
+            if (previousTargetError !== undefined) {
+              recordLateOutcome(jobId, lateErrorDetails(classifyMailerError(previousTargetError)));
+            }
+            settleFailedSmtpHandoff(previousEnvelopeId, previousTargetError);
+            return false;
+          })
+          .immediate();
+        if (!isOwned) {
+          throw new HandoffAbortedError();
         }
-        throw new HandoffAbortedError();
       }
 
       previousTargetError = undefined;
 
       const transport = createTransportForConfig(config, target);
       try {
-        return await transport.sendMail({
+        const message = {
           attachments: job.attachments.map((attachment) => ({
             cid: attachment.cid,
             content: Buffer.from(attachment.contentBase64, "base64"),
@@ -4317,7 +4444,24 @@ async function processClaimedJobDetailed(
           subject: job.subject,
           text: job.text,
           to: job.to,
-        });
+        };
+        const { envelopeId } = handoff;
+        if (trackedEnvelope === undefined || envelopeId === null) {
+          return await transport.sendMail(message);
+        }
+
+        const trackedMessage = {
+          ...message,
+          ...buildTrackedSendOptions(trackedEnvelope, envelopeId),
+        };
+        try {
+          return await withPendingSmtpCallback(envelopeId, async () =>
+            transport.sendMail(trackedMessage),
+          );
+        } catch (error) {
+          // The relay may echo the envelope ID. Nothing below sees the original error.
+          throw sanitizeTrackedSmtpError(error, envelopeId);
+        }
       } catch (error) {
         previousTargetError = error;
         throw error;
@@ -4343,9 +4487,14 @@ async function processClaimedJobDetailed(
     const result = attempt.value;
     const providerMessageId = result.messageId || null;
     const sentAt = nowIso();
+    const { envelopeId } = handoff;
     const sentRecorded = getDatabase().transaction(() => {
-      const updated = databaseGet(
-        `UPDATE mail_jobs
+      // A tracked success counts only for a handoff that no newer SMTP transaction replaced.
+      const isSuperseded = envelopeId !== null && !isSmtpHandoffCurrent(envelopeId);
+      const updated = isSuperseded
+        ? undefined
+        : databaseGet(
+            `UPDATE mail_jobs
       SET
         status = ?,
         provider_message_id = ?,
@@ -4355,6 +4504,7 @@ async function processClaimedJobDetailed(
         error_category = NULL,
         error_permanent = NULL,
         error_code = NULL,
+        error_stage = NULL,
         provider_response_code = NULL,
         handoff_started_at = NULL,
         updated_at = ?
@@ -4364,18 +4514,28 @@ async function processClaimedJobDetailed(
           OR status = 'delivery_uncertain'
         )
       RETURNING id`,
-        "sent",
-        providerMessageId,
-        sentAt,
-        sentAt,
-        jobId,
-        handoff.startedAt,
-      );
+            "sent",
+            providerMessageId,
+            sentAt,
+            sentAt,
+            jobId,
+            handoff.startedAt,
+          );
 
       if (!updated) {
         recordLateOutcome(jobId, { lateOutcome: "sent", providerMessageId });
+        finalizeLostSmtpHandoffs();
         return false;
       }
+
+      if (
+        envelopeId !== null &&
+        trackedEnvelope !== undefined &&
+        isRecipientAccepted(result.accepted, trackedEnvelope.recipient)
+      ) {
+        acceptSmtpHandoff(envelopeId, sentAt);
+      }
+      finalizeLostSmtpHandoffs();
 
       if (test) {
         databaseRun(
@@ -4406,7 +4566,9 @@ async function processClaimedJobDetailed(
     return { job: getJob(jobId) };
   }
 
-  const classified = classifyMailerError(attempt.error, attempt.debug);
+  const { error: attemptError } = attempt;
+  const classified = classifyMailerError(attemptError, attempt.debug);
+  const errorStage = attemptError instanceof TrackedSmtpError ? attemptError.stage : undefined;
   const retryCount = job.retryCount + 1;
   const nextRetryAt = classified.permanent
     ? null
@@ -4433,6 +4595,7 @@ async function processClaimedJobDetailed(
       error_category = ?,
       error_permanent = ?,
       error_code = ?,
+      error_stage = ?,
       provider_response_code = ?,
       handoff_started_at = NULL,
       updated_at = ?
@@ -4448,6 +4611,7 @@ async function processClaimedJobDetailed(
       classified.category,
       classified.permanent ? 1 : 0,
       classified.code || null,
+      errorStage ?? null,
       classified.providerResponseCode || null,
       nowIso(),
       jobId,
@@ -4455,6 +4619,7 @@ async function processClaimedJobDetailed(
       handoff.startedAt,
       claimedAt,
     );
+    settleFailedSmtpHandoff(handoff.envelopeId, attemptError);
 
     if (!updated) {
       recordLateOutcome(jobId, lateErrorDetails(classified));
@@ -4506,6 +4671,8 @@ export function setSmtpTestDependencies(
 export function resetSmtpTestDependencies(): void {
   lookupSmtpHost = dnsLookup;
   createMailerTransport = createTransport;
+  resetPendingSmtpCallbacks();
+  resetBounceTrackingNotices();
 }
 
 /**

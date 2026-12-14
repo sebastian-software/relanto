@@ -306,6 +306,107 @@ describe("api.jobs readStatus redaction", () => {
     });
   });
 
+  describe("smtpDelivery", () => {
+    const smtpDelivery = {
+      recipient: "recipient@example.com",
+      relayAcceptedAt: "2026-03-30T10:00:01.000Z",
+      reportedAt: "2026-03-30T12:00:00.000Z",
+      status: "bounced",
+      statusCode: "5.1.1",
+    };
+    const legacyStatus = {
+      deliveryStatus: "delivered",
+      jobId: "job_legacy",
+      jobStatus: "sent",
+      terminal: true,
+      updatedAt: "2026-03-30T10:00:02.000Z",
+    };
+
+    function allowReadStatus(): void {
+      requireAdminOrScope.mockResolvedValue({
+        kind: "token",
+        token: {
+          applicationId: "app_1",
+          configId: "cfg_1",
+          kind: "application",
+          scopes: ["readStatus"],
+          tokenId: "tok_1",
+        },
+      });
+    }
+
+    it("passes the observed outcome through the single status route", async () => {
+      allowReadStatus();
+      getJobDeliveryStatusForToken.mockReturnValue({
+        ...legacyStatus,
+        jobId: "job_1",
+        smtpDelivery,
+      });
+
+      const { loader } = await import("./api.jobs.$jobId.delivery-status");
+      const response = await loader({
+        params: { jobId: "job_1" },
+        request: new Request("http://localhost/api/v1/jobs/job_1/delivery-status"),
+      });
+
+      await expect(response.json()).resolves.toStrictEqual({
+        ok: true,
+        status: { ...legacyStatus, jobId: "job_1", smtpDelivery },
+      });
+    });
+
+    it("passes batch results through without adding smtpDelivery to entries that lack it", async () => {
+      // This only checks the route layer. That legacy payloads never carry the
+      // field is guaranteed by the backend tests in
+      // packages/backend/src/smtp-bounces.test.mjs.
+      allowReadStatus();
+      listJobDeliveryStatusesForToken.mockReturnValue([
+        { ...legacyStatus, jobId: "job_1", smtpDelivery },
+        { ...legacyStatus, smtpDelivery: undefined },
+      ]);
+
+      const { action } = await import("./api.jobs.delivery-status");
+      const response = await action({
+        request: new Request("http://localhost/api/v1/jobs/delivery-status", {
+          body: JSON.stringify({ jobIds: ["job_1", "job_legacy"] }),
+          method: "POST",
+        }),
+      });
+
+      await expect(response.json()).resolves.toStrictEqual({
+        ok: true,
+        statuses: [{ ...legacyStatus, jobId: "job_1", smtpDelivery }, legacyStatus],
+      });
+    });
+
+    it("returns no delivery data without the readStatus permission", async () => {
+      const denied = new Response(null, { status: 403 });
+      requireAdminOrScope.mockRejectedValue(denied);
+
+      const single = await import("./api.jobs.$jobId.delivery-status");
+      const batch = await import("./api.jobs.delivery-status");
+
+      await expect(
+        single.loader({
+          params: { jobId: "job_1" },
+          request: new Request("http://localhost/api/v1/jobs/job_1/delivery-status"),
+        }),
+      ).rejects.toBe(denied);
+      await expect(
+        batch.action({
+          request: new Request("http://localhost/api/v1/jobs/delivery-status", {
+            body: JSON.stringify({ jobIds: ["job_1"] }),
+            method: "POST",
+          }),
+        }),
+      ).rejects.toBe(denied);
+      expect(getJobDeliveryStatusForToken).not.toHaveBeenCalled();
+      expect(listJobDeliveryStatusesForToken).not.toHaveBeenCalled();
+      expect(getJobDeliveryStatus).not.toHaveBeenCalled();
+      expect(listJobDeliveryStatuses).not.toHaveBeenCalled();
+    });
+  });
+
   it("rejects delivery status batches above the documented limit", async () => {
     requireAdminOrScope.mockResolvedValue({
       kind: "systemAdmin",
