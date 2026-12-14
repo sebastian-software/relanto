@@ -7,6 +7,8 @@ import {
   type AuthenticatedToken,
   type DeliveryMode,
   deliveryModeSchema,
+  type EnqueuedMailJob,
+  getJobRecipientOutcomes,
   getSendMaxRequestBodyBytes,
   getSendRateLimitPerMinute,
   getSendRateLimitPerMinuteForConfig,
@@ -122,12 +124,55 @@ function buildAttachmentErrorResponse(
   );
 }
 
-async function submitAndDeliver(
-  token: AuthenticatedToken,
-  input: SendMailRequest,
+/**
+ * Builds the response for a job with structured addressing. Only the request that inserted
+ * the job starts the immediate delivery. Everything else follows the stored job, so a replay
+ * returns its persisted snapshot even when the repeated request differs in mode or shape.
+ *
+ * @param job - The created or idempotently matched job.
+ * @param created - Whether this request inserted the job.
+ * @returns The admission response of a queued job, or the recipient results of a direct job.
+ */
+async function buildStructuredSendResponse(
+  job: EnqueuedMailJob,
+  created: boolean,
+): Promise<Response> {
+  const isDirect = job.deliveryMode === "direct";
+  const finalJob = isDirect && created ? await processJob(job.id) : job;
+  const recipientOutcomes = isDirect ? getJobRecipientOutcomes(finalJob.id) : undefined;
+  const ok =
+    !isDirect ||
+    finalJob.status === "sent" ||
+    recipientOutcomes?.some((recipient) => recipient.status === "accepted") === true;
+
+  return Response.json(
+    {
+      acceptedAt: finalJob.acceptedAt,
+      jobId: finalJob.id,
+      ok,
+      recipientOutcomes,
+      status: finalJob.status,
+    },
+    { status: ok ? 200 : 409 },
+  );
+}
+
+/**
+ * Delivers a direct job if necessary and builds the send response.
+ *
+ * @param job - The job returned by `submitMail`.
+ * @param deliveryMode - Mode of this request. It only decides for jobs without structured
+ *   addressing, see {@link buildStructuredSendResponse}.
+ * @returns HTTP 200, or 409 for a direct send without success.
+ */
+async function buildSendResponse(
+  job: EnqueuedMailJob,
   deliveryMode: DeliveryMode,
 ): Promise<Response> {
-  const job = await mailerApi.submitMail(token, input, deliveryMode);
+  if (job.structuredAdmission) {
+    return buildStructuredSendResponse(job, job.structuredAdmission.created);
+  }
+
   const finalJob = deliveryMode === "direct" ? await processJob(job.id) : job;
   const directSendSucceeded = deliveryMode !== "direct" || finalJob.status === "sent";
 
@@ -142,6 +187,16 @@ async function submitAndDeliver(
       status: deliveryMode === "direct" && !directSendSucceeded ? 409 : 200,
     },
   );
+}
+
+async function submitAndDeliver(
+  token: AuthenticatedToken,
+  input: SendMailRequest,
+  deliveryMode: DeliveryMode,
+): Promise<Response> {
+  const job = await mailerApi.submitMail(token, input, deliveryMode);
+
+  return buildSendResponse(job, deliveryMode);
 }
 
 /**
@@ -161,10 +216,14 @@ async function submitAndDeliver(
  * - `"direct"` — persists and delivers synchronously; returns HTTP 200 on success
  *   or HTTP 409 when the delivery attempt fails.
  *
- * **Response body:** `{ jobId, status, acceptedAt, ok }`.
+ * **Structured addressing** (`to` list, `cc`, `bcc` or `replyTo`): a direct send returns
+ * HTTP 200 as soon as the relay accepted at least one recipient and adds
+ * `recipientOutcomes` to the body.
+ *
+ * **Response body:** `{ jobId, status, acceptedAt, ok, recipientOutcomes? }`.
  *
  * **Status codes:**
- * - `200` — job accepted (queued) or sent (direct)
+ * - `200` — job accepted (queued), or sent to all or some recipients (direct)
  * - `400` — request body validation failed, or an attachment URL is not allowed
  * - `403` — not an application token
  * - `409` — direct delivery attempted but the send failed

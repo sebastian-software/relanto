@@ -1,6 +1,6 @@
 # Architektur
 
-Dieser Überblick richtet sich an Entwicklerinnen und Entwickler, die am Projekt mitarbeiten. Er beschreibt das Monorepo-Layout, den In-Process-Worker, den Datenbank-Layer, den Domänenkern, den Send-Flow sowie das Auth-Modell.
+Dieser Überblick richtet sich an Entwicklerinnen und Entwickler, die am Projekt mitarbeiten. Er beschreibt das Monorepo-Layout, den In-Process-Worker, den Datenbank-Layer, den Domänenkern, den Send-Flow samt strukturierter Adressierung, den Cutover auf die Version mit strukturierten Empfängern sowie das Auth-Modell.
 
 ## Monorepo-Layout
 
@@ -24,18 +24,22 @@ Der Worker besteht aus zwei unabhängigen Loops:
 
 **Handoff-Marker**: Die interne Spalte `mail_jobs.handoff_started_at` (nicht Teil der API) setzt der Worker unmittelbar vor der Übergabe der Nachricht an `sendMail`, gebunden an den Claim des jeweiligen Versuchs. Sie wird bei jedem Verlassen von `processing`, beim manuellen Retry und bei einem neuen Claim geleert. Finale Schreibzugriffe nach dem Versand sind auf diesen Versuch beschränkt.
 
+Bei strukturierten Jobs (siehe [Strukturierte Adressierung](#strukturierte-adressierung)) schreibt der Worker im selben Schritt eine Versuchsidentität (`delivery_attempt_id`) und den Umschlag des Versuchs (`delivery_attempt_recipients_json`). Beide Werte bleiben nach einer Unterbrechung erhalten, damit sich ein spätes Ergebnis genau diesem Versuch zuordnen lässt. Sie werden bei einem finalen Statuswechsel, beim manuellen Retry und beim Löschen geleert.
+
 **Startup-Reclaim**: Beim Start behandelt `reclaimStuckProcessingJobs` Jobs, die sich noch im Zustand `processing` befinden – ein Schutz gegen Verluste nach einem harten Shutdown zwischen Job-Claim und finalem Statuswechsel:
 
 - Ohne Marker (die Übergabe an SMTP hatte nicht begonnen) wandert der Job zurück nach `queued`.
-- Mit Marker (die Übergabe wurde unterbrochen, die Zustellung ist unklar) wird der Job nicht automatisch erneut versendet, sondern auf `delivery_uncertain` mit `errorCode: "handoff_interrupted"`, `errorCategory: "unknown"` und `errorPermanent: false` gesetzt; `retryCount` bleibt unverändert. Der Worker protokolliert die Anzahl der erneut eingereihten und der unsicheren Jobs.
+- Mit Marker (die Übergabe wurde unterbrochen, die Zustellung ist unklar) wird der Job nicht automatisch erneut versendet, sondern auf `delivery_uncertain` mit `errorCode: "handoff_interrupted"`, `errorCategory: "unknown"` und `errorPermanent: false` gesetzt; `retryCount` bleibt unverändert. Der Worker protokolliert die Anzahl der erneut eingereihten und der unsicheren Jobs. Bei einem strukturierten Job markiert die Recovery nur die Empfänger des unterbrochenen Umschlags als `uncertain`; bereits erfasste Annahmen und Ablehnungen bleiben unverändert.
 
 **Per-Tick-Reaper**: `reapTimedOutProcessingJobs` behandelt Jobs, die länger als `MAILER_PROCESSING_TIMEOUT_MS` in `processing` hängen, nach derselben Regel: ohne Marker `retry_scheduled`, mit Marker `delivery_uncertain` mit `handoff_interrupted`.
 
 **Späte Ergebnisse**: Trifft das Ergebnis eines Versands erst ein, nachdem ein Recovery-Pfad den Job bereits eingeordnet hat, ergänzt es nur einen `job_events`-Eintrag (`lateOutcome`). Einzige Ausnahme ist ein später Erfolg: Er setzt einen `delivery_uncertain`-Job auf `sent`.
 
-**Manueller Retry**: Ein `delivery_uncertain`-Job mit `handoff_interrupted` lässt sich unverändert über `POST /api/v1/jobs/:jobId/retry` bzw. „Erneut versuchen“ im Dashboard erneut versenden. Das Dashboard weist darauf hin, dass die Nachricht möglicherweise bereits zugestellt wurde.
+Bei strukturierten Jobs gilt eine andere Regel, weil ein Versuch mehrere Empfänger mit unterschiedlichen Ergebnissen betreffen kann. Ein spätes Ergebnis wird nur übernommen, solange derselbe Versuch (`delivery_attempt_id`) den nicht gelöschten Job noch besitzt. Dann werden alle Empfängerergebnisse zusammengeführt, ein bereits erfasstes `accepted` bleibt unverändert. Der Job wird nur `sent`, wenn danach jeder Empfänger `accepted` ist. Andernfalls bleibt er `delivery_uncertain` und erhält keinen automatischen Retry. Ein manueller Retry löscht die Versuchsidentität und macht ein später eintreffendes Ergebnis des alten Versuchs damit ungültig: Es hinterlässt nur noch einen `lateOutcome`-Eintrag ohne Adressen und ohne Providertext.
 
-**Reichweite der Garantie**: Der Marker deckt Prozessabbrüche, OOM-Kills und Drain-Timeouts beim Graceful Shutdown ab. Mehrdeutige Transportfehler nach der Übergabe (etwa `ETIMEDOUT` während `DATA`) behalten die bisherige Klassifizierung. Bei einem Absturz des Betriebssystems oder Stromausfall kann das Commit des Markers wegen `journal_mode = WAL` mit `synchronous = NORMAL` zurückgerollt werden; dann ist weiterhin ein einzelnes Duplikat möglich.
+**Manueller Retry**: Ein `delivery_uncertain`-Job mit `handoff_interrupted` lässt sich unverändert über `POST /api/v1/jobs/:jobId/retry` bzw. „Erneut versuchen“ im Dashboard erneut versenden. Das Dashboard weist darauf hin, dass die Nachricht möglicherweise bereits zugestellt wurde. Bei einem strukturierten Job setzt der manuelle Retry alle nicht angenommenen Empfänger (auch `rejected`, `uncertain` und `exhausted`) wieder auf `pending` und setzt `retryCount` auf 0. Empfänger mit `accepted` bleiben ausgeschlossen. Für Empfänger mit `uncertain` kann der Retry ein Duplikat erzeugen. Sind die gespeicherten Empfängerdaten nicht lesbar, lehnt der Retry mit HTTP 409 ab.
+
+**Reichweite der Garantie**: Der Marker deckt Prozessabbrüche, OOM-Kills und Drain-Timeouts beim Graceful Shutdown ab. Mehrdeutige Transportfehler nach der Übergabe (etwa `ETIMEDOUT` während `DATA`) behalten bei Jobs mit skalarem `to` die bisherige Klassifizierung. Bei strukturierten Jobs wird ein mehrdeutiges Ergebnis nach angenommenem `DATA` (fehlende Schlussantwort, Verbindungsabbruch, auch `command: "CONN"`) zu `uncertain` für alle Empfänger des Umschlags, die kein eigenes Ergebnis haben. Der Job wird dann `delivery_uncertain` mit `errorCode: "handoff_interrupted"`, ohne automatischen Retry. Ein zweites aufgelöstes SMTP-Ziel wird nur nach einem Netzwerkfehler versucht, der nachweislich vor der Annahme von `DATA` auftrat, etwa bei abgelehnter Verbindung oder bei Verbindungs- oder Greeting-Timeout. TLS- und Authentifizierungsfehler beenden den Versuch ohne Wechsel des Ziels. Bei einem Absturz des Betriebssystems oder Stromausfall kann das Commit des Markers wegen `journal_mode = WAL` mit `synchronous = NORMAL` zurückgerollt werden; dann ist weiterhin ein einzelnes Duplikat möglich.
 
 ## DB-Layer
 
@@ -51,9 +55,20 @@ Der Worker besteht aus zwei unabhängigen Loops:
 | `busy_timeout` | `5000`   | Bis zu 5 Sekunden auf Lock warten statt sofort SQLITE_BUSY  |
 | `synchronous`  | `NORMAL` | Empfohlene Durability-Stufe bei WAL                         |
 
-**Migrationen**: Beim ersten Aufruf von `getDatabase()` werden ausstehende Migrationen automatisch bis zur aktuellen Schema-Version (13) angewendet. Kein externes Tool nötig.
+**Migrationen**: Beim ersten Aufruf von `getDatabase()` werden ausstehende Migrationen automatisch bis zur aktuellen Schema-Version (14) angewendet. Kein externes Tool nötig.
 
 **Haupttabellen**: `application_admins`, `applications`, `smtp_configs`, `application_admin_tokens`, `application_tokens`, `mail_jobs`, `job_events`, `audit_logs`, `api_request_failures`.
+
+**Schema-Version 14**: Die Migration ergänzt vier nullable Textspalten in `mail_jobs`. Keine der Spalten ist Teil der Job-Views; Empfängerergebnisse erscheinen nur in den Delivery-Status-Antworten.
+
+| Spalte                             | Inhalt                                                                                                                      |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `addressing_json`                  | Sichtbare `to`- und `cc`-Listen sowie `replyTo` für die generierten Header, dazu die Anzahl der Blindempfänger als Prüfwert |
+| `recipient_outcomes_json`          | Rolle, Adresse und Ergebnis jedes Umschlagempfängers, bei Ablehnung oder Zurückstellung der SMTP-Code                       |
+| `delivery_attempt_id`              | Identität des Versuchs, dem die laufende oder zuletzt unterbrochene SMTP-Übergabe gehört                                    |
+| `delivery_attempt_recipients_json` | Umschlag dieses Versuchs                                                                                                    |
+
+Skalare und ältere Jobs behalten in allen vier Spalten `NULL` und lesen ihren einzigen Empfänger weiter aus `to_address`. Bei strukturierten Jobs enthält `to_address` nur die erste `to`-Adresse als Projektion für bestehende Job-Views.
 
 **Indizes auf `mail_jobs`**:
 
@@ -73,6 +88,8 @@ Der Worker besteht aus zwei unabhängigen Loops:
 | ---------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Dienste                | `src/service.ts`             | Jobs anlegen/verarbeiten, SMTP-Configs verwalten, Token-Logik, Send-/Retry-Logik                                |
 | Anhang-Download        | `src/attachment-download.ts` | Lädt Anhänge per HTTPS-URL vor der Annahme herunter: Zielprüfung, gepinnte Adresse, Limits, Parallelitäts-Slots |
+| Empfänger              | `src/recipients.ts`          | Strukturierte Adressierung normalisieren, Empfängerergebnisse speichern, lesen und zusammenführen               |
+| SMTP-Evidenz           | `src/smtp-evidence.ts`       | SMTP-Transaktionslog auf Phasen und Antwortcodes reduzieren, Ergebnis je Empfänger klassifizieren               |
 | Sicherheit             | `src/security.ts`            | AES-256-GCM für SMTP-Passwörter, JWT HS256, Token-Hashing (SHA-256)                                             |
 | Typen                  | `src/types.ts`               | Zod-Schemas für alle öffentlichen Datenstrukturen                                                               |
 | Metriken               | `src/metrics.ts`             | Datenbankgesundheit und Queue-Zähler für den `/metrics`-Endpunkt                                                |
@@ -89,7 +106,7 @@ Der Worker besteht aus zwei unabhängigen Loops:
 3. Enthält die Anfrage `url`-Anhänge, lädt `submitMail()` in `service.ts` sie über `attachment-download.ts` herunter, bevor der Job entsteht. Das gilt in beiden Modi. Ein bereits vorhandener Job zum selben `idempotencyKey` wird ohne Download zurückgegeben. Schlägt ein Download fehl, entsteht kein Job; die Route bildet den Fehler auf `400`, `413`, `429`, `502` oder `504` ab.
 4. Der Job wird mit den heruntergeladenen Inhalten in `mail_jobs` eingereiht (Modus `queued`) oder direkt zugestellt (Modus `direct`).
 5. Der Worker ruft `processDueJobs()` auf und sendet die Mail per SMTP.
-6. Status lässt sich über `GET /api/v1/jobs/:jobId` abfragen.
+6. Status lässt sich über `GET /api/v1/jobs/:jobId` abfragen. Empfängerergebnisse liefern `GET /api/v1/jobs/:jobId/delivery-status` und `POST /api/v1/jobs/delivery-status`.
 
 ### Anhänge per URL
 
@@ -101,6 +118,49 @@ Der Worker besteht aus zwei unabhängigen Loops:
 - **Limits.** Maximal 10 Anhänge, 5 MiB je Datei und 20 MiB gesamt (Base64 und Downloads zusammen), eine gemeinsame Frist von 10 s je Anfrage, höchstens 4 gleichzeitige URL-Anfragen je Serverprozess und 2 je Anwendung. Ist die Kapazität erschöpft, antwortet die Route mit `429` und `Retry-After: 10`.
 - **Autorisierung.** Sie wird zu Beginn der Anfrage geprüft. Wird das Token während des Downloads widerrufen oder gelöscht, läuft die begonnene Anfrage zu Ende.
 - **Fehler.** `AttachmentDownloadError` trägt nur einen festen Code und den Anhang-Index, nie die URL, da sie vorsignierte Parameter enthalten kann. Antwort, Log und Fehlerprotokoll enthalten die URL deshalb nicht.
+
+### Strukturierte Adressierung
+
+Ein Request ist strukturiert, sobald `to` eine Liste ist oder `cc`, `bcc` oder `replyTo` vorkommen (`usesStructuredAddressing` in `types.ts`, auch bei leeren Listen). Alle anderen Requests behalten den skalaren Pfad unverändert.
+
+**Validierung und Normalisierung**: `to`, `cc` und `bcc` zusammen dürfen höchstens 100 übermittelte Einträge enthalten; die Prüfung läuft vor der Deduplizierung. Ein `bcc`-Eintrag, der auch in `to` oder `cc` steht, wird ohne Beachtung der Groß- und Kleinschreibung abgelehnt. Absender und `replyTo` sind als Blindkopie erlaubt. Zeilenumbrüche in Adressen werden vor dem Trimmen abgelehnt. `createStructuredDelivery` entfernt Duplikate in der ursprünglichen Reihenfolge (lokaler Teil exakt, Domain ohne Beachtung der Groß- und Kleinschreibung); eine Adresse in `to` und `cc` bleibt in `to`. Eigene Header müssen gültige Feldnamen haben und dürfen weder `To`, `Cc`, `Bcc`, `Reply-To` noch `Resent-*` setzen (`isAllowedStructuredHeader`). Der Rate-Limit-Zähler zählt Requests, nicht Empfänger.
+
+**Ein Job je Nachricht**: Der Job speichert die sichtbare Adressierung einmal und je Umschlagempfänger ein Ergebnis. Die sichtbaren Header (`To`, `Cc`, `Reply-To`) bleiben bei jedem Versuch gleich, auch bei einem Retry. Der SMTP-Umschlag enthält nur Empfänger im Zustand `pending` oder `deferred`; angenommene Empfänger kommen in keinem Retry mehr vor. `bcc` steht ausschließlich im Umschlag und nie in einem generierten Header. Beim Zusammenbauen filtert `buildStructuredMessage` die reservierten Header ein zweites Mal.
+
+**Empfängerergebnisse**:
+
+| Status      | Bedeutung                                                                                                                                     |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pending`   | Noch nicht entschieden, für den nächsten Versuch vorgesehen                                                                                   |
+| `accepted`  | Das Relay hat die Nachricht angenommen. Der Empfänger wird nie wieder angeschrieben                                                           |
+| `deferred`  | Vorübergehend abgelehnt (4xx, Ablehnung ohne lesbaren Code oder 552, wenn derselbe Versuch andere Empfänger zuließ), automatisch wiederholbar |
+| `rejected`  | Dauerhaft abgelehnt (5xx)                                                                                                                     |
+| `uncertain` | Das Relay hat die Nachricht womöglich angenommen, die Schlussantwort fehlt                                                                    |
+| `exhausted` | Die automatischen Versuche sind beendet, ohne dass das Relay diesen Empfänger dauerhaft abgelehnt hat                                         |
+
+`accepted` beschreibt die Annahme durch das Relay, nicht die Zustellung in das Postfach. Fehlt die Antwort auf `RCPT TO`, weil der Versuch vorher scheitert (Verbindung, TLS, Authentifizierung, `MAIL FROM`), bleibt der Empfänger `pending`. Er wird `exhausted`, sobald der Fehler dauerhaft ist oder die automatischen Versuche enden; einen SMTP-Code erhält er dabei nicht.
+
+**Aggregierter Job-Status** (`writeStructuredTransition`):
+
+- Sind alle Empfänger `accepted`, wird der Job `sent`.
+- Ist mindestens ein Empfänger `uncertain`, wird der Job `delivery_uncertain` mit `errorCode: "handoff_interrupted"` und erhält keinen automatischen Retry.
+- Bleiben `pending` oder `deferred` Empfänger übrig und ist das Limit von 5 automatischen Versuchen nicht erreicht, wird der Job `retry_scheduled` mit dem bestehenden Backoff.
+- Sonst wird der Job `failed`; verbliebene `pending` und `deferred` Empfänger werden `exhausted`. Ein strukturierter Job endet nach ausgeschöpften Versuchen also in `failed`, nicht in `delivery_uncertain`. Hat das Relay mindestens einen Empfänger angenommen, meldet die Delivery-Status-API `permanently_failed`.
+
+`lastError`, `errorCategory` und `errorCode` des Jobs sind feste, bereinigte Texte. `providerResponseCode` ist nur gesetzt, wenn kein Empfänger angenommen wurde und alle denselben SMTP-Code haben.
+
+**SMTP-Evidenz** (`smtp-evidence.ts`): Für jeden Versuch sammelt ein eigener Logger mit `transactionLog` die Befehle und Antworten von Nodemailer und ordnet Antworten in Reihenfolge den Befehlen zu (auch bei PIPELINING). Der Collector behält nur Phase, Empfänger und numerischen Antwortcode. Daraus klassifizieren `classifySmtpSuccess` und `classifySmtpFailure` je Umschlagempfänger ein Ergebnis; fehlende oder widersprüchliche Angaben ergeben `uncertain`.
+
+**Datenschutz**: Roh-Befehle, Antworttexte und Authentifizierungszeilen des SMTP-Dialogs werden nicht gespeichert, weil Antworttexte Blindempfänger nennen können. Providertexte erreichen weder Logs noch `job_events` noch allgemeine Job-Views; Logs und Events tragen nur Klassifikation, Fehlercode und numerischen Antwortcode. Die Empfängerergebnisse stehen ausschließlich in der Antwort eines direkten Versands und in den beiden Delivery-Status-Endpunkten, jeweils hinter den bestehenden Zugriffsprüfungen. Die Retention (`applyJobRetention`) entfernt nach `retain_error_details_days` die SMTP-Codes der Empfänger aus `recipient_outcomes_json`, zusammen mit den übrigen Fehlerdetails von `failed`- und `delivery_uncertain`-Jobs; die Empfängerstatus bleiben erhalten. Beim Löschen eines Jobs leert die Soft-Delete-Logik `addressing_json`, `recipient_outcomes_json` und die beiden Versuchsspalten, weil die Retention gelöschte Zeilen überspringt. Ein spätes Ergebnis legt diese Daten nicht wieder an.
+
+**Beschädigte Daten**: Ein strukturierter Job, dessen gespeicherte Empfängerdaten nicht lesbar oder nicht konsistent sind, scheitert vor der SMTP-Übergabe mit `errorCode: "recipient_data_unreadable"`. Die Status-Views lassen `recipientOutcomes` weg, der manuelle Retry lehnt mit HTTP 409 ab.
+
+## Cutover und Rollback
+
+Es gibt keinen Feature-Schalter. Sobald ein Request mit strukturierter Adressierung angenommen wurde, enthält die Datenbank Jobs, die älterer Code nicht korrekt verarbeitet: Er liest nur `to_address` und sendet deshalb ausschließlich an den ersten Empfänger.
+
+- **Cutover**: Alle alten Prozesse, die Jobs übernehmen oder versenden können, müssen vollständig gestoppt sein, bevor die neue Version startet. Das betrifft Worker und Webprozesse, weil direkte Sends inline im Webprozess laufen. Ein Rolling-Deployment mit überlappenden Versionen ist nicht zulässig. Zusammen mit dem Betrieb ohne Multi-Instanz (siehe [DB-Layer](#db-layer)) bleibt immer genau ein Prozess aktiv.
+- **Rollback**: Nach dem Anlegen strukturierter Jobs ist die Migration nur vorwärts kompatibel. Ein Fehler wird mit einem Forward-Fix behoben, oder ein Snapshot aus der Zeit vor dem Upgrade wird wiederhergestellt. Im zweiten Fall müssen die seitdem versendeten Nachrichten anhand der Aufzeichnungen der Clients und der Relay-Protokolle abgeglichen werden, denn der Snapshot kennt weder diese Jobs noch ihre Empfängerergebnisse.
 
 ## Auth und Scopes
 

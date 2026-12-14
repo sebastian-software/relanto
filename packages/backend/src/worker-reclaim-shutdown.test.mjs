@@ -815,3 +815,417 @@ describe("worker reclaim and graceful shutdown", () => {
     });
   });
 });
+
+const TO = "to@example.com";
+const CC = "cc@example.com";
+const BCC = "bcc@example.com";
+const ALL_ADDRESSES = [TO, CC, BCC];
+
+function createStructuredInput(overrides = {}) {
+  return createSendMailInput({
+    bcc: [BCC],
+    cc: [CC],
+    replyTo: "reply@example.com",
+    to: [TO],
+    ...overrides,
+  });
+}
+
+/** Shape of a Nodemailer send result after the final positive DATA reply. */
+function relayResult({ accepted = [], messageId = "provider-structured", rejected = {} }) {
+  return {
+    accepted,
+    messageId,
+    rejected: Object.keys(rejected),
+    rejectedErrors: Object.entries(rejected).map(([recipient, responseCode]) => ({
+      recipient,
+      responseCode,
+    })),
+  };
+}
+
+/** Recorded outcome per address, e.g. `{ "cc@example.com": "deferred:450" }`. */
+function recipientStates(jobId) {
+  return Object.fromEntries(
+    JSON.parse(jobRow(jobId).recipient_outcomes_json).map(({ address, smtpCode, status }) => [
+      address,
+      smtpCode === undefined ? status : `${status}:${smtpCode}`,
+    ]),
+  );
+}
+
+function makeDue(jobId) {
+  getDatabase()
+    .prepare("UPDATE mail_jobs SET next_retry_at = ? WHERE id = ? AND status = 'retry_scheduled'")
+    .run(new Date(Date.now() - 1_000).toISOString(), jobId);
+}
+
+function installTransport({ lookup, sendMail }) {
+  setSmtpTestDependencies({
+    createMailerTransport: vi.fn(() => ({ close: vi.fn(), sendMail })),
+    lookupSmtpHost: lookup ?? vi.fn().mockResolvedValue([{ address: "8.8.8.8", family: 4 }]),
+  });
+}
+
+/** `sendMail` that stays pending until the matching gate is released. */
+function createGatedSends(count = 1) {
+  const gates = Array.from({ length: count }, () => ({
+    entered: createGate(),
+    release: createGate(),
+  }));
+  let index = 0;
+  const sendMail = vi.fn(() => {
+    const gate = gates[index];
+    index += 1;
+    gate.entered.resolve();
+    return gate.release.promise;
+  });
+
+  return { gates, sendMail };
+}
+
+/** Host lookup that stays pending, so the attempt holds its claim before any handoff. */
+function createStalledLookup() {
+  const entered = createGate();
+  const release = createGate();
+  const lookup = vi.fn(async () => {
+    entered.resolve();
+    await release.promise;
+    return [{ address: "8.8.8.8", family: 4 }];
+  });
+
+  return { entered, lookup, release };
+}
+
+/**
+ * Runs a first attempt that accepts the `to` recipient, defers `cc` (450) and permanently
+ * refuses `bcc` (550). The job ends in `retry_scheduled` and is due again.
+ */
+async function enqueueMixedRetry(authToken) {
+  const job = enqueueMail(authToken, createStructuredInput(), "queued");
+  installTransport({
+    sendMail: vi
+      .fn()
+      .mockResolvedValue(relayResult({ accepted: [TO], rejected: { [BCC]: 550, [CC]: 450 } })),
+  });
+  await processJob(job.id);
+  makeDue(job.id);
+  expect(getJob(job.id)).toMatchObject({ retryCount: 1, status: "retry_scheduled" });
+  expect(recipientStates(job.id)).toEqual({
+    [BCC]: "rejected:550",
+    [CC]: "deferred:450",
+    [TO]: "accepted",
+  });
+
+  return job;
+}
+
+function allEventText(jobId) {
+  return jobEvents(jobId)
+    .map((event) => `${event.status} ${event.details_json}`)
+    .join("\n");
+}
+
+function expectNoAddress(text) {
+  for (const address of [...ALL_ADDRESSES, "reply@example.com", "valid-to@example.com"]) {
+    expect(text).not.toContain(address);
+  }
+}
+
+const RECOVERIES = [
+  ["startup reclaim", () => reclaimStuckProcessingJobs(), "queued"],
+  ["timeout reaper", () => reapTimedOutProcessingJobs(futureNow(), 1_000), "retry_scheduled"],
+];
+
+describe("structured recipients: recovery, restart and late results", () => {
+  let tempDir = "";
+
+  beforeEach(() => {
+    tempDir = mkdtempSync(join(tmpdir(), "relanto-structured-recovery-"));
+    process.env.MAILER_DB_PATH = join(tempDir, "mailer.sqlite");
+    process.env.MAILER_SECRET_KEY = "test-mailer-secret-with-at-least-32-chars";
+    resetDatabase();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetSmtpTestDependencies();
+    resetDatabase();
+    delete process.env.MAILER_DB_PATH;
+    delete process.env.MAILER_SECRET_KEY;
+    rmSync(tempDir, { force: true, recursive: true });
+  });
+
+  it.each(RECOVERIES)(
+    "returns a job claimed before the handoff to the queue with recorded results intact (%s)",
+    async (_name, recover, expectedStatus) => {
+      const { authToken } = createFixture();
+      const job = await enqueueMixedRetry(authToken);
+      const stalled = createStalledLookup();
+      const crashedSend = vi.fn();
+      installTransport({ lookup: stalled.lookup, sendMail: crashedSend });
+
+      const attempt = processJob(job.id);
+      await stalled.entered.promise;
+      expect(jobRow(job.id)).toMatchObject({ handoff_started_at: null, status: "processing" });
+
+      expect(recover()).toMatchObject({ uncertain: 0 });
+
+      expect(jobRow(job.id)).toMatchObject({
+        delivery_attempt_id: null,
+        handoff_started_at: null,
+        retry_count: 1,
+        status: expectedStatus,
+      });
+      // The earlier acceptance stays recorded and the unreached recipients stay eligible.
+      expect(recipientStates(job.id)).toEqual({
+        [BCC]: "rejected:550",
+        [CC]: "deferred:450",
+        [TO]: "accepted",
+      });
+
+      // The stalled attempt resumes after recovery: it lost its claim and sends nothing.
+      stalled.release.resolve();
+      await attempt;
+      expect(crashedSend).not.toHaveBeenCalled();
+      expect(recipientStates(job.id)).toEqual({
+        [BCC]: "rejected:550",
+        [CC]: "deferred:450",
+        [TO]: "accepted",
+      });
+
+      // The next attempt reaches only the recipient that is still eligible.
+      makeDue(job.id);
+      const nextSend = vi.fn().mockResolvedValue(relayResult({ accepted: [CC] }));
+      installTransport({ sendMail: nextSend });
+      await processJob(job.id);
+
+      expect(nextSend).toHaveBeenCalledTimes(1);
+      expect(nextSend.mock.calls[0][0].envelope.to).toEqual([CC]);
+      expect(recipientStates(job.id)).toEqual({
+        [BCC]: "rejected:550",
+        [CC]: "accepted",
+        [TO]: "accepted",
+      });
+    },
+  );
+
+  it.each(RECOVERIES)(
+    "marks only the envelope of an attempt interrupted after the handoff uncertain (%s)",
+    async (_name, recover) => {
+      const { authToken } = createFixture();
+      const job = await enqueueMixedRetry(authToken);
+      const inFlight = createGatedSends();
+      installTransport({ sendMail: inFlight.sendMail });
+
+      const attempt = processJob(job.id);
+      await inFlight.gates[0].entered.promise;
+      expect(inFlight.sendMail.mock.calls[0][0].envelope.to).toEqual([CC]);
+      expect(JSON.parse(jobRow(job.id).delivery_attempt_recipients_json)).toEqual([CC]);
+
+      expect(recover()).toMatchObject({ uncertain: 1 });
+
+      expectInterruptedUncertain(job.id, 1);
+      expect(recipientStates(job.id)).toEqual({
+        [BCC]: "rejected:550",
+        [CC]: "uncertain",
+        [TO]: "accepted",
+      });
+      // The identity of the interrupted attempt is kept for the reconciliation.
+      expect(jobRow(job.id).delivery_attempt_id).not.toBeNull();
+      expect(String(jobRow(job.id).last_error)).not.toContain("example.com");
+      expectNoAddress(allEventText(job.id));
+
+      // No automatic retry follows an uncertain handoff.
+      const unexpectedSend = vi.fn();
+      installTransport({ sendMail: unexpectedSend });
+      await expect(processDueJobs()).resolves.toEqual([]);
+      expect(unexpectedSend).not.toHaveBeenCalled();
+
+      inFlight.gates[0].release.resolve(relayResult({ rejected: { [CC]: 450 } }));
+      await attempt;
+    },
+  );
+
+  it("builds the next envelope from the deferred recipient only after a restart", async () => {
+    const { authToken } = createFixture();
+    const job = await enqueueMixedRetry(authToken);
+
+    // A new worker process opens the database and runs its startup recovery.
+    resetDatabase();
+    expect(reclaimStuckProcessingJobs()).toEqual({ requeued: 0, uncertain: 0 });
+    const restartedSend = vi.fn().mockResolvedValue(relayResult({ accepted: [CC] }));
+    installTransport({ sendMail: restartedSend });
+
+    const processed = await processDueJobs();
+
+    expect(processed.map((entry) => entry.id)).toEqual([job.id]);
+    expect(restartedSend).toHaveBeenCalledTimes(1);
+    const [message] = restartedSend.mock.calls[0];
+    expect(message.envelope.to).toEqual([CC]);
+    // The visible addressing stays complete and the blind recipient stays out of it.
+    expect(message.to).toEqual([TO]);
+    expect(message.cc).toEqual([CC]);
+    expect(message.bcc).toBeUndefined();
+    expect(recipientStates(job.id)).toEqual({
+      [BCC]: "rejected:550",
+      [CC]: "accepted",
+      [TO]: "accepted",
+    });
+  });
+
+  it.each(RECOVERIES)(
+    "marks the job sent when the interrupted attempt reports every recipient accepted (%s)",
+    async (_name, recover) => {
+      const { authToken } = createFixture();
+      const job = enqueueMail(authToken, createStructuredInput(), "queued");
+      const inFlight = createGatedSends();
+      installTransport({ sendMail: inFlight.sendMail });
+
+      const attempt = processJob(job.id);
+      await inFlight.gates[0].entered.promise;
+      recover();
+      expect(getJob(job.id).status).toBe("delivery_uncertain");
+
+      inFlight.gates[0].release.resolve(
+        relayResult({ accepted: ALL_ADDRESSES, messageId: "provider-late-all" }),
+      );
+      await attempt;
+
+      expect(getJob(job.id)).toMatchObject({
+        providerMessageId: "provider-late-all",
+        retryCount: 0,
+        status: "sent",
+      });
+      expect(jobRow(job.id)).toMatchObject({
+        delivery_attempt_id: null,
+        error_code: null,
+        handoff_started_at: null,
+        last_error: null,
+        next_retry_at: null,
+      });
+      expect(recipientStates(job.id)).toEqual({
+        [BCC]: "accepted",
+        [CC]: "accepted",
+        [TO]: "accepted",
+      });
+    },
+  );
+
+  it.each(RECOVERIES)(
+    "merges a late mixed result, keeps delivery_uncertain and schedules no retry (%s)",
+    async (_name, recover) => {
+      const { authToken } = createFixture();
+      const job = enqueueMail(authToken, createStructuredInput(), "queued");
+      const inFlight = createGatedSends();
+      installTransport({ sendMail: inFlight.sendMail });
+
+      const attempt = processJob(job.id);
+      await inFlight.gates[0].entered.promise;
+      recover();
+
+      inFlight.gates[0].release.resolve(
+        relayResult({ accepted: [TO], rejected: { [BCC]: 550, [CC]: 450 } }),
+      );
+      await attempt;
+
+      expect(recipientStates(job.id)).toEqual({
+        [BCC]: "rejected:550",
+        [CC]: "deferred:450",
+        [TO]: "accepted",
+      });
+      expect(jobRow(job.id)).toMatchObject({
+        error_code: "handoff_interrupted",
+        next_retry_at: null,
+        status: "delivery_uncertain",
+      });
+
+      // Neither the worker tick nor the reaper starts another attempt.
+      const unexpectedSend = vi.fn();
+      installTransport({ sendMail: unexpectedSend });
+      await expect(processDueJobs()).resolves.toEqual([]);
+      expect(unexpectedSend).not.toHaveBeenCalled();
+      expect(getJob(job.id).status).toBe("delivery_uncertain");
+
+      const lateEvents = lateOutcomeEvents(job.id);
+      expect(lateEvents).toHaveLength(1);
+      expect(lateEvents[0].details).toMatchObject({ lateOutcome: "partial" });
+      expectNoAddress(allEventText(job.id));
+    },
+  );
+
+  describe("malformed structured job", () => {
+    const CORRUPTIONS = [
+      ["undecodable addressing", "UPDATE mail_jobs SET addressing_json = 'not-json' WHERE id = ?"],
+      [
+        "outcomes without a visible recipient",
+        `UPDATE mail_jobs SET recipient_outcomes_json = '[{"address":"${TO}","role":"to","status":"pending"}]' WHERE id = ?`,
+      ],
+      [
+        "unknown outcome status",
+        `UPDATE mail_jobs SET recipient_outcomes_json = replace(recipient_outcomes_json, 'pending', 'mystery') WHERE id = ?`,
+      ],
+    ];
+
+    it.each(CORRUPTIONS)(
+      "terminates it without SMTP and sends the next valid job (%s)",
+      async (_name, corruption) => {
+        const { authToken } = createFixture();
+        const malformed = enqueueMail(authToken, createStructuredInput(), "queued");
+        const valid = enqueueMail(
+          authToken,
+          createStructuredInput({
+            bcc: undefined,
+            cc: undefined,
+            idempotencyKey: "valid",
+            messageId: "msg-valid",
+            to: ["valid-to@example.com"],
+          }),
+          "queued",
+        );
+        getDatabase().prepare(corruption).run(malformed.id);
+        // The malformed job is the oldest one, so the worker claims it first.
+        getDatabase()
+          .prepare("UPDATE mail_jobs SET created_at = ? WHERE id = ?")
+          .run("2026-01-01T00:00:00.000Z", malformed.id);
+        getDatabase()
+          .prepare("UPDATE mail_jobs SET created_at = ? WHERE id = ?")
+          .run("2026-01-02T00:00:00.000Z", valid.id);
+        const sendMail = vi
+          .fn()
+          .mockResolvedValue(relayResult({ accepted: ["valid-to@example.com"] }));
+        installTransport({ sendMail });
+        const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+        const processed = await processDueJobs();
+
+        expect(processed.map((entry) => [entry.id, entry.status])).toEqual([
+          [malformed.id, "failed"],
+          [valid.id, "sent"],
+        ]);
+        expect(sendMail).toHaveBeenCalledTimes(1);
+        expect(sendMail.mock.calls[0][0].envelope.to).toEqual(["valid-to@example.com"]);
+        expect(jobRow(malformed.id)).toMatchObject({
+          error_category: "unknown",
+          error_code: "recipient_data_unreadable",
+          error_permanent: 1,
+          handoff_started_at: null,
+          last_error: "Stored recipient data is unreadable; the message was not sent.",
+          next_retry_at: null,
+          retry_count: 0,
+          status: "failed",
+        });
+        // Diagnostics, events and logs stay free of any stored address.
+        expectNoAddress(allEventText(malformed.id));
+        expectNoAddress(logSpy.mock.calls.map((call) => String(call[0])).join("\n"));
+        expect(jobEvents(malformed.id).filter((event) => event.status === "failed")).toHaveLength(
+          1,
+        );
+
+        // The terminated job is never claimed again.
+        await expect(processDueJobs()).resolves.toEqual([]);
+        expect(sendMail).toHaveBeenCalledTimes(1);
+      },
+    );
+  });
+});
