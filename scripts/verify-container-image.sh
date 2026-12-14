@@ -318,6 +318,7 @@ expected_backend_inventory="$(cat <<'EOF'
 ./README.md
 ./openapi.json
 ./package.json
+./src/attachment-download.ts
 ./src/dashboard-delivery-schema.ts
 ./src/dashboard-queries.ts
 ./src/dashboard-sender-dns-dkim.ts

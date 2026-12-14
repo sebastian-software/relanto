@@ -6,6 +6,7 @@ import { isIP } from "node:net";
 import { createTransport } from "nodemailer";
 import { z } from "zod";
 
+import { acquireAttachmentDownloadSlot, downloadAttachments } from "./attachment-download.js";
 import { dashboardSendCutoff } from "./dashboard-queries.js";
 import { getDatabase } from "./db.js";
 import {
@@ -78,6 +79,7 @@ import {
   issueClientAccessTokenInputSchema,
   type IssuedAccessToken,
   type ListApiFailuresFilter,
+  type MailAttachment,
   type MailAttachmentStatusMetadata,
   type MailerDebugAttempt,
   type MailerDebugInfo,
@@ -88,6 +90,7 @@ import {
   type MailJob,
   mailJobStatusSchema,
   type MailJobStatusView,
+  parseSendMailRequest,
   type RecipientOutcome,
   type RenameApplicationAdminInput,
   renameApplicationAdminInputSchema,
@@ -98,6 +101,7 @@ import {
   type ResolvedSendMailInput,
   type SendMailInput,
   sendMailInputSchema,
+  type SendMailRequest,
   type SmtpConfigSecret,
   type SmtpConfigView,
   storedAttachmentsSchema,
@@ -3478,65 +3482,129 @@ export function enqueueMail(
 
   const config = getSmtpConfig(authToken.configId);
   const retentionPolicy = getTokenRetentionPolicy(authToken.tokenId, authToken.kind);
-  const delivery = createStructuredDelivery(parsed);
-  const { idempotencyKey } = parsed;
-  const existing =
-    idempotencyKey === undefined
-      ? undefined
-      : findIdempotentJob(authToken.applicationId, idempotencyKey);
+
+  return (
+    findIdempotentJob(authToken.applicationId, parsed.idempotencyKey) ??
+    createApplicationMailJob(
+      authToken,
+      { ...parsed, from: parsed.from ?? config.defaultFromAddress },
+      deliveryMode,
+      retentionPolicy,
+    )
+  );
+}
+
+/**
+ * Accepts a mail submission from the API, including attachments referenced by URL.
+ *
+ * URL attachments are downloaded before the job is created, so the job stores the
+ * resolved content and neither the worker nor an SMTP retry fetches anything. A
+ * submission without URL attachments behaves like {@link enqueueMail}. As there, a new
+ * job derives a missing `text` from `html`; with URL attachments this happens after the
+ * download. A replayed `idempotencyKey` returns the existing job without a download. If
+ * the download or the job creation fails while another submission with the same key has
+ * created its job in the meantime, that job is returned instead of the error.
+ *
+ * The authorization at entry covers the whole call: revoking or deleting the token
+ * during the download does not stop the job from being created.
+ *
+ * @param authToken - The authenticated application token.
+ * @param input - Mail content whose attachments carry either Base64 content or a URL.
+ * @param deliveryMode - `"queued"` to hand off to the worker, `"direct"` to process inline.
+ * @returns The newly created (or idempotently matched) mail job. For structured jobs
+ *   `structuredAdmission` tells whether this call inserted the job, as in {@link enqueueMail}.
+ * @throws {Error} If `authToken` is not an application token, or an `AttachmentDownloadError`
+ *   if an attachment cannot be resolved or the download capacity is exhausted.
+ * @throws {z.ZodError} If the input is invalid, combines `scheduledAt` with `"direct"`, or
+ *   no valid `text` can be derived from `html`.
+ */
+export async function submitMail(
+  authToken: AuthenticatedToken,
+  input: SendMailRequest,
+  deliveryMode: DeliveryMode,
+): Promise<EnqueuedMailJob> {
+  if (authToken.kind !== "application") {
+    throw new Error("Only application tokens can enqueue mail");
+  }
+
+  const { attachments, ...mail } = parseSendMailRequest(input);
+
+  if (deliveryMode === "direct" && mail.scheduledAt !== undefined) {
+    throw new z.ZodError([
+      {
+        code: "custom",
+        message: "scheduledAt cannot be combined with direct delivery",
+        path: ["scheduledAt"],
+      },
+    ]);
+  }
+
+  // Fail on a missing config before any download. Read the retention settings now,
+  // because the token record may be gone once the downloads have finished.
+  getSmtpConfig(authToken.configId);
+  const retentionPolicy = getTokenRetentionPolicy(authToken.tokenId, authToken.kind);
+  const createJob = (resolvedAttachments: MailAttachment[]): EnqueuedMailJob => {
+    const config = getSmtpConfig(authToken.configId);
+
+    return createApplicationMailJob(
+      authToken,
+      {
+        ...mail,
+        attachments: resolvedAttachments,
+        from: mail.from ?? config.defaultFromAddress,
+      },
+      deliveryMode,
+      retentionPolicy,
+    );
+  };
+  const existing = findIdempotentJob(authToken.applicationId, mail.idempotencyKey);
 
   if (existing) {
     return existing;
   }
 
-  // The write lock is taken before the second lookup, so a request that loses the race for
-  // a new idempotency key replays the winning job instead of inserting its own.
-  return getDatabase()
-    .transaction((): EnqueuedMailJob => {
-      const winner =
-        idempotencyKey === undefined
-          ? undefined
-          : findIdempotentJob(authToken.applicationId, idempotencyKey);
+  const base64Attachments = attachments.filter(
+    (attachment): attachment is MailAttachment => !("url" in attachment),
+  );
 
-      if (winner) {
-        return winner;
-      }
+  if (base64Attachments.length === attachments.length) {
+    return createJob(base64Attachments);
+  }
 
-      // Text is derived only once the job is known to be new, so a replay never converts
-      // the retry's HTML. A conversion failure rolls back before anything is written.
-      const resolvedInput: ResolvedSendMailInput = {
-        ...parsed,
-        from: parsed.from ?? config.defaultFromAddress,
-        text: parsed.text ?? htmlToPlainText(parsed.html),
-      };
-      const job = createMailJob({
-        applicationId: authToken.applicationId,
-        auditActorId: authToken.applicationId,
-        auditActorType: "application",
-        auditMeta: {
-          applicationId: authToken.applicationId,
-          configId: authToken.configId,
-          tokenId: authToken.tokenId,
-        },
-        configId: authToken.configId,
-        delivery,
-        deliveryMode,
-        eventMeta: { deliveryMode },
-        input: resolvedInput,
-        retentionPolicy,
-        tokenId: authToken.tokenId,
-        tokenKind: "application",
-      });
+  const slot = acquireAttachmentDownloadSlot(authToken.applicationId);
 
-      return delivery ? { ...job, structuredAdmission: { created: true } } : job;
-    })
-    .immediate();
+  try {
+    const resolvedAttachments = await downloadAttachments(attachments, slot);
+
+    // Another submission with the same key may have finished during the download.
+    return (
+      findIdempotentJob(authToken.applicationId, mail.idempotencyKey) ??
+      createJob(resolvedAttachments)
+    );
+  } catch (error) {
+    // Whether the download failed or the insert lost a race against the same key,
+    // another submission may have created the job meanwhile; a retry then gets
+    // that job instead of an error that no longer describes its outcome.
+    const winner = findIdempotentJob(authToken.applicationId, mail.idempotencyKey);
+
+    if (winner) {
+      return winner;
+    }
+
+    throw error;
+  } finally {
+    slot.release();
+  }
 }
 
 function findIdempotentJob(
   applicationId: string,
-  idempotencyKey: string,
+  idempotencyKey: string | undefined,
 ): EnqueuedMailJob | undefined {
+  if (idempotencyKey === undefined) {
+    return undefined;
+  }
+
   const record = databaseGet(
     `SELECT
       id,
@@ -3589,6 +3657,55 @@ function findIdempotentJob(
   return readStoredDelivery(record).kind === "scalar"
     ? job
     : { ...job, structuredAdmission: { created: false } };
+}
+
+function createApplicationMailJob(
+  authToken: Extract<AuthenticatedToken, { kind: "application" }>,
+  resolvedInput: SendMailInput & { from: string },
+  deliveryMode: DeliveryMode,
+  retentionPolicy: TokenRetentionPolicy,
+): EnqueuedMailJob {
+  const delivery = createStructuredDelivery(resolvedInput);
+  const { idempotencyKey } = resolvedInput;
+
+  // The write lock is taken before the second lookup, so a request that loses the race for
+  // a new idempotency key replays the winning job instead of inserting its own.
+  return getDatabase()
+    .transaction((): EnqueuedMailJob => {
+      const winner = findIdempotentJob(authToken.applicationId, idempotencyKey);
+
+      if (winner) {
+        return winner;
+      }
+
+      // Text is derived only once the job is known to be new, so a replay never converts
+      // the retry's HTML. A conversion failure rolls back before anything is written.
+      const input: ResolvedSendMailInput = {
+        ...resolvedInput,
+        text: resolvedInput.text ?? htmlToPlainText(resolvedInput.html),
+      };
+      const job = createMailJob({
+        applicationId: authToken.applicationId,
+        auditActorId: authToken.applicationId,
+        auditActorType: "application",
+        auditMeta: {
+          applicationId: authToken.applicationId,
+          configId: authToken.configId,
+          tokenId: authToken.tokenId,
+        },
+        configId: authToken.configId,
+        delivery,
+        deliveryMode,
+        eventMeta: { deliveryMode },
+        input,
+        retentionPolicy,
+        tokenId: authToken.tokenId,
+        tokenKind: "application",
+      });
+
+      return delivery ? { ...job, structuredAdmission: { created: true } } : job;
+    })
+    .immediate();
 }
 
 function createMailJob(options: {
