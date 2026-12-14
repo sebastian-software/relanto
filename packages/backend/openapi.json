@@ -522,6 +522,9 @@
           "sentAt": {
             "type": "string"
           },
+          "smtpDelivery": {
+            "$ref": "#/components/schemas/SmtpDelivery"
+          },
           "terminal": {
             "type": "boolean"
           },
@@ -1850,6 +1853,38 @@
         ],
         "type": "object"
       },
+      "SmtpDelivery": {
+        "additionalProperties": false,
+        "description": "Asynchronous SMTP delivery outcome of a tracked job. Independent of deliveryStatus and terminal; it can still change after a terminal send result.",
+        "properties": {
+          "recipient": {
+            "description": "The job's recipient that the observed outcome applies to.",
+            "type": "string"
+          },
+          "relayAcceptedAt": {
+            "description": "When the SMTP relay accepted the message. Absent if the acceptance could not be confirmed.",
+            "type": "string"
+          },
+          "reportedAt": {
+            "description": "When the first delivery report with the current status was recorded.",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SmtpDeliveryStatus",
+            "description": "relay_accepted: accepted by the relay, no report yet. delayed: temporary delay, the relay keeps trying. bounced: final non-delivery."
+          },
+          "statusCode": {
+            "description": "Enhanced status code (RFC 3463) of the delivery report.",
+            "type": "string"
+          }
+        },
+        "required": ["recipient", "status"],
+        "type": "object"
+      },
+      "SmtpDeliveryStatus": {
+        "enum": ["relay_accepted", "delayed", "bounced"],
+        "type": "string"
+      },
       "TlsVersion": {
         "enum": ["TLSv1.2", "TLSv1.3"],
         "type": "string"
@@ -2975,7 +3010,7 @@
     },
     "/api/v1/jobs/delivery-status": {
       "post": {
-        "description": "Returns delivery-status polling results for a bounded list of known job IDs. Unknown, deleted or retention-purged IDs are returned as per-job 'unknown' results. Jobs sent with a `to` list, `cc`, `bcc` or `replyTo` include `recipientOutcomes`. Requires the `readStatus` scope.",
+        "description": "Returns delivery-status polling results for a bounded list of known job IDs. Unknown, deleted or retention-purged IDs are returned as per-job 'unknown' results. Jobs sent with a `to` list, `cc`, `bcc` or `replyTo` include `recipientOutcomes`. The optional smtpDelivery object of a tracked job can still change after a terminal result. Requires the `readStatus` scope.",
         "operationId": "readJobDeliveryStatuses",
         "requestBody": {
           "content": {
@@ -3306,7 +3341,7 @@
     },
     "/api/v1/jobs/{jobId}/delivery-status": {
       "get": {
-        "description": "Returns the client-facing delivery status for a single job ID. Unknown, deleted or retention-purged IDs are returned as an 'unknown' result. Jobs sent with a `to` list, `cc`, `bcc` or `replyTo` include `recipientOutcomes`; `providerResponseCode` is then only set when no recipient was accepted and all share one SMTP code. Requires the `readStatus` scope.",
+        "description": "Returns the client-facing delivery status for a single job ID. Unknown, deleted or retention-purged IDs are returned as an 'unknown' result. Jobs sent with a `to` list, `cc`, `bcc` or `replyTo` include `recipientOutcomes`; `providerResponseCode` is then only set when no recipient was accepted and all share one SMTP code. The optional smtpDelivery object of a tracked job can still change after a terminal result. Requires the `readStatus` scope.",
         "operationId": "readJobDeliveryStatus",
         "parameters": [
           {

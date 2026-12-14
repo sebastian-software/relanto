@@ -90,6 +90,16 @@ msgstr ""
 "A secure connection could not be established. Check the TLS settings and "
 "certificates."
 
+#: packages/frontend/app/routes/dashboard.view.tsx#SmtpDeliveryDetails
+msgid "Accepted at: {acceptedAt}"
+msgstr "Accepted at: {acceptedAt}"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#getSmtpDeliveryLabel
+msgid ""
+"Accepted by the SMTP server. This does not confirm delivery to the recipient."
+msgstr ""
+"Accepted by the SMTP server. This does not confirm delivery to the recipient."
+
 #: packages/frontend/app/routes/dashboard.layout.tsx
 msgid "Account"
 msgstr "Account"
@@ -566,6 +576,10 @@ msgstr "Default from address"
 #: packages/frontend/app/routes/dashboard.view.tsx#TokenList
 msgid "Delete"
 msgstr "Delete"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#getSmtpDeliveryLabel
+msgid "Delivery delayed. The SMTP server keeps trying to deliver the message."
+msgstr "Delivery delayed. The SMTP server keeps trying to deliver the message."
 
 #: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#attemptMessage
 msgid "Delivery is uncertain. Check your inbox before sending again."
@@ -1065,6 +1079,10 @@ msgstr "No tokens yet."
 msgid "Not configured"
 msgstr "Not configured"
 
+#: packages/frontend/app/routes/dashboard.view.tsx#getSmtpDeliveryLabel
+msgid "Not delivered. The SMTP server reported a permanent delivery failure."
+msgstr "Not delivered. The SMTP server reported a permanent delivery failure."
+
 #: packages/frontend/app/routes/dashboard.tsx#Attention
 msgid "Nothing needs attention."
 msgstr "Nothing needs attention."
@@ -1275,6 +1293,10 @@ msgstr "Recent jobs"
 msgid "Recipient"
 msgstr "Recipient"
 
+#: packages/frontend/app/routes/dashboard.view.tsx#SmtpDeliveryDetails
+msgid "Recipient: {recipient}"
+msgstr "Recipient: {recipient}"
+
 #: packages/frontend/app/routes/dashboard.jobs.tsx
 msgid "Recorded deliveries after {from} through {through}."
 msgstr "Recorded deliveries after {from} through {through}."
@@ -1312,6 +1334,10 @@ msgstr "Renamed to {label}."
 #: packages/frontend/app/routes/dashboard.view.tsx#RenameForm
 msgid "Renaming…"
 msgstr "Renaming…"
+
+#: packages/frontend/app/routes/dashboard.view.tsx#SmtpDeliveryDetails
+msgid "Reported: {reportedAt}"
+msgstr "Reported: {reportedAt}"
 
 #: packages/frontend/app/routes/dashboard.view.tsx#ConfigForm
 #: packages/frontend/app/routes/dashboard.wizard.fields.tsx#SmtpFields
@@ -1720,6 +1746,10 @@ msgstr "Something went wrong. Please try again."
 msgid "Status"
 msgstr "Status"
 
+#: packages/frontend/app/routes/dashboard.view.tsx#SmtpDeliveryDetails
+msgid "Status code: {statusCode}"
+msgstr "Status code: {statusCode}"
+
 #: packages/frontend/app/routes/dashboard.view.tsx#JobTable
 msgid "Subject"
 msgstr "Subject"
@@ -2067,6 +2097,10 @@ msgid ""
 msgstr ""
 "The SMTP server is currently limiting requests. Please wait a moment and try "
 "again."
+
+#: packages/frontend/app/routes/dashboard.view.tsx#SmtpDeliveryDetails
+msgid "The SMTP server never confirmed that it accepted the message."
+msgstr "The SMTP server never confirmed that it accepted the message."
 
 #: packages/frontend/app/routes/dashboard.sender-dns.messages.ts#describeSpfReason
 msgid "The SPF record contains an unknown mechanism."

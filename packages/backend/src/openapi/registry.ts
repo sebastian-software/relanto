@@ -30,6 +30,7 @@ import {
   sendMailAttachmentDocumentSchema,
   sendMailPayloadLimits,
   sendMailRequestDocumentSchema,
+  smtpDeliveryStatusSchema,
   tlsVersionSchema,
   tokenKindSchema,
   type TokenScope,
@@ -75,6 +76,7 @@ import {
   revokedTokenResponseSchema,
   sendMailResponseSchema,
   smtpConfigViewSchema,
+  smtpDeliverySchema,
   tokensListResponseSchema,
   tokenViewResponseSchema,
   tokenViewSchema,
@@ -213,6 +215,8 @@ export const responseComponentSchemas: Record<string, z.ZodType> = {
     ],
   }),
   SmtpConfigView: smtpConfigViewSchema,
+  SmtpDelivery: smtpDeliverySchema,
+  SmtpDeliveryStatus: smtpDeliveryStatusSchema,
   TlsVersion: tlsVersionSchema,
   TokenKind: tokenKindSchema,
   TokenScope: tokenScopeSchema,
@@ -456,7 +460,7 @@ export const operations: ApiOperation[] = [
   },
   {
     description:
-      "Returns delivery-status polling results for a bounded list of known job IDs. Unknown, deleted or retention-purged IDs are returned as per-job 'unknown' results. Jobs sent with a `to` list, `cc`, `bcc` or `replyTo` include `recipientOutcomes`.",
+      "Returns delivery-status polling results for a bounded list of known job IDs. Unknown, deleted or retention-purged IDs are returned as per-job 'unknown' results. Jobs sent with a `to` list, `cc`, `bcc` or `replyTo` include `recipientOutcomes`. The optional smtpDelivery object of a tracked job can still change after a terminal result.",
     method: "post",
     operationId: "readJobDeliveryStatuses",
     path: "/api/v1/jobs/delivery-status",
@@ -495,7 +499,7 @@ export const operations: ApiOperation[] = [
   },
   {
     description:
-      "Returns the client-facing delivery status for a single job ID. Unknown, deleted or retention-purged IDs are returned as an 'unknown' result. Jobs sent with a `to` list, `cc`, `bcc` or `replyTo` include `recipientOutcomes`; `providerResponseCode` is then only set when no recipient was accepted and all share one SMTP code.",
+      "Returns the client-facing delivery status for a single job ID. Unknown, deleted or retention-purged IDs are returned as an 'unknown' result. Jobs sent with a `to` list, `cc`, `bcc` or `replyTo` include `recipientOutcomes`; `providerResponseCode` is then only set when no recipient was accepted and all share one SMTP code. The optional smtpDelivery object of a tracked job can still change after a terminal result.",
     method: "get",
     operationId: "readJobDeliveryStatus",
     parameters: [jobIdParameter],

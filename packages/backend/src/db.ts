@@ -170,6 +170,7 @@ function initializeSchema(databaseInstance: DatabaseSync): void {
         error_category TEXT,
         error_permanent INTEGER,
         error_code TEXT,
+        error_stage TEXT,
         provider_response_code INTEGER,
         provider_message_id TEXT,
         created_at TEXT NOT NULL,
@@ -768,6 +769,74 @@ function migrateScheduledAtSchema(databaseInstance: DatabaseSync): void {
   setUserVersion(databaseInstance, 15);
 }
 
+/**
+ * Adds the storage for asynchronous SMTP bounces (schema version 16).
+ *
+ * - `mail_jobs.error_stage` keeps the normalized SMTP stage of the last failure.
+ * - `smtp_handoffs` holds one row per tracked SMTP transaction. `acceptance` is
+ *   `unresolved` while the relay's answer is open, `accepted` once the job recorded the
+ *   acceptance, and `unknown` when the job ended without an answer. The `dsn_*` columns
+ *   hold the single current delivery report for the job's recipient. Rejected and
+ *   superseded handoffs are deleted.
+ * - `smtp_bounce_cursors` holds the highest processed UID per mailbox generation.
+ *
+ * @param databaseInstance - The SQLite connection to migrate.
+ */
+function migrateSmtpBounceSchema(databaseInstance: DatabaseSync): void {
+  if (getUserVersion(databaseInstance) >= 16) {
+    return;
+  }
+
+  databaseInstance
+    .transaction(() => {
+      if (!hasColumn(databaseInstance, "mail_jobs", "error_stage")) {
+        execute(databaseInstance, "ALTER TABLE mail_jobs ADD COLUMN error_stage TEXT");
+      }
+
+      execute(
+        databaseInstance,
+        `
+          CREATE TABLE IF NOT EXISTS smtp_handoffs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_id TEXT NOT NULL REFERENCES mail_jobs(id) ON DELETE CASCADE,
+            envelope_id TEXT NOT NULL,
+            acceptance TEXT NOT NULL DEFAULT 'unresolved'
+              CHECK (acceptance IN ('unresolved', 'accepted', 'unknown')),
+            reserved_at TEXT NOT NULL,
+            accepted_at TEXT,
+            dsn_disposition TEXT CHECK (dsn_disposition IN ('delayed', 'bounced')),
+            dsn_status_code TEXT,
+            dsn_reported_at TEXT,
+            CHECK ((acceptance = 'accepted') = (accepted_at IS NOT NULL)),
+            CHECK ((dsn_disposition IS NULL) = (dsn_status_code IS NULL)),
+            CHECK ((dsn_disposition IS NULL) = (dsn_reported_at IS NULL))
+          );
+
+          CREATE UNIQUE INDEX IF NOT EXISTS smtp_handoffs_envelope_id
+          ON smtp_handoffs(envelope_id);
+
+          CREATE INDEX IF NOT EXISTS smtp_handoffs_job_id
+          ON smtp_handoffs(job_id, id);
+
+          CREATE INDEX IF NOT EXISTS smtp_handoffs_unresolved
+          ON smtp_handoffs(job_id)
+          WHERE acceptance = 'unresolved';
+
+          CREATE TABLE IF NOT EXISTS smtp_bounce_cursors (
+            mailbox_key TEXT NOT NULL,
+            uid_validity TEXT NOT NULL,
+            last_uid INTEGER NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (mailbox_key, uid_validity)
+          );
+        `,
+      );
+
+      setUserVersion(databaseInstance, 16);
+    })
+    .immediate();
+}
+
 function migrateLegacySchema(databaseInstance: DatabaseSync): void {
   const userVersion = getUserVersion(databaseInstance);
 
@@ -1253,6 +1322,7 @@ const migrations = [
   migrateHandoffMarkerSchema,
   migrateStructuredRecipientsSchema,
   migrateScheduledAtSchema,
+  migrateSmtpBounceSchema,
   migrateDashboardSetupSchema,
   migrateDashboardDelivery,
 ];
