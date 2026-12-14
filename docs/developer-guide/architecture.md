@@ -94,7 +94,7 @@ Skalare und ältere Jobs behalten in allen vier Spalten `NULL` und lesen ihren e
 | Sicherheit             | `src/security.ts`            | AES-256-GCM für SMTP-Passwörter, JWT HS256, Token-Hashing (SHA-256)                                             |
 | Typen                  | `src/types.ts`               | Zod-Schemas für alle öffentlichen Datenstrukturen                                                               |
 | Metriken               | `src/metrics.ts`             | Datenbankgesundheit und Queue-Zähler für den `/metrics`-Endpunkt                                                |
-| Strukturiertes Logging | `src/structured-log.ts`      | Ein JSON-Objekt pro Event auf stdout (`job_result`, `api_request_rejected`)                                     |
+| Strukturiertes Logging | `src/structured-log.ts`      | Ein JSON-Objekt pro Event auf stdout (`job_result`, `api_request_rejected`, `html_conversion_failed`)           |
 | Datenbank              | `src/db.ts`                  | SQLite-Verbindung, Migrationen                                                                                  |
 | Umgebung               | `src/env.ts`                 | Parsen und Validieren aller Umgebungsvariablen, Fail-fast beim Start                                            |
 | Worker                 | `src/worker.ts`              | Mail-Job- und Retention-Loop                                                                                    |
@@ -105,9 +105,10 @@ Skalare und ältere Jobs behalten in allen vier Spalten `NULL` und lesen ihren e
 1. Client tauscht `client_id` und `client_secret` gegen ein kurzlebiges JWT: `POST /api/v1/token`.
 2. Client sendet `POST /api/v1/send` mit `Authorization: Bearer <jwt>`. Jeder Anhang trägt genau eine Quelle: `contentBase64` oder `url`.
 3. Enthält die Anfrage `url`-Anhänge, lädt `submitMail()` in `service.ts` sie über `attachment-download.ts` herunter, bevor der Job entsteht. Das gilt in beiden Modi. Ein bereits vorhandener Job zum selben `idempotencyKey` wird ohne Download zurückgegeben. Schlägt ein Download fehl, entsteht kein Job; die Route bildet den Fehler auf `400`, `413`, `429`, `502` oder `504` ab.
-4. Der Job wird mit den heruntergeladenen Inhalten in `mail_jobs` eingereiht (Modus `queued`) oder direkt zugestellt (Modus `direct`).
-5. Der Worker ruft `processDueJobs()` auf und sendet die Mail per SMTP.
-6. Status lässt sich über `GET /api/v1/jobs/:jobId` abfragen. Empfängerergebnisse liefern `GET /api/v1/jobs/:jobId/delivery-status` und `POST /api/v1/jobs/delivery-status`.
+4. Fehlt `text`, leitet `service.ts` den Klartext beim Anlegen des Jobs lokal aus `html` ab (`src/html-to-plain-text.ts`), bei `url`-Anhängen also erst nach dem Download. Bei einem wiederholten `idempotencyKey` entfällt die Ableitung, und der ursprüngliche Job wird zurückgegeben. Schlägt die Ableitung fehl, endet die Anfrage mit HTTP 400 am Pfad `text`, ohne dass ein Job entsteht.
+5. Der Job wird mit den heruntergeladenen Inhalten und dem endgültigen `text` in `mail_jobs` eingereiht (Modus `queued`) oder direkt zugestellt (Modus `direct`). Jeder Zustellversuch sendet denselben gespeicherten Text.
+6. Der Worker ruft `processDueJobs()` auf und sendet die Mail per SMTP.
+7. Status lässt sich über `GET /api/v1/jobs/:jobId` abfragen. Empfängerergebnisse liefern `GET /api/v1/jobs/:jobId/delivery-status` und `POST /api/v1/jobs/delivery-status`.
 
 ### Anhänge per URL
 

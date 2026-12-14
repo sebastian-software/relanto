@@ -324,6 +324,7 @@ expected_backend_inventory="$(cat <<'EOF'
 ./src/dashboard-setup.ts
 ./src/db.ts
 ./src/env.ts
+./src/html-to-plain-text.ts
 ./src/index.ts
 ./src/metrics.ts
 ./src/openapi/generate.ts

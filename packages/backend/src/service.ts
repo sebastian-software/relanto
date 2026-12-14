@@ -14,6 +14,7 @@ import {
   getProcessingTimeoutMs,
   getSendRateLimitPerMinute,
 } from "./env.js";
+import { htmlToPlainText } from "./html-to-plain-text.js";
 import {
   createStructuredDelivery,
   exhaustEligibleRecipients,
@@ -97,6 +98,7 @@ import {
   renameApplicationInputSchema,
   type RescheduleJobInput,
   rescheduleJobInputSchema,
+  type ResolvedSendMailInput,
   type SendMailInput,
   sendMailInputSchema,
   type SendMailRequest,
@@ -3440,8 +3442,9 @@ export function listJobDeliveryStatusesForToken(
  * an `idempotencyKey` and a non-deleted job with that key already exists for the same
  * application, the existing job is returned without creating a duplicate — enabling safe
  * retries from the caller. The `from` address falls back to the config's
- * `defaultFromAddress` when not provided. Retention settings are read from the token's
- * policy at enqueue time.
+ * `defaultFromAddress` when not provided. For a new job, a missing `text` is derived
+ * from `html` and stored, so every delivery attempt sends the same text. Retention
+ * settings are read from the token's policy at enqueue time.
  *
  * An optional `scheduledAt` sets the earliest delivery time and requires `"queued"`. An
  * idempotent match keeps the stored schedule.
@@ -3453,7 +3456,8 @@ export function listJobDeliveryStatusesForToken(
  *   For structured jobs `structuredAdmission` tells whether this call inserted the job; only
  *   then may the caller start an immediate delivery.
  * @throws {Error} If `authToken` is not an application token.
- * @throws {z.ZodError} If the input is invalid or combines `scheduledAt` with `"direct"`.
+ * @throws {z.ZodError} If the input is invalid, combines `scheduledAt` with `"direct"`, or
+ *   no valid `text` can be derived from `html`.
  */
 export function enqueueMail(
   authToken: AuthenticatedToken,
@@ -3477,15 +3481,16 @@ export function enqueueMail(
   }
 
   const config = getSmtpConfig(authToken.configId);
-  const resolvedInput: SendMailInput & { from: string } = {
-    ...parsed,
-    from: parsed.from ?? config.defaultFromAddress,
-  };
   const retentionPolicy = getTokenRetentionPolicy(authToken.tokenId, authToken.kind);
 
   return (
-    findIdempotentJob(authToken.applicationId, resolvedInput.idempotencyKey) ??
-    createApplicationMailJob(authToken, resolvedInput, deliveryMode, retentionPolicy)
+    findIdempotentJob(authToken.applicationId, parsed.idempotencyKey) ??
+    createApplicationMailJob(
+      authToken,
+      { ...parsed, from: parsed.from ?? config.defaultFromAddress },
+      deliveryMode,
+      retentionPolicy,
+    )
   );
 }
 
@@ -3494,10 +3499,11 @@ export function enqueueMail(
  *
  * URL attachments are downloaded before the job is created, so the job stores the
  * resolved content and neither the worker nor an SMTP retry fetches anything. A
- * submission without URL attachments behaves like {@link enqueueMail}. A replayed
- * `idempotencyKey` returns the existing job without a download. If the download or the
- * job creation fails while another submission with the same key has created its job
- * in the meantime, that job is returned instead of the error.
+ * submission without URL attachments behaves like {@link enqueueMail}. As there, a new
+ * job derives a missing `text` from `html`; with URL attachments this happens after the
+ * download. A replayed `idempotencyKey` returns the existing job without a download. If
+ * the download or the job creation fails while another submission with the same key has
+ * created its job in the meantime, that job is returned instead of the error.
  *
  * The authorization at entry covers the whole call: revoking or deleting the token
  * during the download does not stop the job from being created.
@@ -3509,6 +3515,8 @@ export function enqueueMail(
  *   `structuredAdmission` tells whether this call inserted the job, as in {@link enqueueMail}.
  * @throws {Error} If `authToken` is not an application token, or an `AttachmentDownloadError`
  *   if an attachment cannot be resolved or the download capacity is exhausted.
+ * @throws {z.ZodError} If the input is invalid, combines `scheduledAt` with `"direct"`, or
+ *   no valid `text` can be derived from `html`.
  */
 export async function submitMail(
   authToken: AuthenticatedToken,
@@ -3670,6 +3678,12 @@ function createApplicationMailJob(
         return winner;
       }
 
+      // Text is derived only once the job is known to be new, so a replay never converts
+      // the retry's HTML. A conversion failure rolls back before anything is written.
+      const input: ResolvedSendMailInput = {
+        ...resolvedInput,
+        text: resolvedInput.text ?? htmlToPlainText(resolvedInput.html),
+      };
       const job = createMailJob({
         applicationId: authToken.applicationId,
         auditActorId: authToken.applicationId,
@@ -3683,7 +3697,7 @@ function createApplicationMailJob(
         delivery,
         deliveryMode,
         eventMeta: { deliveryMode },
-        input: resolvedInput,
+        input,
         retentionPolicy,
         tokenId: authToken.tokenId,
         tokenKind: "application",
@@ -3704,7 +3718,7 @@ function createMailJob(options: {
   deliveryMode: DeliveryMode;
   eventMeta: Record<string, unknown>;
   initialClaim?: string;
-  input: SendMailInput & { from: string };
+  input: ResolvedSendMailInput;
   retentionPolicy: {
     retainAttachmentsDays: number;
     retainErrorDetailsDays: number;
@@ -3870,6 +3884,7 @@ function createTestMailJob(
   recipientEmail: string,
   initialClaim?: string,
 ): MailJob {
+  const text = "This is a Relanto test email.";
   const parsedInput = sendMailInputSchema.parse({
     attachments: [],
     from: config.defaultFromAddress,
@@ -3877,12 +3892,13 @@ function createTestMailJob(
     html: "<p>This is a Relanto test email.</p>",
     messageId: `<${createId("testmail")}@relanto.local>`,
     subject: "Relanto SMTP test email",
-    text: "This is a Relanto test email.",
+    text,
     to: recipientEmail,
   } satisfies SendMailInput);
-  const resolvedInput: SendMailInput & { from: string } = {
+  const resolvedInput: ResolvedSendMailInput = {
     ...parsedInput,
     from: config.defaultFromAddress,
+    text,
   };
   return createMailJob({
     applicationId: config.applicationId,
