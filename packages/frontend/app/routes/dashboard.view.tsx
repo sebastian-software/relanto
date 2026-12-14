@@ -576,6 +576,9 @@ export function JobTable({
                             {t`The SMTP handoff was interrupted, so this message may already have been delivered. Check delivery before you retry.`}
                           </p>
                         ) : null}
+                        {job.errorCode === "recipient_suppressed" || job.hasSuppressedRecipients ? (
+                          <p className={fieldHint}>{t`One or more recipients are suppressed.`}</p>
+                        ) : null}
                         {job.smtpDelivery ? (
                           <SmtpDeliveryDetails delivery={job.smtpDelivery} locale={locale} />
                         ) : null}

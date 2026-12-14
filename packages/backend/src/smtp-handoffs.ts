@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { getDatabase } from "./db.js";
 import { type DeliveryReport, matchRecipientOutcome } from "./delivery-report.js";
 import { JOB_EXPIRED_SQL } from "./job-retention.js";
+import { suppressBouncedRecipient } from "./suppressions.js";
 import { type SmtpDelivery, smtpDeliveryStatusSchema } from "./types.js";
 
 /**
@@ -104,12 +105,17 @@ export function isSmtpHandoffCurrent(envelopeId: string): boolean {
  * @param acceptedAt - ISO timestamp of the acceptance.
  */
 export function acceptSmtpHandoff(envelopeId: string, acceptedAt: string): void {
-  getDatabase()
-    .prepare(
+  const updated = getDatabase()
+    .prepare<[string, string], { id: number }>(
       `UPDATE smtp_handoffs SET acceptance = 'accepted', accepted_at = ?
-      WHERE envelope_id = ? AND acceptance <> 'accepted'`,
+      WHERE envelope_id = ? AND acceptance <> 'accepted'
+      RETURNING id`,
     )
-    .run(acceptedAt, envelopeId);
+    .get(acceptedAt, envelopeId);
+
+  if (updated) {
+    applyHandoffSuppression(updated.id, acceptedAt);
+  }
 }
 
 /**
@@ -134,8 +140,8 @@ export function rejectSmtpHandoff(envelopeId: string): void {
 export function finalizeLostSmtpHandoffs(): void {
   const pending = [...pendingCallbacks];
 
-  getDatabase()
-    .prepare(
+  const updated = getDatabase()
+    .prepare<string[], { id: number }>(
       `UPDATE smtp_handoffs SET acceptance = 'unknown'
       WHERE acceptance = 'unresolved'
         AND envelope_id NOT IN (${pending.map(() => "?").join(", ")})
@@ -143,9 +149,13 @@ export function finalizeLostSmtpHandoffs(): void {
           SELECT 1 FROM mail_jobs
           WHERE mail_jobs.id = smtp_handoffs.job_id
             AND mail_jobs.status IN ('cancelled', 'delivery_uncertain', 'failed', 'sent')
-        )`,
+        ) RETURNING id`,
     )
-    .run(...pending);
+    .all(...pending);
+  const now = new Date().toISOString();
+  for (const { id } of updated) {
+    applyHandoffSuppression(id, now);
+  }
 }
 
 type SmtpDeliveryRow = {
@@ -262,6 +272,34 @@ export type BounceMessageOutcome =
   | "unchanged"
   | "unmatched";
 
+/**
+ * Consumes a permanent report once, inside its intake or settlement transaction.
+ *
+ * @param handoffId - The handoff that just acquired a report or settled.
+ * @param now - Observation time and retention reference.
+ */
+function applyHandoffSuppression(handoffId: number, now: string): void {
+  const database = getDatabase();
+  const recipient = database
+    .prepare<{ handoffId: number; now: string }, { to_address: string }>(
+      `SELECT mail_jobs.to_address
+    FROM smtp_handoffs
+    INNER JOIN mail_jobs ON mail_jobs.id = smtp_handoffs.job_id
+    WHERE smtp_handoffs.id = @handoffId AND suppression_applied = 0
+      AND acceptance IN ('accepted', 'unknown')
+      AND dsn_disposition = 'bounced' AND dsn_status_code LIKE '5.%'
+      AND mail_jobs.deleted_at IS NULL AND NOT ${JOB_EXPIRED_SQL}`,
+    )
+    .get({ handoffId, now });
+
+  if (recipient) {
+    suppressBouncedRecipient(recipient.to_address, now);
+    database
+      .prepare("UPDATE smtp_handoffs SET suppression_applied = 1 WHERE id = ?")
+      .run(handoffId);
+  }
+}
+
 function applyDeliveryReport(report: DeliveryReport, now: string): BounceMessageOutcome {
   const database = getDatabase();
   // The live retention window is part of the guard: a delayed sweep must not keep an expired
@@ -300,7 +338,12 @@ function applyDeliveryReport(report: DeliveryReport, now: string): BounceMessage
     )
     .run({ ...outcome, id: handoff.id, now });
 
-  return updated.changes > 0 ? "applied" : "unchanged";
+  if (updated.changes === 0) {
+    return "unchanged";
+  }
+
+  applyHandoffSuppression(handoff.id, now);
+  return "applied";
 }
 
 /**

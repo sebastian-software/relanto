@@ -15,6 +15,7 @@ import {
   isAttachmentInputIssue,
   type MailJob,
   processJob,
+  recipientSuppressedCode,
   type SendMailRequest,
 } from "@relanto/backend";
 
@@ -160,6 +161,9 @@ async function buildStructuredSendResponse(
       jobId: finalJob.id,
       ok,
       recipientOutcomes,
+      ...(isDirect && finalJob.errorCode === recipientSuppressedCode
+        ? { errorCode: recipientSuppressedCode }
+        : {}),
       status: finalJob.status,
     },
     { status: ok ? 200 : 409 },
@@ -182,19 +186,33 @@ async function buildSendResponse(
     return buildStructuredSendResponse(job, job.structuredAdmission.created);
   }
 
-  const finalJob = deliveryMode === "direct" ? await deliverDirectly(job) : job;
-  const directSendSucceeded = deliveryMode !== "direct" || finalJob.status === "sent";
+  if (deliveryMode !== "direct") {
+    return Response.json({
+      acceptedAt: job.acceptedAt,
+      jobId: job.id,
+      ok: true,
+      status: job.status,
+    });
+  }
 
+  return buildScalarDirectResponse(await deliverDirectly(job));
+}
+
+function buildScalarDirectResponse(job: MailJob): Response {
+  const recipientOutcomes = getJobRecipientOutcomes(job.id);
+  const ok =
+    job.status === "sent" ||
+    recipientOutcomes?.some(({ status }) => status === "accepted") === true;
   return Response.json(
     {
-      acceptedAt: finalJob.acceptedAt,
-      jobId: finalJob.id,
-      ok: directSendSucceeded,
-      status: finalJob.status,
+      acceptedAt: job.acceptedAt,
+      ...(job.errorCode === recipientSuppressedCode ? { errorCode: recipientSuppressedCode } : {}),
+      jobId: job.id,
+      ok,
+      recipientOutcomes,
+      status: job.status,
     },
-    {
-      status: deliveryMode === "direct" && !directSendSucceeded ? 409 : 200,
-    },
+    { status: ok ? 200 : 409 },
   );
 }
 

@@ -592,7 +592,7 @@ describe("claim gate", () => {
 
     const migrated = getDatabase();
 
-    expect(migrated.prepare("PRAGMA user_version").get().user_version).toBe(16);
+    expect(migrated.prepare("PRAGMA user_version").get().user_version).toBe(17);
     expect(jobRow(job.id).scheduled_at).toBeNull();
     expect(getJob(job.id).scheduledAt).toBeUndefined();
 

@@ -22,10 +22,20 @@ export type DashboardJob = Pick<
   | "updatedAt"
 > & {
   detailsUnavailable?: true;
+  hasSuppressedRecipients?: true;
   purpose: "admin_test" | "delivery";
   /** Observed SMTP delivery outcome of a tracked job, as on the Delivery Status API. */
   smtpDelivery?: SmtpDelivery;
 };
+
+function dashboardJobFlags(
+  row: Record<string, unknown>,
+): Pick<DashboardJob, "detailsUnavailable" | "hasSuppressedRecipients"> {
+  return {
+    ...(row.unavailable === 1 ? { detailsUnavailable: true } : {}),
+    ...(row.has_suppression === 1 ? { hasSuppressedRecipients: true } : {}),
+  };
+}
 
 const jobPageSize = 50;
 const sendWindowMilliseconds = 604_800_000;
@@ -103,7 +113,7 @@ export function listDashboardJobs(filters: DashboardJobFilters = {}): {
   const source = ledger
     ? `(SELECT ledger.job_id, ledger.sent_at, job.id, job.application_id, job.created_at,
          job.subject, job.retry_count, job.updated_at, job.error_category, job.error_code,
-         job.last_error, 'sent' AS status, 0 AS is_test
+         job.last_error, job.recipient_outcomes_json, 'sent' AS status, 0 AS is_test
        FROM dashboard_send_ledger ledger
        LEFT JOIN mail_jobs job ON job.id = ledger.job_id AND job.deleted_at IS NULL)`
     : `(SELECT *, EXISTS (SELECT 1 FROM dashboard_test_attempts WHERE job_id = mail_jobs.id)
@@ -112,7 +122,10 @@ export function listDashboardJobs(filters: DashboardJobFilters = {}): {
   const rows = getDatabase()
     .prepare<Array<number | string>, Record<string, unknown>>(`
     SELECT application_id, created_at, error_category, error_code, ${ledger ? "job_id" : "id"} AS job_id,
-      last_error, retry_count, sent_at, status, subject, updated_at, is_test, id IS NULL AS unavailable
+      last_error, retry_count, sent_at, status, subject, updated_at, is_test, id IS NULL AS unavailable,
+      EXISTS (SELECT 1 FROM json_each(
+        CASE WHEN json_valid(recipient_outcomes_json) THEN recipient_outcomes_json ELSE '[]' END
+      ) WHERE type = 'object' AND json_extract(value, '$.status') = 'suppressed') AS has_suppression
     FROM ${source}
     WHERE ${conditions.join(" AND ")}
     ORDER BY ${order}
@@ -126,7 +139,7 @@ export function listDashboardJobs(filters: DashboardJobFilters = {}): {
   const jobs = pageRows.map((row): DashboardJob => ({
     applicationId: typeof row.application_id === "string" ? row.application_id : "",
     createdAt: String(row.created_at ?? row.sent_at),
-    ...(row.unavailable === 1 ? { detailsUnavailable: true } : {}),
+    ...dashboardJobFlags(row),
     errorCategory: mailerErrorCategorySchema.safeParse(row.error_category).data,
     errorCode: typeof row.error_code === "string" ? row.error_code : undefined,
     id: String(row.job_id),

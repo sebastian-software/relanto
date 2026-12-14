@@ -38,6 +38,7 @@ vi.mock("@relanto/backend", async () => {
 
   return {
     ...actual,
+    getJobRecipientOutcomes: () => undefined,
     getSendRateLimitPerMinute: () => 2,
     getSendRateLimitPerMinuteForConfig,
     processJob,

@@ -92,12 +92,26 @@ function operationDescription(operation: ApiOperation): string {
   return operation.description;
 }
 
+function buildOperationSecurity(operation: ApiOperation): JsonObject[] {
+  switch (operation.security) {
+    case "bearer": {
+      return [{ bearerAuth: [] }];
+    }
+    case "none": {
+      return [];
+    }
+    case "session": {
+      return [{ systemAdminSession: [] }];
+    }
+  }
+}
+
 function buildOperationObject(operation: ApiOperation): JsonObject {
   const object: JsonObject = {
     description: operationDescription(operation),
     operationId: operation.operationId,
     responses: buildResponses(operation),
-    security: operation.security === "none" ? [] : [{ bearerAuth: [] }],
+    security: buildOperationSecurity(operation),
     summary: operation.summary,
     tags: operation.tags,
   };
@@ -174,6 +188,13 @@ export function buildOpenApiDocument(): JsonObject {
             "Bearer access token from `POST /api/v1/token` (or the static `METRICS_TOKEN` for `GET /metrics`). System-admin session cookies are also accepted for management endpoints.",
           scheme: "bearer",
           type: "http",
+        },
+        systemAdminSession: {
+          description:
+            "Authenticated system-admin session cookie. Writes also require a same-origin request.",
+          in: "cookie",
+          name: "__mailer_session",
+          type: "apiKey",
         },
       },
     },

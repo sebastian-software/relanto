@@ -837,6 +837,38 @@ function migrateSmtpBounceSchema(databaseInstance: DatabaseSync): void {
     .immediate();
 }
 
+function migrateRecipientSuppressions(databaseInstance: DatabaseSync): void {
+  if (getUserVersion(databaseInstance) >= 17) {
+    return;
+  }
+
+  databaseInstance
+    .transaction(() => {
+      execute(
+        databaseInstance,
+        `
+      CREATE TABLE IF NOT EXISTS recipient_suppressions (
+        id TEXT PRIMARY KEY NOT NULL,
+        mailbox TEXT UNIQUE NOT NULL,
+        reason TEXT NOT NULL,
+        source TEXT NOT NULL CHECK (source IN ('manual', 'bounce')),
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS recipient_suppressions_created
+      ON recipient_suppressions(created_at DESC, id DESC);
+    `,
+      );
+      if (!hasColumn(databaseInstance, "smtp_handoffs", "suppression_applied")) {
+        execute(
+          databaseInstance,
+          "ALTER TABLE smtp_handoffs ADD COLUMN suppression_applied INTEGER NOT NULL DEFAULT 0",
+        );
+      }
+      setUserVersion(databaseInstance, 17);
+    })
+    .immediate();
+}
+
 function migrateLegacySchema(databaseInstance: DatabaseSync): void {
   const userVersion = getUserVersion(databaseInstance);
 
@@ -1323,6 +1355,7 @@ const migrations = [
   migrateStructuredRecipientsSchema,
   migrateScheduledAtSchema,
   migrateSmtpBounceSchema,
+  migrateRecipientSuppressions,
   migrateDashboardSetupSchema,
   migrateDashboardDelivery,
 ];

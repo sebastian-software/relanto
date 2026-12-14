@@ -7,6 +7,7 @@ import { createTransport } from "nodemailer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getDatabase, resetDatabase } from "./db.ts";
+import { addSuppression, removeSuppression } from "./suppressions.ts";
 import {
   authenticateAccessToken,
   createApplication,
@@ -19,6 +20,7 @@ import {
   listJobs,
   listJobStatusViews,
   processJob,
+  reclaimStuckProcessingJobs,
   resetSmtpTestDependencies,
   retryJob,
   setSmtpTestDependencies,
@@ -431,6 +433,95 @@ describe.each([
         { address: TO, role: "to", status: "accepted" },
         { address: CC, role: "cc", status: "accepted" },
         { address: BCC, role: "bcc", smtpCode: 550, status: "rejected" },
+      ]);
+    });
+
+    it("filters a suppressed Bcc recipient while preserving the original visible addressing", async () => {
+      const peer = await startTrackedPeer();
+      routeToPeers({ "203.0.114.10": peer });
+      const job = enqueueStructuredMail(authToken);
+      addSuppression({ email: BCC.replace("example.com", "EXAMPLE.COM"), reason: "Manual" });
+
+      const processed = await processJob(job.id);
+
+      expect(processed.status).toBe("failed");
+      expect(processed.errorCode).toBe("recipient_suppressed");
+      expect(peer.recipients()).toStrictEqual([TO, CC]);
+      expectVisibleAddressing(peer.messages[0]);
+      expect(readOutcomes(job.id)).toContainEqual({
+        address: BCC,
+        role: "bcc",
+        status: "suppressed",
+      });
+    });
+
+    it("retries just the newly unsuppressed recipient of a legacy envelope", async () => {
+      const peer = await startTrackedPeer();
+      routeToPeers({ "203.0.114.10": peer });
+      const job = enqueueStructuredMail(authToken, {
+        bcc: undefined,
+        cc: undefined,
+        headers: { Bcc: BCC },
+        replyTo: undefined,
+        to: TO,
+      });
+      const suppression = addSuppression({ email: BCC, reason: "Manual" });
+      await processJob(job.id);
+      expect(peer.recipients()).toStrictEqual([TO]);
+      expect(readHeaders(peer.messages[0])).not.toContain(BCC);
+      expect(readOutcomes(job.id)).toContainEqual({
+        address: BCC,
+        role: "bcc",
+        status: "suppressed",
+      });
+
+      removeSuppression(suppression.id);
+      const commandsBeforeRetry = peer.commands.length;
+      retryJob("system", "systemAdmin", job.id);
+      const retried = await processJob(job.id);
+
+      expect(peer.recipients(commandsBeforeRetry)).toStrictEqual([BCC]);
+      expect(retried.status).toBe("sent");
+    });
+
+    it("keeps a legacy blocked recipient suppressed through handoff recovery and a late acceptance", async () => {
+      const started = Promise.withResolvers();
+      const answered = Promise.withResolvers();
+      setSmtpTestDependencies({
+        lookupSmtpHost: async () => [{ address: "203.0.114.10", family: 4 }],
+        createMailerTransport: () => ({
+          close: () => {},
+          sendMail: (message) => {
+            started.resolve(message);
+            return answered.promise;
+          },
+        }),
+      });
+      const job = enqueueStructuredMail(authToken, {
+        bcc: undefined,
+        cc: undefined,
+        headers: { Bcc: BCC },
+        replyTo: undefined,
+        to: TO,
+      });
+      addSuppression({ email: BCC, reason: "Manual" });
+      const delivery = processJob(job.id);
+      const message = await started.promise;
+      expect(message.envelope.to).toStrictEqual([TO]);
+
+      reclaimStuckProcessingJobs();
+      expect(getJob(job.id).status).toBe("delivery_uncertain");
+      expect(readOutcomes(job.id)).toStrictEqual([
+        { address: BCC, role: "bcc", status: "suppressed" },
+        { address: TO, role: "to", status: "uncertain" },
+      ]);
+
+      answered.resolve({ accepted: [TO], messageId: "late" });
+      await delivery;
+      expect(getJob(job.id)).toMatchObject({ errorCode: "recipient_suppressed", status: "failed" });
+      expect(readOutcomes(job.id)).toStrictEqual([
+        { address: BCC, role: "bcc", status: "suppressed" },
+        { address: TO, role: "to", status: "accepted" },
       ]);
     });
 

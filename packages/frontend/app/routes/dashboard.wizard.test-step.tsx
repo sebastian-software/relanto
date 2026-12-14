@@ -31,7 +31,11 @@ function attemptMessage(status: TestAttempt["status"]): string {
 function AttemptStatus({ attempt }: { attempt: TestAttempt }): React.JSX.Element {
   return (
     <div className="setup-wizard__notice">
-      <p role="status">{attemptMessage(attempt.status)}</p>
+      <p role="status">
+        {attempt.recipientSuppressed
+          ? t`The test recipient is suppressed.`
+          : attemptMessage(attempt.status)}
+      </p>
       {attempt.status === "expired" ? null : (
         <Link
           to={`/jobs?jobId=${encodeURIComponent(attempt.jobId)}#job-${encodeURIComponent(attempt.jobId)}`}

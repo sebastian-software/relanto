@@ -398,6 +398,7 @@
       },
       "DeliveryFailureCategory": {
         "enum": [
+          "recipient_suppressed",
           "unknown_recipient",
           "mailbox_unavailable",
           "relay_rejection",
@@ -1468,7 +1469,15 @@
           },
           "status": {
             "description": "Outcome at the SMTP relay, not at the mailbox. `pending`: not decided yet. `accepted`: the relay took the message; never sent to again. `deferred`: temporarily refused. `rejected`: permanently refused. `uncertain`: the relay may have accepted the message, its final reply is missing. `exhausted`: automatic attempts ended without a permanent refusal of this recipient.",
-            "enum": ["pending", "accepted", "deferred", "rejected", "uncertain", "exhausted"],
+            "enum": [
+              "suppressed",
+              "pending",
+              "accepted",
+              "deferred",
+              "rejected",
+              "uncertain",
+              "exhausted"
+            ],
             "type": "string"
           }
         },
@@ -1733,6 +1742,10 @@
           "acceptedAt": {
             "type": "string"
           },
+          "errorCode": {
+            "const": "recipient_suppressed",
+            "type": "string"
+          },
           "jobId": {
             "type": "string"
           },
@@ -1740,7 +1753,7 @@
             "type": "boolean"
           },
           "recipientOutcomes": {
-            "description": "Relay outcome per recipient of a direct send with a `to` list, `cc`, `bcc` or `replyTo`.",
+            "description": "Delivery outcome per recipient of a direct send with structured addressing or a filtered legacy envelope.",
             "items": {
               "$ref": "#/components/schemas/RecipientOutcome"
             },
@@ -1884,6 +1897,107 @@
       "SmtpDeliveryStatus": {
         "enum": ["relay_accepted", "delayed", "bounced"],
         "type": "string"
+      },
+      "SuppressionInput": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "minLength": 1,
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["email", "reason"],
+        "type": "object"
+      },
+      "SuppressionListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "createdAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "email": {
+                  "format": "email",
+                  "minLength": 1,
+                  "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "source": {
+                  "enum": ["manual", "bounce"],
+                  "type": "string"
+                }
+              },
+              "required": ["createdAt", "email", "id", "reason", "source"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "nextBefore": {
+            "type": "string"
+          },
+          "ok": {
+            "const": true,
+            "type": "boolean"
+          }
+        },
+        "required": ["entries", "ok"],
+        "type": "object"
+      },
+      "SuppressionResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "entry": {
+            "additionalProperties": false,
+            "properties": {
+              "createdAt": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              "email": {
+                "format": "email",
+                "minLength": 1,
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "source": {
+                "enum": ["manual", "bounce"],
+                "type": "string"
+              }
+            },
+            "required": ["createdAt", "email", "id", "reason", "source"],
+            "type": "object"
+          },
+          "ok": {
+            "const": true,
+            "type": "boolean"
+          }
+        },
+        "required": ["entry", "ok"],
+        "type": "object"
       },
       "TlsVersion": {
         "enum": ["TLSv1.2", "TLSv1.3"],
@@ -2070,6 +2184,12 @@
         "description": "Bearer access token from `POST /api/v1/token` (or the static `METRICS_TOKEN` for `GET /metrics`). System-admin session cookies are also accepted for management endpoints.",
         "scheme": "bearer",
         "type": "http"
+      },
+      "systemAdminSession": {
+        "description": "Authenticated system-admin session cookie. Writes also require a same-origin request.",
+        "in": "cookie",
+        "name": "__mailer_session",
+        "type": "apiKey"
       }
     }
   },
@@ -3912,6 +4032,221 @@
         ],
         "summary": "Send mail",
         "tags": ["Mail"]
+      }
+    },
+    "/api/v1/suppressions": {
+      "get": {
+        "description": "Lists active recipient suppressions across all applications. Requires a system-admin session.",
+        "operationId": "listRecipientSuppressions",
+        "parameters": [
+          {
+            "description": "Opaque cursor returned as nextBefore.",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuppressionListResponse"
+                }
+              }
+            },
+            "description": "A page of active suppressions."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid cursor."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing or invalid authentication."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unexpected server error."
+          }
+        },
+        "security": [
+          {
+            "systemAdminSession": []
+          }
+        ],
+        "summary": "List recipient suppressions",
+        "tags": ["Suppressions"]
+      },
+      "post": {
+        "description": "Creates a manual suppression or returns the existing entry for the address. Requires a system-admin session and a same-origin request.",
+        "operationId": "addRecipientSuppression",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuppressionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuppressionResponse"
+                }
+              }
+            },
+            "description": "The active suppression entry."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid address or reason."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing or invalid authentication."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Cross-origin request."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Request body exceeds the maximum allowed size."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unexpected server error."
+          }
+        },
+        "security": [
+          {
+            "systemAdminSession": []
+          }
+        ],
+        "summary": "Add a recipient suppression",
+        "tags": ["Suppressions"]
+      }
+    },
+    "/api/v1/suppressions/{suppressionId}": {
+      "delete": {
+        "description": "Removes the active entry with the supplied ID. Repeated deletion succeeds. Requires a system-admin session and a same-origin request.",
+        "operationId": "removeRecipientSuppression",
+        "parameters": [
+          {
+            "description": "Opaque suppression entry ID.",
+            "in": "path",
+            "name": "suppressionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            },
+            "description": "The entry is absent."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing or invalid authentication."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Cross-origin request."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unexpected server error."
+          }
+        },
+        "security": [
+          {
+            "systemAdminSession": []
+          }
+        ],
+        "summary": "Remove a recipient suppression",
+        "tags": ["Suppressions"]
       }
     },
     "/api/v1/token": {

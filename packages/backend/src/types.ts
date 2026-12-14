@@ -130,6 +130,7 @@ export const deliveryStatusSchema = z.enum([
 ]);
 
 export const deliveryFailureCategorySchema = z.enum([
+  "recipient_suppressed",
   "unknown_recipient",
   "mailbox_unavailable",
   "relay_rejection",
@@ -146,6 +147,7 @@ export const smtpDeliveryStatusSchema = z.enum(["relay_accepted", "delayed", "bo
 export const recipientRoleSchema = z.enum(["to", "cc", "bcc"]);
 
 export const recipientOutcomeStatusSchema = z.enum([
+  "suppressed",
   "pending",
   "accepted",
   "deferred",

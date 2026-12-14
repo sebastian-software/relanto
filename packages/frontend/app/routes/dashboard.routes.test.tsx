@@ -188,7 +188,13 @@ describe("dashboard navigation", () => {
       [...container.querySelectorAll('nav[aria-label="Administration"] a')].map(
         (link) => link.textContent,
       ),
-    ).toStrictEqual(["Overview", "Applications", "Delivery jobs", "API failures"]);
+    ).toStrictEqual([
+      "Overview",
+      "Applications",
+      "Delivery jobs",
+      "Recipient suppressions",
+      "API failures",
+    ]);
     expect(container.querySelector("aside details summary")?.textContent).toBe("Account");
     expect(
       container.querySelector('button[aria-label="Deutsch"][aria-current="true"]'),
