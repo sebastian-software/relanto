@@ -67,6 +67,7 @@ import {
   metricsResponseSchema,
   okResponseSchema,
   publicSmtpConfigSchema,
+  recipientOutcomeSchema,
   revokedTokenResponseSchema,
   sendMailResponseSchema,
   smtpConfigViewSchema,
@@ -120,6 +121,12 @@ export const createConfigTokenRequestSchema = z.object({
 // view (defaulted fields are always present). Shared enums appear in both so a
 // single `#/components/schemas/*` reference resolves regardless of direction.
 // -----------------------------------------------------------------------------
+
+const recipientOutcomesExample = [
+  { address: "anna@example.com", role: "to", status: "accepted" },
+  { address: "team@example.com", role: "cc", smtpCode: 451, status: "deferred" },
+  { address: "audit@example.com", role: "bcc", smtpCode: 550, status: "rejected" },
+];
 
 /**
  * Named Zod schemas for all request bodies and their shared building blocks.
@@ -187,8 +194,19 @@ export const responseComponentSchemas: Record<string, z.ZodType> = {
   MetricsResponse: metricsResponseSchema,
   OkResponse: okResponseSchema,
   PublicSmtpConfig: publicSmtpConfigSchema,
+  RecipientOutcome: recipientOutcomeSchema,
   RevokedTokenResponse: revokedTokenResponseSchema,
-  SendMailResponse: sendMailResponseSchema,
+  SendMailResponse: sendMailResponseSchema.meta({
+    examples: [
+      {
+        acceptedAt: "2026-01-15T10:00:00.000Z",
+        jobId: "job_123",
+        ok: true,
+        recipientOutcomes: recipientOutcomesExample,
+        status: "retry_scheduled",
+      },
+    ],
+  }),
   SmtpConfigView: smtpConfigViewSchema,
   SmtpDelivery: smtpDeliverySchema,
   SmtpDeliveryStatus: smtpDeliveryStatusSchema,
@@ -334,18 +352,27 @@ export const operations: ApiOperation[] = [
     tags: ["Authentication"],
   },
   {
-    description: "Enqueues a mail job (or sends it directly). Only application tokens may send.",
+    description:
+      "Enqueues a mail job (or sends it directly). Only application tokens may send. `to` takes one address or a non-empty list; `cc`, `bcc` and `replyTo` are optional. `to`, `cc` and `bcc` together accept at most 100 submitted recipients. The send rate limit counts requests, not recipients. With a `to` list, `cc`, `bcc` or `replyTo`, custom headers must have valid names and must not set To, Cc, Bcc, Reply-To or Resent-*. Recipient outcomes describe acceptance by the SMTP relay, not delivery to the mailbox. Only deferred or not yet reached recipients are retried automatically; accepted recipients are excluded from every retry. Repeating a request with the same `idempotencyKey` returns the stored job without another delivery attempt for these jobs.",
     method: "post",
     operationId: "sendMail",
     path: "/api/v1/send",
     requestBody: "SendMailInput",
     responses: {
-      200: { description: "Mail accepted (queued) or sent (direct).", schema: "SendMailResponse" },
+      200: {
+        description:
+          "Mail accepted (queued) or sent (direct). For a queued send this only acknowledges admission; read the delivery status for the recipient outcomes. For a direct send with recipient outcomes, `ok: true` means that the relay accepted at least one recipient, so check `recipientOutcomes` for partial results.",
+        schema: "SendMailResponse",
+      },
       400: error(MSG_VALIDATION),
       401: error(MSG_UNAUTHENTICATED),
       403: error("System-admin session or application-admin token cannot send mail."),
       404: error("SMTP config or application not found."),
-      409: { description: "Direct send did not end in 'sent'.", schema: "SendMailResponse" },
+      409: {
+        description:
+          "Direct send did not end in 'sent'. With recipient outcomes, no acceptance is recorded. Recipients reported as `uncertain` or `pending` may still receive the message, so do not resend blindly under a new idempotency key; read the delivery status instead.",
+        schema: "SendMailResponse",
+      },
       413: error("Attachment or payload size exceeded."),
       429: error("Rate limit exceeded."),
       500: error(MSG_SERVER_ERROR),
@@ -401,7 +428,7 @@ export const operations: ApiOperation[] = [
   },
   {
     description:
-      "Returns delivery-status polling results for a bounded list of known job IDs. Unknown, deleted or retention-purged IDs are returned as per-job 'unknown' results. The optional smtpDelivery object of a tracked job can still change after a terminal result.",
+      "Returns delivery-status polling results for a bounded list of known job IDs. Unknown, deleted or retention-purged IDs are returned as per-job 'unknown' results. Jobs sent with a `to` list, `cc`, `bcc` or `replyTo` include `recipientOutcomes`. The optional smtpDelivery object of a tracked job can still change after a terminal result.",
     method: "post",
     operationId: "readJobDeliveryStatuses",
     path: "/api/v1/jobs/delivery-status",
@@ -440,7 +467,7 @@ export const operations: ApiOperation[] = [
   },
   {
     description:
-      "Returns the client-facing delivery status for a single job ID. Unknown, deleted or retention-purged IDs are returned as an 'unknown' result. The optional smtpDelivery object of a tracked job can still change after a terminal result.",
+      "Returns the client-facing delivery status for a single job ID. Unknown, deleted or retention-purged IDs are returned as an 'unknown' result. Jobs sent with a `to` list, `cc`, `bcc` or `replyTo` include `recipientOutcomes`; `providerResponseCode` is then only set when no recipient was accepted and all share one SMTP code. The optional smtpDelivery object of a tracked job can still change after a terminal result.",
     method: "get",
     operationId: "readJobDeliveryStatus",
     parameters: [jobIdParameter],

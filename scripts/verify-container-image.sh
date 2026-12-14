@@ -334,8 +334,10 @@ expected_backend_inventory="$(cat <<'EOF'
 ./src/openapi/generate.ts
 ./src/openapi/registry.ts
 ./src/openapi/responses.ts
+./src/recipients.ts
 ./src/security.ts
 ./src/service.ts
+./src/smtp-evidence.ts
 ./src/smtp-handoffs.ts
 ./src/structured-log.ts
 ./src/types.ts

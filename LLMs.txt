@@ -127,14 +127,17 @@ Expected token scope: `send`. Application-admin tokens cannot send mail directly
 Request body fields:
 
 - `messageId` (required, string) — application-side identifier for this outbound mail. Relanto persists it on the job and propagates it as the SMTP `Message-ID` header. Use a globally unique value per send, formatted as an RFC 5322 Message-ID, e.g. `<order-42@your-domain.example>`.
-- `to` (required, string) — recipient address. Passed through to the SMTP transport, which accepts a single address or a comma-separated list of RFC 5322 addresses.
+- `to` (required) — either one email address as a string, or a non-empty array of email addresses. A string must hold exactly one address; to address several recipients send an array, not a comma-separated string. A string keeps the legacy single-recipient behavior; an array switches the request to structured addressing (see "Multiple recipients, outcomes and retries").
+- `cc` (optional, array of email addresses) — visible copy recipients, listed in the `Cc` header. An empty array is accepted.
+- `bcc` (optional, array of email addresses) — blind-copy recipients. They are added to the SMTP envelope only and never appear in any generated header. An empty array is accepted.
+- `replyTo` (optional, string, email) — a single address for the generated `Reply-To` header.
 - `subject` (required, string) — RFC 5322 subject header.
 - `html` (required, string) — HTML body, max `200000` characters after trimming.
 - `text` (required, string) — plain-text body, max `100000` characters after trimming.
 - `from` (optional, string, email) — sender address. If omitted, Relanto uses the SMTP config's `defaultFromAddress`. Must be a syntactically valid email.
-- `headers` (optional, `Record<string, string>`) — extra mail headers. Default: `{}`. The map's keys and values are passed through verbatim; the header names are case-insensitive in SMTP.
+- `headers` (optional, `Record<string, string>`) — extra mail headers. Default: `{}`. The map's keys and values are passed through verbatim; the header names are case-insensitive in SMTP. On structured requests (a `to` array, or any of `cc`, `bcc`, `replyTo` present) header names must be valid RFC 5322 field names and must not be `To`, `Cc`, `Bcc`, `Reply-To` or `Resent-*` (any case); such a request is rejected with `400` before anything is stored.
 - `attachments` (optional, array) — up to `10` items. Default: `[]`. Each entry uses the attachment object below.
-- `idempotencyKey` (optional, string) — opaque key, max `255` characters. If supplied, Relanto rejects a second `POST /api/v1/send` for the same `(applicationId, idempotencyKey)` while the original job is alive. Reusing the key after the previous job is deleted is allowed.
+- `idempotencyKey` (optional, string) — opaque key, max `255` characters. If supplied, a second `POST /api/v1/send` for the same `(applicationId, idempotencyKey)` while the original job is alive does not create another job: Relanto returns the existing job (same `jobId`) instead. The repeated request body is not compared with the stored job. Reusing the key after the previous job is deleted is allowed. See "Idempotency".
 - `deliveryMode` (optional, string) — `"queued"` or `"direct"`. Default: `"queued"`. With `"queued"`, the API accepts the job and returns immediately. With `"direct"`, the API waits for the SMTP attempt and returns the final status.
 
 Attachment fields (each entry under `attachments`):
@@ -158,6 +161,22 @@ Request example (queued, no attachments):
 }
 ```
 
+Request example (structured, direct):
+
+```json
+{
+  "messageId": "<order-43@your-domain.example>",
+  "to": ["anna@example.com", "ben@example.com"],
+  "cc": ["team@example.com"],
+  "bcc": ["audit@example.com"],
+  "replyTo": "support@example.com",
+  "subject": "Order confirmation",
+  "html": "<p>Thanks for your order.</p>",
+  "text": "Thanks for your order.",
+  "deliveryMode": "direct"
+}
+```
+
 Response on success (HTTP `200`):
 
 ```json
@@ -169,7 +188,24 @@ Response on success (HTTP `200`):
 }
 ```
 
-Response on direct send that did not end in `sent` (HTTP `409`):
+Response on a direct structured send with a partial result (HTTP `200`, `ok: true`). The relay accepted both `to` recipients, temporarily refused `team@example.com` and permanently refused `audit@example.com`; the job waits for the retry of the deferred recipient:
+
+```json
+{
+  "ok": true,
+  "jobId": "job_…",
+  "status": "retry_scheduled",
+  "acceptedAt": "2026-06-05T08:12:33.000Z",
+  "recipientOutcomes": [
+    { "address": "anna@example.com", "role": "to", "status": "accepted" },
+    { "address": "ben@example.com", "role": "to", "status": "accepted" },
+    { "address": "team@example.com", "role": "cc", "status": "deferred", "smtpCode": 451 },
+    { "address": "audit@example.com", "role": "bcc", "status": "rejected", "smtpCode": 550 }
+  ]
+}
+```
+
+Response on direct send that did not end in `sent` (HTTP `409`). For a structured request the `409` body also carries `recipientOutcomes`, and `409` means that the relay accepted no recipient:
 
 ```json
 {
@@ -182,16 +218,19 @@ Response on direct send that did not end in `sent` (HTTP `409`):
 
 Important request behavior:
 
-- `from` is the only address that is server-side email-validated.
+- Every address field (`from`, `to`, `cc`, `bcc`, `replyTo`) is validated as an email address. Lists, `replyTo` and the `to` of a structured request reject line breaks; `from` and the `to` of a scalar request are trimmed first and only reject line breaks inside the address. Validation errors name the field and, for lists, the index in `issues[].path`, e.g. `["bcc", 0]`.
 - Bodies must be present in both `html` and `text`; multipart parts are derived from the values.
 - A direct send returns inside the same request. Use it sparingly because it ties up the calling thread for the duration of the SMTP attempt.
 
 Important response behavior:
 
 - Queued delivery means the request was accepted and a job exists in status `queued`.
-- Direct delivery is only a real success when the response returns `ok: true` and `status: "sent"`.
-- If direct delivery ends with `failed`, `retry_scheduled`, or `delivery_uncertain`, the API returns `ok: false` and HTTP `409`.
-- Common error codes: `400` for validation, `403` if a system-admin session calls this endpoint, `409` for a non-successful direct send, `413` for oversized attachments.
+- For a request with a single string `to` and none of `cc`, `bcc`, `replyTo`, direct delivery is only a real success when the response returns `ok: true` and `status: "sent"`. If it ends with `failed`, `retry_scheduled`, or `delivery_uncertain`, the API returns `ok: false` and HTTP `409`.
+- For a structured request, a direct send returns HTTP `200` with `ok: true` as soon as the relay accepted at least one recipient, even if `status` is `retry_scheduled`, `failed` or `delivery_uncertain`. Read `recipientOutcomes` and `status` to find out which recipients are still open. It returns HTTP `409` with `ok: false` when the relay accepted no recipient, including when every outcome is `uncertain` (the message may still have been delivered; do not blindly resend).
+- For a structured request in queued mode, HTTP `200` only acknowledges admission of the job. The response has no `recipientOutcomes`; read them from the delivery-status endpoints.
+- `recipientOutcomes` states what the SMTP relay did with each recipient. Relay acceptance is not delivery to the mailbox: a spam decision is not tracked, and a later bounce appears only in `smtpDelivery` of a tracked single-recipient job (see the delivery-status endpoint).
+- The send rate limit counts requests per application, not recipients. One request with 100 recipients costs the same as one with a single recipient.
+- Common error codes: `400` for validation, `403` if a system-admin session calls this endpoint, `409` for a non-successful direct send, `413` for oversized attachments, `429` when the rate limit is exceeded.
 
 ## Endpoint: Read application SMTP config
 
@@ -288,6 +327,7 @@ Important response behavior:
 - The status view never returns `html`, `text`, full attachment payloads, or extra headers. Only filename, content type, content disposition, and optional `cid` are exposed per attachment.
 - `lastError`, `errorCategory`, `errorCode`, `errorPermanent`, `providerResponseCode`, `providerMessageId`, and `nextRetryAt` are present when the job has progressed through retry/failure handling and have not been redacted by retention.
 - Jobs that have been deleted (`deletedAt` set) are filtered out of the list.
+- `to` shows one address. For a structured job it is the first `to` address; `cc`, `bcc`, `replyTo` and the per-recipient outcomes are not part of the job views. Use the delivery-status endpoints for the outcomes.
 
 ## Endpoint: Read job
 
@@ -359,6 +399,29 @@ Response on delivered job (HTTP `200`):
     "retryCount": 0,
     "sentAt": "2026-06-05T08:12:35.000Z",
     "updatedAt": "2026-06-05T08:12:35.000Z"
+  }
+}
+```
+
+Response on a structured job with a partial result (HTTP `200`). The relay accepted one recipient and the automatic attempts for the others ended. `providerResponseCode` is absent because an accepted recipient exists:
+
+```json
+{
+  "ok": true,
+  "status": {
+    "jobId": "job_…",
+    "deliveryStatus": "permanently_failed",
+    "jobStatus": "failed",
+    "terminal": true,
+    "failureReason": "The SMTP relay temporarily refused at least one recipient.",
+    "errorCode": "EENVELOPE",
+    "retryCount": 5,
+    "recipientOutcomes": [
+      { "address": "anna@example.com", "role": "to", "status": "accepted" },
+      { "address": "team@example.com", "role": "cc", "status": "exhausted", "smtpCode": 451 },
+      { "address": "audit@example.com", "role": "bcc", "status": "rejected", "smtpCode": 550 }
+    ],
+    "updatedAt": "2026-06-05T09:12:36.000Z"
   }
 }
 ```
@@ -442,13 +505,17 @@ Response for unknown, deleted or retention-purged job (HTTP `200`):
 Important response behavior:
 
 - Polling is safe and idempotent. The endpoint does not mutate the queue.
-- The response never returns `from`, `to`, `subject`, `html`, `text`, headers, raw attachment payloads, raw SMTP transcripts, or provider payloads. The only exception is `smtpDelivery.recipient` (see below), which repeats the job's own `to` address for tracked jobs only.
+- The response never returns `from`, `to`, `subject`, `html`, `text`, headers, raw attachment payloads, raw SMTP transcripts, or provider payloads. The only addresses it can contain are those in `recipientOutcomes` and `smtpDelivery.recipient` (see below), which repeats the job's own `to` address for tracked jobs only.
+- `recipientOutcomes` is present only for structured jobs (sent with a `to` array, `cc`, `bcc` or `replyTo`). It lists every envelope recipient with `address`, `role` (`to`, `cc` or `bcc`), `status` and, for a refusal or deferral, the numeric `smtpCode`. It includes blind-copy recipients, so it is only returned to callers that may read the job under the normal ownership rules. The list is omitted when the stored recipient data is unreadable.
+- Recipient `status` values: `pending` (not decided yet), `accepted` (the relay took the message; never sent to again), `deferred` (temporarily refused, retried automatically), `rejected` (permanently refused; a `552` reply is `deferred` instead when the relay admitted other recipients in the same attempt, because it then usually signals a recipient limit), `uncertain` (the relay may have accepted the message but its final reply is missing), `exhausted` (the automatic attempts ended without a permanent refusal of this recipient; for example when the attempt failed before the relay answered for the recipient, such an entry has no `smtpCode`).
+- `deliveryStatus: "delivered"` means that the relay accepted every recipient. For a structured job with `failed` status and at least one accepted recipient the status is `permanently_failed`, never `bounced` or `rejected`. `providerResponseCode` is set only when no recipient was accepted and all recipients share one SMTP code.
+- `delivery_uncertain` on a structured job never leaves that state automatically: a late result of the interrupted attempt is merged into `recipientOutcomes`, and the job becomes `sent` only if the merge leaves every recipient `accepted`.
 - `deliveryStatus` uses a client-facing model: `queued`, `processing`, `retrying`, `delivered`, `bounced`, `rejected`, `permanently_failed`, `cancelled`, `unknown`, `expired`.
 - `deliveryStatus: "delivered"` means the SMTP relay accepted the message (job status `sent`). It is not proof that the recipient's mail server accepted it. Asynchronous bounces are reported separately in `smtpDelivery`.
 - `terminal` is `false` for `queued`, `processing`, and `retrying`; it is `true` for all final success, failure, cancelled, unknown, or expired states. Exception: a `permanently_failed` result with `errorCode: "handoff_interrupted"` (job status `delivery_uncertain`) is reported as `terminal: true` but can still become `delivered` when a late send result arrives, so clients should keep polling such a job for a while instead of treating it as final.
 - Unknown, deleted, and retention-purged jobs are intentionally represented as `unknown` with `failureCategory: "expired_or_unknown"` because purged jobs no longer have tombstone data.
 - Job status remains queryable only while the job row is retained. The exact window depends on the token retention policy captured when the job was created: `retainSentJobsDays`, `retainFailedJobsDays`, and `retainErrorDetailsDays`. After purge, the API can no longer distinguish an expired job from a never-known `jobId`.
-- Failure diagnostics are redacted and may be absent after `retainErrorDetailsDays` has elapsed. Terminal failure still remains visible until the job itself is purged.
+- Failure diagnostics are redacted and may be absent after `retainErrorDetailsDays` has elapsed. This includes the `smtpCode` of every recipient outcome of a `failed` or `delivery_uncertain` job; the recipient `status` values remain. Terminal failure still remains visible until the job itself is purged.
 
 ### SMTP delivery reports (`smtpDelivery`)
 
@@ -467,7 +534,7 @@ Rules for clients:
 - `deliveryStatus`, `jobStatus`, `terminal` and the timestamps and error fields next to `smtpDelivery` describe only the send to the relay. A DSN never changes them.
 - A terminal result can still gain or change `smtpDelivery` later: `relay_accepted` can become `delayed` or `bounced`, and `delayed` can become `bounced`. A final `bounced` is never replaced by a later delay. Clients that care about bounces may keep polling after a terminal result, for as long as the job is retained (`retainSentJobsDays` for sent jobs, `retainFailedJobsDays` for failed, cancelled and uncertain jobs). A report that arrives after the job was purged is dropped.
 - Reports describe what the controlled relay observed. Without a report the recipient's actual delivery stays unknown. Relanto does not report positive delivery.
-- `smtpDelivery` is absent when bounce tracking is off, when the SMTP profile was not approved by the operator for tracking (or was changed after approval), for jobs with additional `Cc` or `Bcc` recipients (including header recipients supplied through `headers`), for interactive test mails, for jobs sent before tracking was enabled, for jobs whose send the relay rejected, and for deleted or purged jobs. Absence does not mean the mail was delivered or not delivered.
+- `smtpDelivery` is absent when bounce tracking is off, when the SMTP profile was not approved by the operator for tracking (or was changed after approval), for jobs with more than one recipient (a `to` array with several addresses, `cc` or `bcc`, or `Cc` or `Bcc` header recipients of a job with a single `to` string), for interactive test mails, for jobs sent before tracking was enabled, for jobs whose send the relay rejected, and for deleted or purged jobs. Absence does not mean the mail was delivered or not delivered.
 - Relanto does not resend after a bounce. The relay owns any retries it announces with `delayed`.
 
 ## Endpoint: Batch read delivery statuses
@@ -504,6 +571,7 @@ Response on success (HTTP `200`):
 Important response behavior:
 
 - This endpoint is for polling locally known `jobId`s. It does not list failed jobs for an account, customer, application, or SMTP config.
+- Each entry of a structured job carries its own `recipientOutcomes`, exactly as in the single-job endpoint.
 - Batches above `50` entries are rejected with `400`.
 - Repeated polling of the same batch is safe and idempotent.
 - Each entry carries the same optional `smtpDelivery` object as the single endpoint, with the same rules.
@@ -530,7 +598,7 @@ Important behavior:
 
 - Jobs in status `processing` cannot be deleted (`409 Processing jobs cannot be deleted`).
 - Jobs in status `sent` cannot be deleted (`409 Sent jobs cannot be deleted`).
-- A successful delete sets `deletedAt` and transitions the job to `cancelled`; the same `idempotencyKey` may then be reused for a fresh send.
+- A successful delete sets `deletedAt` and transitions the job to `cancelled`; the same `idempotencyKey` may then be reused for a fresh send. For a structured job the stored addressing and recipient outcomes are cleared as well.
 
 ## Endpoint: Pause job
 
@@ -591,12 +659,15 @@ Request body: none.
 Response on success (HTTP `200`):
 
 ```json
-{ "ok": true, "job": { "id": "job_…", "status": "queued", "retryCount": 1, "…": "…" } }
+{ "ok": true, "job": { "id": "job_…", "status": "queued", "retryCount": 0, "…": "…" } }
 ```
+
+A manual retry resets `retryCount` to `0` and clears the error fields. For a structured job it makes every recipient that is not `accepted` eligible again, including `rejected`, `uncertain` and `exhausted` ones. Recipients that were accepted are never sent to again. A retry of a job with `uncertain` recipients can deliver a duplicate to them. A manual retry also invalidates the identity of the interrupted attempt, so a late result of that older attempt no longer changes the job.
 
 Errors:
 
 - `409 Only failed or uncertain jobs can be retried manually`.
+- `409 Job recipient data is unreadable and cannot be retried` if the stored recipient data of a structured job is damaged.
 
 ## Endpoint: List applications
 
@@ -1053,10 +1124,41 @@ Errors:
 - `400` for empty or unknown scopes.
 - `400 Application tokens cannot include management scopes` if the token is an application token and the new scope set includes `manageTokens` or `manageApplications`.
 
+## Multiple recipients, outcomes and retries
+
+Structured addressing applies when `to` is an array or any of `cc`, `bcc`, `replyTo` is present. A request with a string `to` and none of these fields behaves exactly as before.
+
+Validation:
+
+- `to` is one address or a non-empty array. `cc` and `bcc` are arrays, `replyTo` is one address.
+- At most `100` recipients may be submitted in `to`, `cc` and `bcc` combined. The count includes duplicates and is checked before duplicates are removed.
+- An address in `bcc` that is also in `to` or `cc` is rejected (compared case-insensitively). The sender and the `replyTo` address may be used as `bcc`.
+- Duplicates are removed in their original order; an address in both `to` and `cc` is kept as a `to` recipient. The local part is compared exactly and the domain case-insensitively.
+- Reserved custom headers are rejected (see `headers` above).
+
+Delivery:
+
+- One request creates one job and one message. The visible `To`, `Cc` and `Reply-To` headers are the same on every attempt. `bcc` addresses are only in the SMTP envelope. Free text in `subject`, `html`, `text` and custom header values is not inspected, so avoid putting blind addresses there.
+- Each attempt sends only to recipients that are `pending` or `deferred`. A recipient the relay accepted is excluded from every later attempt, automatic or manual.
+- The aggregate job `status` describes the remaining work: `sent` when every recipient is accepted, `retry_scheduled` while a `pending` or `deferred` recipient is left and fewer than 5 automatic attempts were made, `delivery_uncertain` when any recipient is `uncertain`, otherwise `failed`.
+
+Retries:
+
+- Automatic retries (exponential backoff, at most 5 attempts) only cover `pending` and `deferred` recipients. `rejected` recipients are not retried automatically. A job with an `uncertain` recipient is never retried automatically. When the attempts run out, the remaining recipients become `exhausted` and the job ends as `failed`.
+- A manual retry (`POST /api/v1/jobs/:jobId/retry`) also covers `rejected`, `uncertain` and `exhausted` recipients. It can send a duplicate to every `uncertain` recipient, because the relay may already have accepted the message. Decide per recipient before you retry.
+- If the process is interrupted during the SMTP handoff, or the final reply to the message is missing, the recipients of that attempt become `uncertain` and the job becomes `delivery_uncertain` with `errorCode: "handoff_interrupted"`. A late result of that attempt is merged into the recipients; the job becomes `sent` only if all recipients end up `accepted`, otherwise it stays `delivery_uncertain` without an automatic retry.
+
+Privacy:
+
+- Relanto does not store SMTP reply texts of structured jobs; only the numeric reply code per recipient is kept. `lastError` of such a job is a fixed text and never contains provider output.
+
+Idempotent replay: sending again with the same `idempotencyKey` while the job exists never creates a second job. A replay of a structured job never starts a delivery attempt and answers from the stored state, even if the repeated request differs in `deliveryMode` or addressing: a stored queued job returns the admission response, a stored direct job returns its current `recipientOutcomes` with HTTP `200` if at least one recipient is accepted and `409` otherwise.
+
 ## Payload limits for send-mail requests
 
 Relanto enforces server-side limits before persisting a job:
 
+- Recipients: max `100` in `to`, `cc` and `bcc` combined (checked before duplicates are removed)
 - HTML body: max `200000` characters
 - Text body: max `100000` characters
 - Attachments: max `10`
@@ -1076,7 +1178,7 @@ Status code semantics:
 - `403`: scope or ownership violation (including a valid token that lacks the required scope at the auth boundary), or a system-admin session calling an endpoint that requires an application token.
 - `404`: unknown resource (`Job not found`, `Token not found`, `SMTP config not found`, `Application not found`).
 - `405`: unsupported HTTP method on the route.
-- `409`: valid request shape, but domain rule violation or non-successful direct-send result.
+- `409`: valid request shape, but domain rule violation or non-successful direct-send result. For a structured direct send this means that no recipient was accepted; a partial acceptance returns `200`.
 - `413`: attachment or payload size issue.
 - `423`: resource is locked (SMTP config lock).
 - `500`: unexpected server error.
@@ -1114,16 +1216,16 @@ The `status` field on jobs (and the `GET /api/v1/jobs?status=…` filter) uses t
 - `processing` — currently being delivered by the worker.
 - `paused` — held back from delivery by an operator or admin call. Resume to put it back in `queued`.
 - `retry_scheduled` — failed once and waiting for the next retry attempt. `nextRetryAt` shows the scheduled time.
-- `sent` — delivery attempt was accepted by the SMTP server. This is relay acceptance only; a later bounce is reported in `smtpDelivery` of the delivery-status endpoints and does not change the job status.
-- `failed` — delivery failed permanently or no further retries are scheduled. `errorCategory`, `errorPermanent`, and `lastError` describe the cause.
-- `delivery_uncertain` — the final delivery outcome is unknown. It is set after the automatic retry threshold is reached (5 retryable failures) or when a recovery path (startup reclaim or processing-timeout reaper) finds an interrupted SMTP handoff, in which case `errorCode` is `"handoff_interrupted"`, `errorCategory` is `unknown`, `errorPermanent` is `false`, and the message may already have been delivered. The delivery-status API reports it as `deliveryStatus: "permanently_failed"` with `failureCategory: "delivery_uncertain"`. A late send result can still move such a job to `sent` (`delivered`). A manual retry (`POST /api/v1/jobs/:jobId/retry`) is allowed and may send a duplicate. Treat as a soft failure until a retry succeeds. The interrupted-handoff detection covers process crashes, OOM kills, and graceful-shutdown drain timeouts; after an OS crash or power loss one duplicate can still occur.
+- `sent` — delivery attempt was accepted by the SMTP server. For a structured job every recipient was accepted by the relay. This is relay acceptance only, not proof of mailbox delivery; a later bounce is reported in `smtpDelivery` of the delivery-status endpoints and does not change the job status.
+- `failed` — delivery failed permanently or no further retries are scheduled. `errorCategory`, `errorPermanent`, and `lastError` describe the cause. For a structured job some recipients may have been accepted; check `recipientOutcomes` in the delivery status. A structured job whose automatic attempts run out ends here, not in `delivery_uncertain`. A job whose stored recipient data is unreadable also ends here with `errorCode: "recipient_data_unreadable"` without any send.
+- `delivery_uncertain` — the final delivery outcome is unknown. It is set after the automatic retry threshold is reached (5 retryable failures) or when a recovery path (startup reclaim or processing-timeout reaper) finds an interrupted SMTP handoff, in which case `errorCode` is `"handoff_interrupted"`, `errorCategory` is `unknown`, `errorPermanent` is `false`, and the message may already have been delivered. The delivery-status API reports it as `deliveryStatus: "permanently_failed"` with `failureCategory: "delivery_uncertain"`. A late send result can still move such a job to `sent` (`delivered`). On a structured job this happens only if the late result leaves every recipient accepted; otherwise the job stays `delivery_uncertain` and never retries automatically. On a structured job the state is also set when the relay did not confirm the outcome for a recipient, for example after a lost final reply to the message. A manual retry (`POST /api/v1/jobs/:jobId/retry`) is allowed and may send a duplicate. Treat as a soft failure until a retry succeeds. The interrupted-handoff detection covers process crashes, OOM kills, and graceful-shutdown drain timeouts; after an OS crash or power loss one duplicate can still occur.
 - `cancelled` — the job was deleted before delivery finished. Idempotency keys can be reused.
 
 ## Queue semantics
 
 Queued delivery creates a job and returns immediately.
 
-Direct delivery still works through the same job model, but the API waits for the job result in the same request.
+Direct delivery still works through the same job model, but the API waits for the job result in the same request. For a structured request, HTTP `200` in queued mode only means admission; in direct mode it means that at least one recipient was accepted by the relay.
 
 Useful status values include `queued`, `processing`, `paused`, `retry_scheduled`, `sent`, `failed`, `delivery_uncertain`, `cancelled` (see above for details).
 
@@ -1132,7 +1234,9 @@ Useful status values include `queued`, `processing`, `paused`, `retry_scheduled`
 `POST /api/v1/send` honors an optional `idempotencyKey`:
 
 - Keys are scoped to `(applicationId, idempotencyKey)`.
-- A second send with the same key while the original job exists is rejected.
+- A second send with the same key while the original job exists is not rejected and does not create a job: the response describes the existing job (same `jobId`). The repeated body is not compared with the stored job.
+- For a structured job (see "Multiple recipients, outcomes and retries") a replay never starts a delivery attempt. It answers from the stored job and ignores a different `deliveryMode` or addressing in the repeated request, so a caller can safely repeat a request after a timeout and then read `recipientOutcomes`.
+- For a scalar job, a replay with `deliveryMode: "direct"` may trigger the delivery of the existing job if it is `queued` or due for a retry.
 - After the original job is deleted (`DELETE /api/v1/jobs/:jobId` or retention purge), the key may be reused for a fresh send.
 - The key is opaque, max `255` characters, trimmed before storage. Choose a value that uniquely identifies the business-level action you are protecting against duplicates.
 
