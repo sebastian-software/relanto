@@ -170,11 +170,18 @@ function validateTerms(record: string): null | TermError {
       return error;
     }
   }
-  // RFC 7208 section 6.1: with an `all` mechanism, `redirect` is ignored and queries nothing.
-  const hasAll = terms.some((term) => !modifierName.test(term) && mechanismNameOf(term) === "all");
-  return terms.filter((term) => causesDnsLookup(term, hasAll)).length > maxDnsLookups
+  // RFC 7208 section 5.1: mechanisms after `all` are never evaluated and query nothing.
+  // Section 6.1: with an `all` mechanism, `redirect` is ignored as well.
+  const allIndex = terms.findIndex((term) => isAllMechanism(term));
+  const hasAll = allIndex !== -1;
+  const evaluated = hasAll ? terms.slice(0, allIndex) : terms;
+  return evaluated.filter((term) => causesDnsLookup(term, hasAll)).length > maxDnsLookups
     ? "too_many_lookups"
     : null;
+}
+
+function isAllMechanism(term: string): boolean {
+  return !modifierName.test(term) && mechanismNameOf(term) === "all";
 }
 
 function mechanismNameOf(term: string): string {

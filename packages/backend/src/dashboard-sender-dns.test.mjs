@@ -506,6 +506,16 @@ describe("sender DNS persistence", () => {
       });
     });
 
+    it("does not count mechanisms after the first all", () => {
+      const afterAll = `v=spf1 -all ${"a ".repeat(11)}`.trim();
+      expect(classifySpfRecords([afterAll])).toEqual({ status: "valid" });
+      const beforeAll = `v=spf1 ${"a ".repeat(11)}-all`;
+      expect(classifySpfRecords([beforeAll])).toEqual({
+        reason: "too_many_lookups",
+        status: "invalid",
+      });
+    });
+
     it("does not count redirect when the record has an all mechanism", () => {
       const tenWithAll = `v=spf1 ${"include:a.example.com ".repeat(10)}-all redirect=b.example.com`;
       expect(classifySpfRecords([tenWithAll])).toEqual({ status: "valid" });
