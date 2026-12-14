@@ -21,7 +21,6 @@ import {
   createApplication,
   createApplicationAdmin,
   createApplicationToken,
-  deleteJob,
   deleteToken,
   getApplicationAdminById,
   getApplicationById,
