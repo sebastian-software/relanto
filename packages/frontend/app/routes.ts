@@ -33,6 +33,8 @@ export default [
   route("api/v1/jobs/:jobId/pause", "routes/api.jobs.$jobId.pause.ts"),
   route("api/v1/jobs/:jobId/resume", "routes/api.jobs.$jobId.resume.ts"),
   route("api/v1/jobs/:jobId/retry", "routes/api.jobs.$jobId.retry.ts"),
+  route("api/v1/jobs/:jobId/schedule", "routes/api.jobs.$jobId.schedule.ts"),
+  route("api/v1/jobs/:jobId/cancel", "routes/api.jobs.$jobId.cancel.ts"),
   route("api/v1/applications", "routes/api.applications.ts"),
   route("api/v1/configs", "routes/api.configs.ts"),
   route("api/v1/configs/:configId", "routes/api.configs.$configId.ts"),

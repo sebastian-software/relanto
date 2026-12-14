@@ -55,7 +55,7 @@ pnpm test:coverage
    pnpm --filter @relanto/backend openapi:generate
    ```
 
-2. **Deckung** – Die in `packages/frontend/app/routes.ts` registrierten API-Routen und die in der Spec deklarierten Operationen müssen in beide Richtungen übereinstimmen. Aktuell sind 25 Operationen registriert.
+2. **Deckung** – Die in `packages/frontend/app/routes.ts` registrierten API-Routen und die in der Spec deklarierten Operationen müssen in beide Richtungen übereinstimmen. Aktuell sind 29 Operationen registriert.
 
 Schlägt einer dieser Tests fehl, blockiert das auch den lokalen Gate `pnpm agent:check`.
 
