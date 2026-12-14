@@ -182,7 +182,8 @@ function initializeSchema(databaseInstance: DatabaseSync): void {
         addressing_json TEXT,
         recipient_outcomes_json TEXT,
         delivery_attempt_id TEXT,
-        delivery_attempt_recipients_json TEXT
+        delivery_attempt_recipients_json TEXT,
+        scheduled_at TEXT
       );
 
       CREATE UNIQUE INDEX IF NOT EXISTS mail_jobs_application_idempotency_key
@@ -733,6 +734,40 @@ function migrateStructuredRecipientsSchema(databaseInstance: DatabaseSync): void
   setUserVersion(databaseInstance, 14);
 }
 
+/**
+ * Adds the nullable earliest delivery time `mail_jobs.scheduled_at` (schema version 15).
+ *
+ * Existing jobs keep `NULL` and stay eligible under the previous rules. The covering index
+ * serves the claim query and the queue metrics: `scheduled_at` is stored after the message
+ * content, so reading it from the table walks every page of each waiting job. `deleted_at`
+ * is always `NULL` in this index, but without it SQLite does not treat the index as covering
+ * and picks another one for the claim.
+ *
+ * @param databaseInstance - The SQLite connection to migrate.
+ */
+function migrateScheduledAtSchema(databaseInstance: DatabaseSync): void {
+  const userVersion = getUserVersion(databaseInstance);
+
+  if (userVersion >= 15) {
+    return;
+  }
+
+  if (!hasColumn(databaseInstance, "mail_jobs", "scheduled_at")) {
+    execute(databaseInstance, "ALTER TABLE mail_jobs ADD COLUMN scheduled_at TEXT");
+  }
+
+  execute(
+    databaseInstance,
+    `
+      CREATE INDEX IF NOT EXISTS mail_jobs_due_lookup
+      ON mail_jobs(status, created_at, scheduled_at, next_retry_at, id, deleted_at)
+      WHERE deleted_at IS NULL
+    `,
+  );
+
+  setUserVersion(databaseInstance, 15);
+}
+
 function migrateLegacySchema(databaseInstance: DatabaseSync): void {
   const userVersion = getUserVersion(databaseInstance);
 
@@ -1214,6 +1249,7 @@ const migrations = [
   migrateLegacyTlsVersionSchema,
   migrateHandoffMarkerSchema,
   migrateStructuredRecipientsSchema,
+  migrateScheduledAtSchema,
   migrateDashboardSetupSchema,
   migrateDashboardDelivery,
 ];

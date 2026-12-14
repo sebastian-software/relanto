@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-type-assertion, @typescript-eslint/only-throw-error, @typescript-eslint/strict-boolean-expressions, max-lines -- Shared React Router API helpers throw Response objects for HTTP control flow, normalize optional headers, and assert a runtime-verified JSON object shape. */
 import {
+  cancelScheduledJob,
   canTokenAccessConfig,
   canTokenAccessJob,
   canTokenAccessToken,
@@ -26,6 +27,7 @@ import {
   listTokensByConfig,
   lockSmtpConfig,
   pauseJob,
+  rescheduleJob,
   resumeJob,
   retryJob,
   revokeToken,
@@ -53,11 +55,13 @@ const DOMAIN_ERROR_STATUS_BY_MESSAGE = new Map<string, number>([
   ["Application not found", 404],
   ["Application requires an SMTP config before tokens can be issued", 409],
   ["Application tokens cannot include management scopes", 400],
+  ["Job has no schedule", 409],
   ["Job not found", 404],
   ["Job recipient data is unreadable and cannot be retried", 409],
   ["Only failed or uncertain jobs can be retried manually", 409],
   ["Only paused jobs can be resumed", 409],
   ["Only pending jobs can be paused", 409],
+  ["Only pending scheduled jobs can be rescheduled or cancelled", 409],
   ["Processing jobs cannot be deleted", 409],
   ["Sent jobs cannot be deleted", 409],
   ["SMTP config application cannot be changed", 409],
@@ -289,7 +293,13 @@ async function handleResponseThrow(request: Request, error: Response): Promise<R
     });
   }
 
-  return Response.json({ ...responseBody, ok: false }, { status });
+  // Other thrown headers (e.g. Content-Type) describe the replaced body and are dropped.
+  const allow = error.headers.get("Allow");
+
+  return Response.json(
+    { ...responseBody, ok: false },
+    { status, ...(allow === null ? {} : { headers: { Allow: allow } }) },
+  );
 }
 
 function handleMappedDomainError(request: Request, error: unknown, mapped: Response): Response {
@@ -441,6 +451,7 @@ export function methodNotAllowedHandler(
 }
 
 export const mailerApi = {
+  cancelScheduledJob,
   canTokenAccessConfig,
   canTokenAccessJob,
   canTokenAccessToken,
@@ -466,6 +477,7 @@ export const mailerApi = {
   listTokensByConfig,
   lockSmtpConfig,
   pauseJob,
+  rescheduleJob,
   resumeJob,
   retryJob,
   revokeToken,

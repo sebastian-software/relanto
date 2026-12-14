@@ -112,6 +112,160 @@ describe("api.send action", () => {
     });
   });
 
+  describe("scheduledAt handling", () => {
+    const applicationToken = {
+      kind: "token",
+      token: {
+        applicationId: "app_1",
+        configId: "cfg_1",
+        kind: "application",
+        scopes: ["send"],
+        tokenId: "tok_1",
+      },
+    };
+    const attachmentIssue = {
+      message: "Attachments must not exceed 20971520 bytes in total",
+      path: ["attachments"],
+    };
+    const scheduleIssue = {
+      message: "scheduledAt must be a valid RFC 3339 date-time with an explicit time zone",
+      path: ["scheduledAt"],
+    };
+
+    function sendRequest(overrides: Record<string, unknown> = {}): Request {
+      return new Request("http://localhost/api/v1/send", {
+        body: JSON.stringify({
+          from: "sender@example.com",
+          html: "<p>Hello</p>",
+          messageId: "msg-1",
+          subject: "Subject",
+          text: "Hello",
+          to: "recipient@example.com",
+          ...overrides,
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+    }
+
+    beforeEach(() => {
+      requireAdminOrScope.mockResolvedValue(applicationToken);
+    });
+
+    it("forwards scheduledAt and the default mode to the backend without delivering inline", async () => {
+      enqueueMail.mockReturnValue({
+        acceptedAt: "2026-03-31T00:00:00.000Z",
+        id: "job_1",
+        scheduledAt: "2026-12-20T10:00:00.000Z",
+        status: "queued",
+      });
+
+      const { action } = await import("./api.send");
+      const response = await action({
+        request: sendRequest({ scheduledAt: "2026-12-20T11:00:00+01:00" }),
+      });
+
+      expect(enqueueMail).toHaveBeenCalledWith(
+        applicationToken.token,
+        expect.objectContaining({ scheduledAt: "2026-12-20T11:00:00+01:00" }),
+        "queued",
+      );
+      expect(processJob).not.toHaveBeenCalled();
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toStrictEqual({
+        acceptedAt: "2026-03-31T00:00:00.000Z",
+        jobId: "job_1",
+        ok: true,
+        status: "queued",
+      });
+    });
+
+    it.each([
+      ["a scheduledAt issue", [scheduleIssue], 400],
+      ["a direct-mode scheduledAt issue", [{ message: "not direct", path: ["scheduledAt"] }], 400],
+      ["an attachments issue", [attachmentIssue], 413],
+      ["attachments after an invalid scheduledAt", [scheduleIssue, attachmentIssue], 413],
+      ["attachments before an invalid scheduledAt", [attachmentIssue, scheduleIssue], 413],
+    ])("answers %s with %i and the issues", async (_label, issues, expectedStatus) => {
+      enqueueMail.mockImplementation(() => {
+        throw { issues };
+      });
+
+      const { action } = await import("./api.send");
+      const response = await action({
+        request: sendRequest({ scheduledAt: "nope" }),
+      });
+
+      expect(response.status).toBe(expectedStatus);
+      await expect(response.json()).resolves.toStrictEqual({
+        error: "Validation failed",
+        issues,
+        ok: false,
+      });
+    });
+
+    it("makes no inline attempt for a direct replay of a scheduled job that is not sent", async () => {
+      enqueueMail.mockReturnValue({
+        acceptedAt: "2026-03-31T00:00:00.000Z",
+        id: "job_1",
+        scheduledAt: "2000-01-01T00:00:00.000Z",
+        status: "queued",
+      });
+
+      const { action } = await import("./api.send");
+      const response = await action({ request: sendRequest({ deliveryMode: "direct" }) });
+
+      expect(processJob).not.toHaveBeenCalled();
+      expect(response.status).toBe(409);
+      await expect(response.json()).resolves.toStrictEqual({
+        acceptedAt: "2026-03-31T00:00:00.000Z",
+        jobId: "job_1",
+        ok: false,
+        status: "queued",
+      });
+    });
+
+    it("answers a direct replay of an already sent scheduled job with 200 and no attempt", async () => {
+      enqueueMail.mockReturnValue({
+        acceptedAt: "2026-03-31T00:00:00.000Z",
+        id: "job_1",
+        scheduledAt: "2000-01-01T00:00:00.000Z",
+        status: "sent",
+      });
+
+      const { action } = await import("./api.send");
+      const response = await action({ request: sendRequest({ deliveryMode: "direct" }) });
+
+      expect(processJob).not.toHaveBeenCalled();
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toStrictEqual({
+        acceptedAt: "2026-03-31T00:00:00.000Z",
+        jobId: "job_1",
+        ok: true,
+        status: "sent",
+      });
+    });
+
+    it("still delivers an unscheduled direct send inline", async () => {
+      enqueueMail.mockReturnValue({
+        acceptedAt: "2026-03-31T00:00:00.000Z",
+        id: "job_1",
+        status: "queued",
+      });
+      processJob.mockResolvedValue({
+        acceptedAt: "2026-03-31T00:00:00.000Z",
+        id: "job_1",
+        status: "sent",
+      });
+
+      const { action } = await import("./api.send");
+      const response = await action({ request: sendRequest({ deliveryMode: "direct" }) });
+
+      expect(processJob).toHaveBeenCalledWith("job_1");
+      expect(response.status).toBe(200);
+    });
+  });
+
   it("returns a 400 response with issues for oversized HTML", async () => {
     requireAdminOrScope.mockResolvedValue({
       kind: "token",

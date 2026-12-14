@@ -4,6 +4,7 @@
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { createTransport } from "nodemailer";
+import { z } from "zod";
 
 import { dashboardSendCutoff } from "./dashboard-queries.js";
 import { getDatabase } from "./db.js";
@@ -92,6 +93,8 @@ import {
   renameApplicationAdminInputSchema,
   type RenameApplicationInput,
   renameApplicationInputSchema,
+  type RescheduleJobInput,
+  rescheduleJobInputSchema,
   type ResolvedSendMailInput,
   type SendMailInput,
   sendMailInputSchema,
@@ -330,12 +333,19 @@ function appendNotDeletedClause(clauses: string[]): string[] {
   return ["deleted_at IS NULL", ...clauses];
 }
 
+// Binds two parameters, the retry gate and the schedule gate. Callers must pass the same
+// captured instant for both. The status list comes first and is logically redundant: it
+// lets SQLite search an index by status instead of reading the late columns of every row.
 function isJobDueConditionSql(alias = ""): string {
   const prefix = alias.length > 0 ? `${alias}.` : "";
 
   return `(
-    ${prefix}status = 'queued'
-    OR (${prefix}status = 'retry_scheduled' AND ${prefix}next_retry_at IS NOT NULL AND ${prefix}next_retry_at <= ?)
+    ${prefix}status IN ('queued', 'retry_scheduled')
+    AND (
+      ${prefix}status = 'queued'
+      OR (${prefix}status = 'retry_scheduled' AND ${prefix}next_retry_at IS NOT NULL AND ${prefix}next_retry_at <= ?)
+    )
+    AND (${prefix}scheduled_at IS NULL OR ${prefix}scheduled_at <= ?)
   )`;
 }
 
@@ -445,6 +455,7 @@ function mapMailJob(record: DatabaseRecord): MailJob {
     providerResponseCode:
       record.provider_response_code === null ? undefined : Number(record.provider_response_code),
     retryCount: Number(record.retry_count),
+    scheduledAt: record.scheduled_at ? String(record.scheduled_at) : undefined,
     sentAt: record.sent_at ? String(record.sent_at) : undefined,
     status: mailJobStatusSchema.parse(record.status),
     subject: String(record.subject),
@@ -500,6 +511,7 @@ function mapMailJobStatusView(record: DatabaseRecord): MailJobStatusView {
     providerResponseCode:
       record.provider_response_code === null ? undefined : Number(record.provider_response_code),
     retryCount: Number(record.retry_count),
+    scheduledAt: record.scheduled_at ? String(record.scheduled_at) : undefined,
     sentAt: record.sent_at ? String(record.sent_at) : undefined,
     status: mailJobStatusSchema.parse(record.status),
     subject: String(record.subject),
@@ -629,6 +641,7 @@ function mapJobDeliveryStatus(
     providerResponseCode: job.providerResponseCode,
     ...(recipientOutcomes ? { recipientOutcomes } : {}),
     retryCount: job.retryCount,
+    scheduledAt: job.scheduledAt,
     sentAt: job.sentAt,
     terminal: isDeliveryStatusTerminal(deliveryStatus),
     updatedAt: job.updatedAt,
@@ -676,6 +689,7 @@ function getJobStatusViewRecord(jobId: string): DatabaseRecord | undefined {
       delivery_mode,
       retry_count,
       next_retry_at,
+      scheduled_at,
       last_error,
       error_category,
       error_permanent,
@@ -724,6 +738,7 @@ function listJobStatusViewRecordsByIds(
       delivery_mode,
       retry_count,
       next_retry_at,
+      scheduled_at,
       last_error,
       error_category,
       error_permanent,
@@ -3179,6 +3194,7 @@ export function listJobs(
       delivery_mode,
       retry_count,
       next_retry_at,
+      scheduled_at,
       last_error,
       error_category,
       error_permanent,
@@ -3271,6 +3287,7 @@ export function listJobStatusViews(
       delivery_mode,
       retry_count,
       next_retry_at,
+      scheduled_at,
       last_error,
       error_category,
       error_permanent,
@@ -3291,6 +3308,18 @@ export function listJobStatusViews(
 }
 
 export function getJob(jobId: string): MailJob {
+  const job = getJobIncludingDeleted(jobId);
+
+  if (job.deletedAt !== undefined) {
+    throw new Error("Job not found");
+  }
+
+  return job;
+}
+
+// Also returns soft-deleted jobs: a job can be cancelled while a send attempt that lost
+// its claim is still running, and that attempt must still be able to report its end.
+function getJobIncludingDeleted(jobId: string): MailJob {
   const record = databaseGet(
     `SELECT
       id,
@@ -3311,6 +3340,7 @@ export function getJob(jobId: string): MailJob {
       delivery_mode,
       retry_count,
       next_retry_at,
+      scheduled_at,
       last_error,
       error_category,
       error_permanent,
@@ -3324,8 +3354,7 @@ export function getJob(jobId: string): MailJob {
       sent_at,
       deleted_at
     FROM mail_jobs
-    WHERE id = ?
-      AND deleted_at IS NULL`,
+    WHERE id = ?`,
     jobId,
   );
 
@@ -3413,14 +3442,18 @@ export function listJobDeliveryStatusesForToken(
  * from `html` and stored, so every delivery attempt sends the same text. Retention
  * settings are read from the token's policy at enqueue time.
  *
+ * An optional `scheduledAt` sets the earliest delivery time and requires `"queued"`. An
+ * idempotent match keeps the stored schedule.
+ *
  * @param authToken - The authenticated application token.
- * @param input - Mail content and optional idempotency key.
+ * @param input - Mail content, optional idempotency key and optional `scheduledAt`.
  * @param deliveryMode - `"queued"` to hand off to the worker, `"direct"` to process inline.
  * @returns The newly created mail job in `queued` status, or the idempotently matched job.
  *   For structured jobs `structuredAdmission` tells whether this call inserted the job; only
  *   then may the caller start an immediate delivery.
- * @throws {Error} If `authToken` is not an application token, the input is invalid, or no
- *   valid `text` can be derived from `html`. The latter two carry validation `issues`.
+ * @throws {Error} If `authToken` is not an application token.
+ * @throws {z.ZodError} If the input is invalid, combines `scheduledAt` with `"direct"`, or
+ *   no valid `text` can be derived from `html`.
  */
 export function enqueueMail(
   authToken: AuthenticatedToken,
@@ -3432,6 +3465,17 @@ export function enqueueMail(
   }
 
   const parsed = sendMailInputSchema.parse(input);
+
+  if (deliveryMode === "direct" && parsed.scheduledAt !== undefined) {
+    throw new z.ZodError([
+      {
+        code: "custom",
+        message: "scheduledAt cannot be combined with direct delivery",
+        path: ["scheduledAt"],
+      },
+    ]);
+  }
+
   const config = getSmtpConfig(authToken.configId);
   const retentionPolicy = getTokenRetentionPolicy(authToken.tokenId, authToken.kind);
   const delivery = createStructuredDelivery(parsed);
@@ -3513,6 +3557,7 @@ function findIdempotentJob(
       delivery_mode,
       retry_count,
       next_retry_at,
+      scheduled_at,
       last_error,
       error_category,
       error_permanent,
@@ -3600,8 +3645,9 @@ function createMailJob(options: {
       accepted_at,
       processing_started_at,
       addressing_json,
-      recipient_outcomes_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      recipient_outcomes_json,
+      scheduled_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       jobId,
       options.applicationId,
       options.configId,
@@ -3629,6 +3675,7 @@ function createMailJob(options: {
       options.initialClaim ?? null,
       options.delivery ? JSON.stringify(options.delivery.addressing) : null,
       options.delivery ? JSON.stringify(options.delivery.recipients) : null,
+      options.input.scheduledAt ?? null,
     );
 
     writeJobEvent(jobId, "queued", options.eventMeta);
@@ -4052,7 +4099,8 @@ export function retryJob(
  *
  * Sets `status = "cancelled"`, stamps `deleted_at`, and clears `idempotency_key` so
  * the same key can be reused for a new job. Jobs that are currently `processing` or
- * have already been `sent` cannot be deleted.
+ * have already been `sent` cannot be deleted. The status is checked by the write itself,
+ * so a job claimed in the meantime is never deleted. Message content stays stored.
  *
  * @param actorId - ID of the actor deleting the job.
  * @param actorType - Role of the actor.
@@ -4064,22 +4112,14 @@ export function deleteJob(
   actorType: "systemAdmin" | ActorType,
   jobId: string,
 ): void {
+  const now = nowIso();
+
   runJobTransition(() => {
-    const job = getJob(jobId);
-
-    if (job.status === "processing") {
-      throw new Error("Processing jobs cannot be deleted");
-    }
-
-    if (job.status === "sent") {
-      throw new Error("Sent jobs cannot be deleted");
-    }
-
     // Retention skips soft-deleted rows, so structured recipient data is cleared here.
-    databaseRun(
+    const deleted = databaseGet(
       `UPDATE mail_jobs
       SET
-        status = ?,
+        status = 'cancelled',
         deleted_at = ?,
         idempotency_key = NULL,
         addressing_json = NULL,
@@ -4087,15 +4127,153 @@ export function deleteJob(
         delivery_attempt_id = NULL,
         delivery_attempt_recipients_json = NULL,
         updated_at = ?
-      WHERE id = ?`,
-      "cancelled",
-      nowIso(),
-      nowIso(),
+      WHERE id = ?
+        AND deleted_at IS NULL
+        AND status NOT IN ('processing', 'sent')
+      RETURNING id`,
+      now,
+      now,
       jobId,
     );
+
+    if (!deleted) {
+      throw new Error(
+        getJob(jobId).status === "sent"
+          ? "Sent jobs cannot be deleted"
+          : "Processing jobs cannot be deleted",
+      );
+    }
+
     writeJobEvent(jobId, "cancelled", { deleted: true });
     logAudit(actorType, actorId, "mail_job.deleted", "mail_job", jobId, {});
   });
+}
+
+// Binds two parameters, the job ID and the owning application ID.
+const MUTABLE_SCHEDULED_JOB_CONDITION = `id = ?
+        AND application_id = ?
+        AND deleted_at IS NULL
+        AND scheduled_at IS NOT NULL
+        AND status IN ('queued', 'paused', 'retry_scheduled')
+        AND NOT EXISTS (SELECT 1 FROM dashboard_test_attempts WHERE job_id = mail_jobs.id)`;
+
+function assertTokenOwnsJob(
+  authToken: AuthenticatedToken,
+  jobId: string,
+): asserts authToken is Extract<AuthenticatedToken, { kind: "application" }> {
+  if (authToken.kind !== "application" || !canTokenAccessJob(authToken, jobId)) {
+    throw new Error("Token cannot read a job outside its ownership");
+  }
+}
+
+// Explains why a conditional schedule write matched no row of an owned job.
+function scheduledJobConflict(jobId: string): Error {
+  return new Error(
+    getJob(jobId).scheduledAt === undefined
+      ? "Job has no schedule"
+      : "Only pending scheduled jobs can be rescheduled or cancelled",
+  );
+}
+
+/**
+ * Moves the earliest delivery time of a pending scheduled job.
+ *
+ * Only the owning application may do this. Status, payload, retry state and idempotency
+ * key stay unchanged. Ownership, schedule and status are part of the write, so a job the
+ * worker claimed first is not changed and nothing is recorded.
+ *
+ * @param authToken - The authenticated application token.
+ * @param jobId - ID of the scheduled mail job.
+ * @param input - The new `scheduledAt`.
+ * @returns The job ID and the normalized `scheduledAt`.
+ * @throws {Error} If the job is missing, not owned, unscheduled or no longer pending.
+ * @throws {z.ZodError} If `scheduledAt` is invalid.
+ */
+export function rescheduleJob(
+  authToken: AuthenticatedToken,
+  jobId: string,
+  input: RescheduleJobInput,
+): { jobId: string; scheduledAt: string } {
+  assertTokenOwnsJob(authToken, jobId);
+
+  const { applicationId } = authToken;
+  const { scheduledAt } = rescheduleJobInputSchema.parse(input);
+
+  getDatabase()
+    .transaction(() => {
+      const previous = databaseGet("SELECT scheduled_at FROM mail_jobs WHERE id = ?", jobId);
+      const updated = databaseGet(
+        `UPDATE mail_jobs
+      SET scheduled_at = ?, updated_at = ?
+      WHERE ${MUTABLE_SCHEDULED_JOB_CONDITION}
+      RETURNING status`,
+        scheduledAt,
+        nowIso(),
+        jobId,
+        applicationId,
+      );
+
+      if (!previous || !updated) {
+        throw scheduledJobConflict(jobId);
+      }
+
+      const change = { previousScheduledAt: previous.scheduled_at, scheduledAt };
+      writeJobEvent(jobId, String(updated.status), { rescheduled: true, ...change });
+      logAudit("application", applicationId, "mail_job.rescheduled", "mail_job", jobId, change);
+    })
+    .immediate();
+
+  return { jobId, scheduledAt };
+}
+
+/**
+ * Cancels a pending scheduled job on behalf of its owning application.
+ *
+ * Soft-deletes the job and releases its idempotency key like {@link deleteJob}, and also
+ * clears the message content, custom headers and attachments. A job the worker claimed
+ * first is not changed and nothing is recorded.
+ *
+ * @param authToken - The authenticated application token.
+ * @param jobId - ID of the scheduled mail job.
+ * @throws {Error} If the job is missing, not owned, unscheduled or no longer pending.
+ */
+export function cancelScheduledJob(authToken: AuthenticatedToken, jobId: string): void {
+  assertTokenOwnsJob(authToken, jobId);
+
+  const { applicationId } = authToken;
+  const now = nowIso();
+
+  getDatabase().transaction(() => {
+    const cancelled = databaseGet(
+      `UPDATE mail_jobs
+      SET
+        status = 'cancelled',
+        deleted_at = ?,
+        idempotency_key = NULL,
+        html = '',
+        text_body = '',
+        headers_json = '{}',
+        attachments_json = '[]',
+        addressing_json = NULL,
+        recipient_outcomes_json = NULL,
+        delivery_attempt_id = NULL,
+        delivery_attempt_recipients_json = NULL,
+        updated_at = ?
+      WHERE ${MUTABLE_SCHEDULED_JOB_CONDITION}
+      RETURNING id`,
+      now,
+      now,
+      jobId,
+      applicationId,
+    );
+
+    if (!cancelled) {
+      throw scheduledJobConflict(jobId);
+    }
+
+    writeJobEvent(jobId, "cancelled", { deleted: true, scheduleCancelled: true });
+    logAudit("application", applicationId, "mail_job.schedule_cancelled", "mail_job", jobId, {});
+  })();
 }
 
 const HANDOFF_INTERRUPTED_ERROR_CODE = "handoff_interrupted";
@@ -4319,6 +4497,7 @@ function claimJobById(jobId: string, now: string): "unreadable" | MailJob | unde
       now,
       jobId,
       now,
+      now,
     );
 
     if (!claimedRow) {
@@ -4337,6 +4516,9 @@ function claimJobById(jobId: string, now: string): "unreadable" | MailJob | unde
   return readClaimedJob(jobId, now);
 }
 
+// The index mail_jobs_due_lookup must cover every queued_jobs column read here, otherwise
+// the scan loads the full content of each waiting job. rowid keeps insertion order for
+// jobs created in the same millisecond.
 function claimNextDueJob(now: string): "unreadable" | MailJob | undefined {
   const jobId = getDatabase().transaction(() => {
     const claimed = databaseGet(
@@ -4354,11 +4536,12 @@ function claimNextDueJob(now: string): "unreadable" | MailJob | undefined {
       WHERE queued_jobs.deleted_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM dashboard_test_attempts WHERE job_id = queued_jobs.id)
         AND ${isJobDueConditionSql("queued_jobs")}
-      ORDER BY queued_jobs.created_at ASC
+      ORDER BY queued_jobs.created_at ASC, queued_jobs.rowid ASC
       LIMIT 1
     )
     RETURNING id`,
       "processing",
+      now,
       now,
       now,
       now,
@@ -4522,6 +4705,7 @@ function recordDashboardSend(job: MailJob, sentAt: string): void {
  * @param test.config - Snapshot used for the sender and transport.
  * @param test.revision - Configuration revision captured at claim time.
  * @returns The current job, plus the classified error when this attempt recorded a failure.
+ *   A job deleted during the attempt is returned as `cancelled` with `deletedAt` set.
  */
 async function processClaimedJobDetailed(
   job: MailJob,
@@ -4604,7 +4788,7 @@ async function processClaimedJobDetailed(
 
   if (attempt === null) {
     // This attempt no longer owns the job: no send, no final write, no log line.
-    return { job: getJob(jobId) };
+    return { job: getJobIncludingDeleted(jobId) };
   }
 
   if (attempt.ok) {
@@ -4667,7 +4851,7 @@ async function processClaimedJobDetailed(
       logJobResult({ jobId, retryCount: job.retryCount, status: "sent" });
     }
 
-    return { job: getJob(jobId) };
+    return { job: getJobIncludingDeleted(jobId) };
   }
 
   const classified = classifyMailerError(attempt.error, attempt.debug);
@@ -4734,7 +4918,7 @@ async function processClaimedJobDetailed(
   })();
 
   if (!errorRecorded) {
-    return { job: getJob(jobId) };
+    return { job: getJobIncludingDeleted(jobId) };
   }
 
   logJobResult({
