@@ -244,7 +244,7 @@ importers:
         version: 10.1.0
       imapflow:
         specifier: ^2.12.3
-        version: 2.12.3
+        version: 2.12.4
       nodemailer:
         specifier: ^10.6.3
         version: 10.6.7
@@ -3271,8 +3271,8 @@ packages:
     resolution: {integrity: sha512-Hs59xBNfUIunMFgWAbGX5cq6893IbWg4KnrjbYwX3tx0ztorVgTDA6B2sxf8ejHJ4wz8BqGUMYlnzNBer5NvGg==}
     engines: {node: '>= 4'}
 
-  imapflow@2.12.3:
-    resolution: {integrity: sha512-QVp1DdPQI7HrUDGwJMyEpDfAbMkWi+3lPOQ0pe5iwsgax7Wd/BWz660Fdy6sIV81pZjfplj+Z5Hl/YAd/FWOQg==}
+  imapflow@2.12.4:
+    resolution: {integrity: sha512-80k905cn5MT5/wVav/uvcA/ZGzM5hT8E+1baWTCmjH3skMX1R0gFTthKNZbUKMEelwJ/IgDbw4LMDJi1akvKYA==}
     engines: {node: '>=20.0.0'}
 
   import-fresh@4.0.0:
@@ -8006,7 +8006,7 @@ snapshots:
 
   ignore@7.0.5: {}
 
-  imapflow@2.12.3:
+  imapflow@2.12.4:
     dependencies:
       '@zone-eu/mailsplit': 5.4.31
       encoding-japanese: 2.5.0
