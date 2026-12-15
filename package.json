@@ -29,12 +29,12 @@
     "eslint": "^10.16.0",
     "eslint-config-setup": "^0.6.0",
     "jiti": "^2.7.0",
-    "oxfmt": "^0.81.0",
+    "oxfmt": "^0.82.0",
     "oxlint": "^1.96.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   },
   "engines": {
     "node": ">=26.0.0"
   },
-  "packageManager": "pnpm@12.26.0"
+  "packageManager": "pnpm@12.29.0"
 }

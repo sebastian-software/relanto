@@ -11,7 +11,7 @@
   "scripts": {
     "build": "react-router build",
     "dev": "react-router dev",
-    "i18n:extract": "pmds extract --no-cache",
+    "i18n:extract": "pmds --no-update-check extract --no-cache",
     "start": "NODE_OPTIONS=--import=./serverStartup.mjs react-router-serve ./build/server/index.js",
     "typecheck": "react-router typegen && tsc",
     "lint": "pnpm lint:oxlint && pnpm lint:eslint",
