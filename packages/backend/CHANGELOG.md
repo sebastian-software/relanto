@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.22.0](https://github.com/sebastian-software/relanto/compare/backend-v0.21.0...backend-v0.22.0) (2026-12-14)
+
+
+### Features
+
+* add recipient suppressions ([#94](https://github.com/sebastian-software/relanto/issues/94)) ([f240f61](https://github.com/sebastian-software/relanto/commit/f240f61853d4a7d65087589ba970bc64b72cb7c5))
+* **api:** support multiple recipients with cc, bcc and replyTo ([#86](https://github.com/sebastian-software/relanto/issues/86)) ([18a967d](https://github.com/sebastian-software/relanto/commit/18a967da4fbd9125552e2a66ab89ef5f890764bc)), closes [#76](https://github.com/sebastian-software/relanto/issues/76)
+* **backend:** derive plain text from HTML when text is omitted ([#83](https://github.com/sebastian-software/relanto/issues/83)) ([3cd1b74](https://github.com/sebastian-software/relanto/commit/3cd1b7478f92163f0c8e62bb20e0cea25b0c1dd0))
+* **dashboard:** check DNS records of sender domains ([#92](https://github.com/sebastian-software/relanto/issues/92)) ([0726361](https://github.com/sebastian-software/relanto/commit/07263618d805119d7c00684bf181976d6d7e3397))
+* schedule email delivery with scheduledAt ([#87](https://github.com/sebastian-software/relanto/issues/87)) ([ecb9c20](https://github.com/sebastian-software/relanto/commit/ecb9c2024d932585fa375b90b7d3bba8f5e72c72)), closes [#77](https://github.com/sebastian-software/relanto/issues/77)
+* support email attachments by HTTPS URL ([#88](https://github.com/sebastian-software/relanto/issues/88)) ([30fc329](https://github.com/sebastian-software/relanto/commit/30fc329f72da87aad73fdc9c22c0b4de0d806c47))
+* track asynchronous SMTP bounces per recipient ([#91](https://github.com/sebastian-software/relanto/issues/91)) ([6cac0c4](https://github.com/sebastian-software/relanto/commit/6cac0c4d9554dafb004584e2a54c571a68b4c986))
+
+
+### Bug Fixes
+
+* **api:** exhaust pending recipients when a structured job ends delivery_uncertain ([#93](https://github.com/sebastian-software/relanto/issues/93)) ([8a1cbfb](https://github.com/sebastian-software/relanto/commit/8a1cbfb8e88268b76859486fa1a5983dd88c69dd))
+
 ## [0.21.0](https://github.com/sebastian-software/relanto/compare/backend-v0.20.3...backend-v0.21.0) (2026-12-07)
 
 
