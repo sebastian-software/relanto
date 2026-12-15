@@ -29,7 +29,7 @@ export function RelantoBrand(): React.JSX.Element {
       </svg>
       <span>
         Relanto
-        <span className={brandSubtitle}>{t`Email relay · HTTP → SMTP`}</span>
+        <span className={brandSubtitle}>{t`Email relay · HTTP → SMTP`}</span>
       </span>
     </span>
   );
