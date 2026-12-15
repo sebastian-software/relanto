@@ -717,8 +717,8 @@ msgid "Edit scopes"
 msgstr "Berechtigungen bearbeiten"
 
 #: packages/frontend/app/routes/dashboard.account.tsx#RelantoBrand
-msgid "Email relay · HTTP → SMTP"
-msgstr "E-Mail-Relay · HTTP → SMTP"
+msgid "Email relay · HTTP → SMTP"
+msgstr "E-Mail-Relay · HTTP → SMTP"
 
 #: packages/frontend/app/routes/dashboard.application-create.server.ts#readCreation
 msgid "Enter a name between 1 and 70 characters."
