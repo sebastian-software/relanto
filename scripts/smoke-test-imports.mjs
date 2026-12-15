@@ -4,17 +4,30 @@ const page = new URL(process.argv[2]);
 const imports = new Map();
 const modules = new Map();
 
+function sourceContext(url, importer) {
+  return importer ? `${url} (importiert von ${importer})` : String(url);
+}
+
 async function fetchSource(url, importer) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-  const context = importer ? `${url} (importiert von ${importer})` : String(url);
-  if (!response.ok) {
+  const context = sourceContext(url, importer);
+  let response;
+  try {
+    response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
+  } catch (cause) {
+    throw new Error(`${context}: HTTP-Anfrage fehlgeschlagen`, { cause });
+  }
+  if (response.status !== 200) {
     throw new Error(`${context}: HTTP ${response.status}`);
   }
   const contentType = response.headers.get("content-type") ?? "";
   if (importer && !/^(?:text|application)\/(?:java|ecma)script(?:\s*;|$)/i.test(contentType)) {
-    throw new Error(`${context}: ungültiger JavaScript-MIME-Typ ${contentType}`);
+    throw new Error(`${context}: ungültiger JavaScript-MIME-Typ ${contentType || "(fehlt)"}`);
   }
-  return response.text();
+  try {
+    return await response.text();
+  } catch (cause) {
+    throw new Error(`${context}: Antwortinhalt konnte nicht gelesen werden`, { cause });
+  }
 }
 
 function addModule(specifier, importer) {
@@ -28,15 +41,23 @@ function addModule(specifier, importer) {
   }
 }
 
-function addDependencies(source, importer) {
-  for (const { specifier } of new SourceTextModule(source).moduleRequests) {
-    addModule(specifier, importer);
+function addDependencies(source, url, importer) {
+  let module;
+  try {
+    module = new SourceTextModule(source);
+  } catch (cause) {
+    throw new Error(`${sourceContext(url, importer)}: JavaScript konnte nicht geparst werden`, {
+      cause,
+    });
+  }
+  for (const { specifier } of module.moduleRequests) {
+    addModule(specifier, url);
   }
   // Vite und Palamedes geben die dynamischen Chunk-URLs als String-Literale aus.
   for (const [, specifier] of source.matchAll(
     /\bimport\s*\(\s*["']((?:\.\.?\/|\/assets\/)[^"']+\.js)["']\s*\)/g,
   )) {
-    addModule(specifier, importer);
+    addModule(specifier, url);
   }
 }
 
@@ -67,6 +88,6 @@ if (modules.size === 0) {
 
 // Neue Abhängigkeiten werden beim Iterieren an die Map angehängt.
 for (const [url, importer] of modules) {
-  addDependencies(await fetchSource(url, importer), url);
+  addDependencies(await fetchSource(url, importer), url, importer);
 }
 console.log(`Login-Importkette: ${modules.size} lokale JavaScript-Module geprüft.`);

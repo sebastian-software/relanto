@@ -1,6 +1,6 @@
 # Verify login assets after rollout
 
-**Plan status:** Not implemented
+**Plan status:** Implemented
 **Source:** effective-flow plan
 **Recommended workflow:** Feature (`effective-flow build`)
 **Issue:** #68
@@ -82,3 +82,10 @@ The plan covers the reported false-green health check, the shared CLI, the opera
 ## Open points
 
 - No open points.
+
+## Build completion
+
+- The existing checker requires direct HTTP 200 responses and reports HTTP, MIME, transport, body-read, and JavaScript parsing failures with the affected URL and its importer when available.
+- The root test command runs the new HTTP fixture in local checks and GitHub CI. The deployment guide documents the public URL check after readiness, including proxy and cache troubleshooting for HTTP 404.
+- The focused HTTP tests and `pnpm agent:check` passed through the T3 project runner with Node 26.15.0 and pnpm 12.26.0. The independent review's documentation finding was addressed.
+- The container smoke job runs in GitHub CI. The public-URL check is part of the production rollout procedure.
