@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/sebastian-software/relanto/compare/backend-v0.22.0...backend-v0.23.0) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** upgrade htmlparser2 and skip embedded fallbacks ([#100](https://github.com/sebastian-software/relanto/issues/100)) ([3761b8f](https://github.com/sebastian-software/relanto/commit/3761b8fb05d2dd7ad2351cd9312481b4e4f622e1))
+
 ## [0.22.0](https://github.com/sebastian-software/relanto/compare/backend-v0.21.0...backend-v0.22.0) (2026-12-14)
 
 
