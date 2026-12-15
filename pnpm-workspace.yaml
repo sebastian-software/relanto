@@ -27,6 +27,8 @@ overrides:
   "@react-router/dev>valibot@^1.4.1": "1.6.0"
   "source-map-js@<1.2.2": "1.3.0"
   "css-what@<8.1.0": "8.1.0"
+  # Die Tiefenprüfung und html-to-text müssen denselben Parser verwenden.
+  "html-to-text>htmlparser2": "12.0.0"
   # TypeScript 7 liefert keine Compiler-API. eslint-plugin-sonarjs bindet
   # typescript als direkte Abhängigkeit statt als Peer ein und landet sonst
   # auf TypeScript 7; wie der Projekt-Alias nutzt es daher das TypeScript-6-
