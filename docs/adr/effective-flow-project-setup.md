@@ -32,6 +32,7 @@ Diese ADR enthält die versionierte Effective-Flow-Konfiguration dieses Projekts
 | mergeGate.bots                    | recensor                   |
 | mergeGate.bots.recensor.trigger   | /recensor review           |
 | mergeGate.bots.recensor.check     | recensor/review            |
+| mergeGate.botAccounts             | jamesfastnerbot            |
 | worktree.enabled                  | true                       |
 | worktree.setup                    | auto                       |
 | worktree.baseDir                  | .effective-flow/.worktrees |
