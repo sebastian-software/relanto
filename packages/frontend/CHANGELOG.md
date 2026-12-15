@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.23.0](https://github.com/sebastian-software/relanto/compare/frontend-v0.22.0...frontend-v0.23.0) (2026-12-15)
+
+
+### Features
+
+* verify login assets after rollout ([#98](https://github.com/sebastian-software/relanto/issues/98)) ([b3120ca](https://github.com/sebastian-software/relanto/commit/b3120ca79934c886fff83e8f86d84556688792b7))
+
+
+### Bug Fixes
+
+* **dashboard:** align filters and keep controls visible ([#96](https://github.com/sebastian-software/relanto/issues/96)) ([8e6242e](https://github.com/sebastian-software/relanto/commit/8e6242e5ce503dbd09c8b893d9001aa14cf09f92))
+* **deps:** update mail, build, and CI dependencies ([#99](https://github.com/sebastian-software/relanto/issues/99)) ([c73af66](https://github.com/sebastian-software/relanto/commit/c73af66a3b8b4e35e09a358251a3674a7cd4255a))
+* **deps:** update react-router monorepo to v8.5.4 ([#75](https://github.com/sebastian-software/relanto/issues/75)) ([af79cd2](https://github.com/sebastian-software/relanto/commit/af79cd25444648e30867562f992eefca248bee79))
+* keep HTTP to SMTP together in the header ([#95](https://github.com/sebastian-software/relanto/issues/95)) ([e698402](https://github.com/sebastian-software/relanto/commit/e698402b0f3a3e38bd0e1d74476a3f69a7e330c0))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @relanto/backend bumped to 0.23.0
+
 ## [0.22.0](https://github.com/sebastian-software/relanto/compare/frontend-v0.21.0...frontend-v0.22.0) (2026-12-14)
 
 
