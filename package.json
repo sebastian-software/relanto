@@ -16,7 +16,7 @@
     "format:check": "oxfmt --check .",
     "typecheck": "pnpm -r --if-present typecheck",
     "build": "pnpm -r --if-present build",
-    "test": "pnpm -r --if-present test",
+    "test": "node --test scripts/smoke-test-imports.test.mjs && pnpm -r --if-present test",
     "test:container-release-contract": "bash ./scripts/verify-container-release-contract.sh",
     "test:coverage": "pnpm -r --if-present test:coverage",
     "agent:check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm build && pnpm test",

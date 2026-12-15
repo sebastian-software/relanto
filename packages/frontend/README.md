@@ -367,6 +367,19 @@ Für produktive Deployments muss die Datenbankdatei auf persistentem Storage lie
 Ein Container-Neustart darf damit die SQLite-Datei nicht verlieren. Mehrere parallele Replikate mit derselben lokalen SQLite-Datei sind nicht unterstützt.
 Da der Worker im selben Prozess wie der Webserver läuft, startet die Queue-Verarbeitung nach jedem Prozess- oder Container-Neustart automatisch wieder mit dem Server.
 
+### Login-Assets nach dem Rollout prüfen
+
+Führe diese Prüfung nach jedem Rollout aus, sobald `GET /health` HTTP 200 liefert. Verwende bei einem Deployment mit konfiguriertem OIDC die kanonische öffentliche HTTPS-Login-URL, die auch Benutzer aufrufen. Führe den Befehl mit Node.js 26 im Repository-Checkout des ausgerollten Releases aus, von einem Rechner mit Zugriff auf diese URL.
+
+```bash
+node --experimental-vm-modules --disable-warning=ExperimentalWarning \
+  scripts/smoke-test-imports.mjs 'https://relanto.example/login'
+```
+
+Ersetze die Beispiel-URL durch die eigene Login-URL. Der Check ruft die Loginseite und ihre lokalen JavaScript-Module über den öffentlichen Zugang ab, einschließlich transitiver Importe. Bei Erfolg meldet er die Anzahl geprüfter Module und endet mit Exit-Code 0.
+
+Ein Exit-Code ungleich 0 bedeutet, dass die Rollout-Prüfung fehlgeschlagen ist, auch wenn `/health` HTTP 200 liefert. Halte die betroffene URL und die Fehlermeldung fest. Prüfe bei einem fehlenden Modul das ausgerollte Image. Prüfe bei HTTP 404, einem falschen MIME-Typ oder einer Umleitung auch den Reverse Proxy und dessen Cache. Eine veraltete Loginseite kann auf Module des vorherigen Releases verweisen. Wiederhole die Prüfung nach der Korrektur.
+
 ### Backup und Restore der persistenten Daten
 
 Die persistenten Relanto-Daten liegen im named volume `relanto-data`.
