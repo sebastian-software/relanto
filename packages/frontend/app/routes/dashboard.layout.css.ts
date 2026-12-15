@@ -90,17 +90,15 @@ export const navLink = style({
 });
 
 export const account = style({
-  "@media": { [narrow]: { alignSelf: "center", gridColumn: 2, gridRow: 1, marginTop: 0 } },
+  "@media": {
+    [narrow]: { alignSelf: "center", gridColumn: 2, gridRow: 1, marginTop: 0 },
+    "screen and (max-width: 30rem)": { gridColumn: "1 / -1", gridRow: 3 },
+  },
   fontSize: "0.8125rem",
   marginTop: "auto",
 });
 
-globalStyle(`${account} summary`, {
-  border: "1px solid #6f9198",
-  borderRadius: "0.375rem",
-  cursor: "pointer",
-  padding: "0.375rem 0.625rem",
-});
+export const accountTitle = style({ fontSize: "inherit", margin: 0 });
 
 globalStyle(`${account} > div`, { marginTop: "0.625rem" });
 globalStyle(`${account} strong, ${account} span`, { display: "block", overflowWrap: "anywhere" });
@@ -164,6 +162,11 @@ export const row = style({
   flexWrap: "wrap",
   gap: "0.75rem",
 });
+
+export const jobsFilters = style([row, { alignItems: "start" }]);
+
+globalStyle(`${jobsFilters} > label`, { flex: "1 1 12rem", minWidth: 0 });
+globalStyle(`${jobsFilters} > button`, { alignSelf: "center" });
 
 export const split = style([row, { justifyContent: "space-between" }]);
 

@@ -36,12 +36,14 @@ export function useOperationsFilters() {
 }
 
 export function OperationsPicker({
+  inputClassName = control,
   label,
   name,
   onChange,
   options,
   selectedId,
 }: {
+  inputClassName?: string;
   label: string;
   name: string;
   onChange: (value: string) => void;
@@ -60,7 +62,7 @@ export function OperationsPicker({
       {label}
       <input
         aria-describedby={`${listId}-hint`}
-        className={control}
+        className={inputClassName}
         list={listId}
         name={name}
         onBlur={() => {

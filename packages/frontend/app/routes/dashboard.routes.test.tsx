@@ -195,9 +195,10 @@ describe("dashboard navigation", () => {
       "Recipient suppressions",
       "API failures",
     ]);
-    expect(container.querySelector("aside details summary")?.textContent).toBe("Account");
+    const account = container.querySelector("aside section");
+    expect(account?.querySelector("h2")?.textContent).toBe("Account");
     expect(
-      container.querySelector('button[aria-label="Deutsch"][aria-current="true"]'),
+      account?.querySelector('button[aria-label="Deutsch"][aria-current="true"]'),
     ).toBeTruthy();
     expect(container.querySelector('input[name="returnTo"]')?.getAttribute("value")).toBe(
       "/jobs?status=failed#job-job_1",
@@ -205,6 +206,16 @@ describe("dashboard navigation", () => {
     expect(container.querySelector('form[action="/logout"]')?.getAttribute("method")).toBe("post");
     expect(container.textContent).toContain(user.label);
     expect(container.textContent).toContain(dashboardRootMatch.loaderData.buildLabel);
+  });
+
+  it("shows the application and sending profile filters without expanding a section", async () => {
+    await render("/jobs", { Component: JobsRoute, loader: jobsLoader, path: "/jobs" });
+
+    for (const name of ["groupId", "applicationId"]) {
+      const filter = container.querySelector(`main input[name="${name}"]`);
+      expect(filter).toBeTruthy();
+      expect(filter?.closest("details")).toBeNull();
+    }
   });
 
   it("keeps status and application filters in both pagination links", async () => {

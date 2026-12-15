@@ -5,7 +5,15 @@ import type { loader as rootLoader } from "../root";
 
 import { requireSystemAdminUser } from "../lib/server/auth.server";
 import { AccountControls, RelantoBrand } from "./dashboard.account";
-import { account, content, frame, navigation, navLink, sidebar } from "./dashboard.layout.css";
+import {
+  account,
+  accountTitle,
+  content,
+  frame,
+  navigation,
+  navLink,
+  sidebar,
+} from "./dashboard.layout.css";
 
 export async function loader({ request }: { request: Request }) {
   const user = await requireSystemAdminUser(request);
@@ -29,14 +37,14 @@ export default function DashboardLayout(): React.JSX.Element {
           <NavLink className={navLink} to="/suppressions">{t`Recipient suppressions`}</NavLink>
           <NavLink className={navLink} to="/api-failures">{t`API failures`}</NavLink>
         </nav>
-        <details className={account}>
-          <summary>{t`Account`}</summary>
+        <section aria-labelledby="dashboard-account-title" className={account}>
+          <h2 className={accountTitle} id="dashboard-account-title">{t`Account`}</h2>
           <div>
             <strong>{label}</strong>
             {root ? <span>{root.buildLabel}</span> : null}
           </div>
           <AccountControls signedIn />
-        </details>
+        </section>
       </aside>
       <main>
         <div className={content}>
