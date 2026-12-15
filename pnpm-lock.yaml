@@ -247,7 +247,7 @@ importers:
         version: 2.12.3
       nodemailer:
         specifier: ^10.6.3
-        version: 10.6.3
+        version: 10.6.7
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -3880,8 +3880,8 @@ packages:
     resolution: {integrity: sha512-YHs7BmmcsdAI5Ozuf8JZo6PT0mv2GIWC9vMfvUC3dp65M8hn7Ux8CPL+2oBI7juNuj9d0ndhTcznq2ODBps9cQ==}
     engines: {node: '>=18'}
 
-  nodemailer@10.6.3:
-    resolution: {integrity: sha512-Dv3Q5hYfKOhVzrs6NeJDJm29wurE9pgoVLu7u/o7yvyRQxh1TFTVMPmBtgAZA7SS3SP2nC3RcwMf7vgxlyc21g==}
+  nodemailer@10.6.7:
+    resolution: {integrity: sha512-oM3qCUHeOdWD7Y88IymeI/zl33dbg585hKl49e1inGhb5Z9fSOGSdrXXTCkbw6389t6Dhwf369nyF1z2tGnvLQ==}
     engines: {node: '>=20.0.0'}
 
   nopt@7.2.1:
@@ -8743,7 +8743,7 @@ snapshots:
 
   node-releases@2.0.54: {}
 
-  nodemailer@10.6.3: {}
+  nodemailer@10.6.7: {}
 
   nopt@7.2.1:
     dependencies:
