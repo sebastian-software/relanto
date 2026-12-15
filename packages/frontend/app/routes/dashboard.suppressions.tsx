@@ -14,7 +14,7 @@ import type { Route } from "./+types/dashboard.suppressions";
 
 import { buildPageMeta } from "../lib/i18n/meta";
 import { requireSuppressionOrigin } from "../lib/server/suppression-access.server";
-import { buttonVariants, control, field, fieldLabel } from "./dashboard.css";
+import { buttonVariants, control, field, fieldLabel, formGrid } from "./dashboard.css";
 import { loadDashboardContext } from "./dashboard.data.server";
 import { card, pageTitle, row } from "./dashboard.layout.css";
 import { formatTimestamp } from "./dashboard.view";
@@ -94,7 +94,7 @@ function SuppressionEntry({
       </p>
       <details>
         <summary>{t`Remove suppression`}</summary>
-        <Form method="post">
+        <Form className={formGrid} method="post">
           <input name="id" type="hidden" value={entry.id} />
           <input name="confirmed" type="hidden" value="yes" />
           <button className={buttonVariants.neutral} name="intent" value="remove">
@@ -159,11 +159,13 @@ export default function Suppressions({
               required
             />
           </label>
-          <button
-            className={buttonVariants.neutral}
-            name="intent"
-            value="add"
-          >{t`Add suppression`}</button>
+          <div>
+            <button
+              className={buttonVariants.neutral}
+              name="intent"
+              value="add"
+            >{t`Add suppression`}</button>
+          </div>
         </Form>
         {invalid ? <p role="alert">{t`Enter a valid email address and a reason.`}</p> : null}
         {actionData?.outcome === "added" ? <p role="status">{t`Recipient suppressed.`}</p> : null}

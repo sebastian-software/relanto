@@ -16,6 +16,7 @@ import { buildPageMeta } from "../lib/i18n/meta";
 import { field } from "../styles/primitives.css";
 import { listApplicationGroups } from "./dashboard.application-group.server";
 import {
+  applicationCount,
   applicationFilters,
   applicationStatus,
   applicationTable,
@@ -269,7 +270,7 @@ export default function Applications({ loaderData }: Route.ComponentProps): Reac
             >{t`Reset filters`}</button>
           ) : null}
           <span
-            className={muted}
+            className={applicationCount}
             role="status"
           >{t`${visible.length} of ${groups.length} applications`}</span>
         </div>

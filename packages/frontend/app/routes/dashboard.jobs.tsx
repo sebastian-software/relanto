@@ -14,9 +14,17 @@ import type { DashboardActionData } from "./dashboard.shared";
 
 import { buildPageMeta } from "../lib/i18n/meta";
 import { field } from "../styles/primitives.css";
-import { buttonVariants, selectControl } from "./dashboard.css";
+import { buttonVariants, control, selectControl } from "./dashboard.css";
 import { loadDashboardContext } from "./dashboard.data.server";
-import { card, disclosure, heading, muted, pageTitle, row, textLink } from "./dashboard.layout.css";
+import {
+  card,
+  heading,
+  jobsFilters,
+  muted,
+  pageTitle,
+  row,
+  textLink,
+} from "./dashboard.layout.css";
 import { jobsHref } from "./dashboard.links";
 import {
   OperationsPicker,
@@ -161,35 +169,29 @@ function JobScopePicker({
   const profileOptions = applications
     .filter((entry) => groupId === "" || entry.applicationAdminId === groupId)
     .map((entry) => ({ id: entry.id, label: operationsProfileLabel(entry, groups) }));
-  const groupLabel = groups.find(({ id }) => id === groupId)?.label ?? groupId;
-  const profileLabel =
-    profileOptions.find(({ id }) => id === applicationId)?.label ?? applicationId;
-  const scope = [groupLabel, profileLabel].filter((value) => value.length > 0).join(" · ");
-
   return (
-    <details className={disclosure}>
-      <summary>{scope === "" ? t`Filter by application or sending profile` : scope}</summary>
-      <div className={row}>
-        <OperationsPicker
-          label={t`Application`}
-          name="groupId"
-          onChange={(value) => {
-            controls.apply({ applicationId: "", groupId: value });
-          }}
-          options={groups}
-          selectedId={groupId}
-        />
-        <OperationsPicker
-          label={t`Sending profile`}
-          name="applicationId"
-          onChange={(value) => {
-            controls.apply({ applicationId: value });
-          }}
-          options={profileOptions}
-          selectedId={applicationId}
-        />
-      </div>
-    </details>
+    <>
+      <OperationsPicker
+        inputClassName={control}
+        label={t`Application`}
+        name="groupId"
+        onChange={(value) => {
+          controls.apply({ applicationId: "", groupId: value });
+        }}
+        options={groups}
+        selectedId={groupId}
+      />
+      <OperationsPicker
+        inputClassName={control}
+        label={t`Sending profile`}
+        name="applicationId"
+        onChange={(value) => {
+          controls.apply({ applicationId: value });
+        }}
+        options={profileOptions}
+        selectedId={applicationId}
+      />
+    </>
   );
 }
 
@@ -205,7 +207,7 @@ function JobsFilters({
   const canReset = Object.keys(resetFilters).some((filter) => controls.filters.has(filter));
 
   return (
-    <div className={row}>
+    <div className={jobsFilters}>
       <JobStatusFilter controls={controls} invalidStatus={data.invalidStatus} />
       <JobScopePicker applications={data.applications} controls={controls} groups={data.groups} />
       {canReset ? (

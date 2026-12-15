@@ -1,6 +1,6 @@
 import { globalStyle, style } from "@vanilla-extract/css";
 
-import { table } from "./dashboard.layout.css";
+import { muted, table } from "./dashboard.layout.css";
 
 const accent = "var(--relanto-color-base)";
 
@@ -13,6 +13,8 @@ export const applicationFilters = style({
 });
 
 globalStyle(`${applicationFilters} > label:first-child`, { flex: "1 1 13rem", maxWidth: "25rem" });
+
+export const applicationCount = style([muted, { marginInlineStart: "auto", textAlign: "end" }]);
 
 export const applicationTable = style([table, { fontVariantNumeric: "tabular-nums" }]);
 

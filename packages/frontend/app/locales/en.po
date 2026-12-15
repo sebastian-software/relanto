@@ -407,7 +407,7 @@ msgstr "Configuration error"
 msgid "Confirm action"
 msgstr "Confirm action"
 
-#: packages/frontend/app/routes/dashboard.suppressions.tsx
+#: packages/frontend/app/routes/dashboard.suppressions.tsx#SuppressionEntry
 msgid "Confirm removal"
 msgstr "Confirm removal"
 
@@ -749,9 +749,10 @@ msgstr "External reference (optional)"
 msgid "Failed"
 msgstr "Failed"
 
-#: packages/frontend/app/routes/dashboard.jobs.tsx#JobScopePicker
-msgid "Filter by application or sending profile"
-msgstr "Filter by application or sending profile"
+#~ #@ obsolete-since: 2026-12-15
+#~ #: packages/frontend/app/routes/dashboard.jobs.tsx#JobScopePicker
+#~ msgid "Filter by application or sending profile"
+#~ msgstr "Filter by application or sending profile"
 
 #: packages/frontend/app/routes/dashboard.wizard.test-step.tsx#TestStep
 msgid "Finish setup"
@@ -939,7 +940,7 @@ msgstr ""
 "Management tokens apply to this application and its sending profiles. Use a "
 "profile’s API token to send emails."
 
-#: packages/frontend/app/routes/dashboard.suppressions.tsx
+#: packages/frontend/app/routes/dashboard.suppressions.tsx#SuppressionEntry
 msgid "Manual"
 msgstr "Manual"
 
@@ -1024,7 +1025,7 @@ msgstr "New application"
 msgid "Newest jobs"
 msgstr "Newest jobs"
 
-#: packages/frontend/app/routes/dashboard.suppressions.tsx
+#: packages/frontend/app/routes/dashboard.suppressions.tsx#SuppressionList
 msgid "Next page"
 msgstr "Next page"
 
@@ -1077,7 +1078,7 @@ msgstr "No jobs match these filters."
 msgid "No profiles"
 msgstr "No profiles"
 
-#: packages/frontend/app/routes/dashboard.suppressions.tsx
+#: packages/frontend/app/routes/dashboard.suppressions.tsx#SuppressionList
 msgid "No recipients are suppressed on this page."
 msgstr "No recipients are suppressed on this page."
 
@@ -1195,7 +1196,7 @@ msgstr "Paused"
 msgid "Pending"
 msgstr "Pending"
 
-#: packages/frontend/app/routes/dashboard.suppressions.tsx
+#: packages/frontend/app/routes/dashboard.suppressions.tsx#SuppressionEntry
 msgid "Permanent bounce"
 msgstr "Permanent bounce"
 
@@ -1365,7 +1366,7 @@ msgstr ""
 "Relanto receives email over HTTP and relays it over SMTP. Manage applications,"
 " delivery profiles and delivery jobs here."
 
-#: packages/frontend/app/routes/dashboard.suppressions.tsx
+#: packages/frontend/app/routes/dashboard.suppressions.tsx#SuppressionEntry
 msgid "Remove suppression"
 msgstr "Remove suppression"
 
