@@ -12,7 +12,16 @@ import { mailTextSchema, sendMailPayloadLimits } from "./types.js";
 
 const MAX_HTML_DEPTH = 256;
 const SUPPLY_TEXT_HINT = "supply text explicitly";
-const SKIPPED_TAGS = new Set(["head", "script", "style", "template", "title"]);
+const SKIPPED_TAGS = new Set([
+  "head",
+  "iframe",
+  "noembed",
+  "noframes",
+  "script",
+  "style",
+  "template",
+  "title",
+]);
 // Block elements that the library would otherwise render inline.
 const EXTRA_BLOCK_TAGS = [
   "address",
