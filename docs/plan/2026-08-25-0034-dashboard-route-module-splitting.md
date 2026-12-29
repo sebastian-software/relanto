@@ -1,104 +1,100 @@
 # 0034: Route-Modul-Splitting für `dashboard.tsx`
 
 **Planungsstatus:** Nicht umgesetzt
-**Empfohlener Workflow:** /refactor
+**Quelle:** Review-Report vom 2026-06-08 zu den React-Router-Future-Flags, Befund R-0000004 (Bericht nicht im Repository)
+**Empfohlener Workflow:** Refactoring (`effective-flow refactor`)
+
+## Freigabeansicht
+
+- **Absicht:** Der Plan hält fest, ob und wann sich eine weitere Aufteilung der Dashboard-Route in Server- und Client-Module lohnt.
+- **Entscheidung:** Der Status quo bleibt bestehen. Weitere Extraktionen finden nur zusammen mit einem größeren UI-Umbau des Dashboards statt.
+- **Stand:** `dashboard.tsx` ist kein Monolith mehr. Action und Ansichten liegen in eigenen Modulen, und die Dashboard-Bereiche haben eigene Routen. Groß sind weiterhin `dashboard.view.tsx` und `dashboard.action.ts`.
+- **Betroffene Anforderungs-IDs:** keine.
+- **Nicht-Ziele:** kein eigenständiges Refactoring nur für das Splitting, keine Änderung an Verhalten, Routen oder API, keine Änderung an `react-router.config.ts`.
+- **Risiken:** Eine Aufteilung kann Formular-, Filter- und Aufklappzustände beschädigen. Ohne konkreten Anlass steht diesem Risiko kein belegter Nutzen gegenüber.
+- **Offen:** Der ursprüngliche Befund ist weitgehend überholt. Ob der Plan geschlossen wird, entscheidet eine Person.
 
 ## Anforderung
 
-Das React-Router-7-Future-Flag `v8_splitRouteModules` ist aktiv, bringt für die Dashboard-Route bisher aber keinen Splitting-Effekt. Dieser Plan dokumentiert den Befund aus dem Review-Report [`review-report-2026-06-08-rr7-future-flags.md`](../../.sf-plugin/review/review-report-2026-06-08-rr7-future-flags.md) (Finding R-0000004) und legt zwei Optionen für das weitere Vorgehen vor. Ziel ist eine bewusste Entscheidung darüber, ob und wann der Aufwand für eine echte Trennung von Server- und Client-Code investiert wird.
+Bei der Umstellung auf die React-Router-Future-Flags fiel auf, dass das Splitting der Route-Module für die Dashboard-Route keinen messbaren Effekt hatte. Ziel ist eine bewusste Entscheidung, ob und wann der Aufwand für eine weitere Trennung von Server- und Client-Code investiert wird.
 
-## Ist-Zustand / Befund
+Der Workflow ist ein Refactoring, weil eine Aufteilung nur Struktur und Auslieferung ändert, nicht das Verhalten.
 
-- `packages/frontend/react-router.config.ts` setzt `v8_splitRouteModules: true`. Für kleinere Routen (z. B. `routes/login`, `routes/dashboard.api-failures`) funktioniert das Splitting wie erwartet.
-- `packages/frontend/app/routes/dashboard.tsx` ist mit aktuell 2.898 Zeilen ein Monolith und enthält `loader` (Z. 868), `action` (Z. 888) sowie den Default-Export (Z. 1462) in derselben Datei.
-- Build-Manifest (`build/client/assets/manifest-42a0d190.js`) für die Dashboard-Route:
+### Ursprünglicher Befund
 
-  ```text
-  "routes/dashboard": {
-    "hasAction": true,
-    "hasLoader": true,
-    "hasDefaultExport": true,
-    "module": "/assets/dashboard-Bocl3gHa.js",
-    ...
-  }
-  ```
+- `dashboard.tsx` hatte 2.898 Zeilen und enthielt `loader`, `action`, die Default-Komponente und alle Teilkomponenten.
+- Das Build-Manifest nannte für die Route nur einen Modulpfad. Die Datei war etwa 31 KB groß, komprimiert etwa 7,65 KB.
+- Als Hindernis galt der Übersetzungs-Tag `t` aus `packages/frontend/app/lib/i18n/tag.ts`, den Server- und Client-Code derselben Datei nutzten.
 
-  Es existiert nur ein einziger Modul-Pfad — keine separaten `loader`/`action`/`Component`-Chunks.
+### Heutiger Stand im Code
 
-- Die resultierende Bundle-Datei `dashboard-Bocl3gHa.js` ist ca. 31 KB (gzipped ca. 7,65 KB).
-- **Primärer Blocker:** Der Translation-Tag `t` aus `packages/frontend/app/lib/i18n/tag.ts` wird in `dashboard.tsx` auf Z. 42 importiert und sowohl im `action`-Branch (für `t`Notice`-Strings) als auch in 100+ JSX-Template-Literalen im Component-Body verwendet. Da `t` ein Top-Level-Identifier ist, kann Vite/Rollup die Datei nicht modulweit in Server- und Client-Hälften trennen.
-- **Sekundäre Blocker:** `activateServerI18n` (Z. 40) und `resolveLocaleFromRequest` (Z. 41) werden im `action`/`loader` verwendet, sind aber ebenfalls Top-Level-Imports der Datei und verhindern, dass die Server-Hälfte komplett aus dem Client-Chunk fällt. Sie sind in der Praxis weniger relevant als `t`, weil sie zumindest nicht im Component-Body referenziert werden — das Problem bleibt dennoch, solange die Datei eine Einheit ist.
+- `dashboard.tsx` hat 187 Zeilen. Die Datei enthält `meta`, `loader` und die Übersichtsseite und reicht `action` aus `dashboard.action.ts` durch.
+- `dashboard.view.tsx` (1.881 Zeilen) enthält gemeinsame Tabellen und Formulare, `dashboard.action.ts` (1.009 Zeilen) die gemeinsame Verarbeitung der Formulare. Beide schalten unter anderem `max-lines`, `max-lines-per-function` und `complexity` für die ganze Datei ab.
+- Jobs, Anwendungen, Empfängersperren, API-Fehler und der Einrichtungsassistent haben eigene Routen-Module unter einem gemeinsamen Layout.
+- `packages/frontend/app/lib/i18n/tag.ts` gibt es nicht mehr. `t` stammt aus `@palamedes/core/macro`.
+- `react-router.config.ts` setzt `splitRouteModules: true`. Die früheren `v8_*`-Flags sind entfallen.
+- `client-bundle.test.ts` prüft nach einem Build, dass keine Backend-Abhängigkeiten wie `better-sqlite3` oder `nodemailer` in den Browser gelangen.
 
-Damit ist `dashboard.tsx` bisher der einzige messbare Fall, in dem das Future-Flag wirkungslos bleibt. Das Flag selbst ist korrekt aktiviert und für alle anderen Routen wirksam.
+## Ergebnis-Checkpoint
 
-## Optionen
+**Primäre Quelle:** Befund R-0000004 aus dem Review-Report vom 2026-06-08 zu diesem Repository.
+**Ursprüngliches Ergebnis:** Bewusste Entscheidung über den Zeitpunkt der Aufteilung, mit unverändertem Verhalten des Dashboards.
+**Zuletzt bewerteter Versuch:** Kein Versuch unter diesem Plan.
+**Versuche ohne Fortschritt:** 0
+**Bisheriger Ansatz:** Status quo als Standard. Die Aufteilung der Routen und Ansichten entstand außerhalb dieses Plans.
+**Fortsetzungsentscheidung:** Keine.
 
-### Option A: Status quo akzeptieren
+## Architekturentscheidungen
 
-Keine Code-Änderung. Der 31-KB-Chunk bleibt bestehen, das Future-Flag liefert für `dashboard.tsx` keinen messbaren Nutzen.
-
-**Pro:**
-
-- Kein Risiko von Regressionen in einer der komplexesten Routen des Projekts.
-- Kein Aufwand für eine umfangreiche Datei-Aufteilung.
-- 31 KB (gzipped 7,65 KB) sind für eine systemadmin-only Route ohne kritisches Performance-Budget vertretbar.
-- Der bestehende `eslint-disable`-Kommentar am Datei-Kopf signalisiert bereits, dass ein größerer UI-Refactor bewusst aufgeschoben wurde.
-
-**Contra:**
-
-- `v8_splitRouteModules` bleibt für die größte Route ohne Effekt.
-- Bei weiterem Wachstum der Datei wächst auch der Client-Chunk linear mit.
-
-**Wann wählen:** Solange keine konkrete Performance-Anforderung an die Dashboard-Route besteht und keine andere Motivation für einen UI-Refactor existiert.
-
-### Option B: Komponenten-Extraktion
-
-Die Datei wird in mehrere Module aufgeteilt, sodass der `loader`/`action`-Teil von den Component-Teilen klar getrennt ist und Vite/Rollup tatsächlich separate Chunks erzeugen kann.
-
-**Was bewegt werden muss:**
-
-- Alle Sub-Komponenten mit `t`-Aufrufen (`ConfigForm`, `RenameForm`, `TokenForm`, `Dashboard` selbst) in eigene Dateien unter `packages/frontend/app/routes/dashboard/` ausgliedern.
-- Die geteilten Helper (`getFormKeyFor…`, `getFormState`, `getFormResetKey`, `formatTimestamp` etc.) in `dashboard/lib/` extrahieren.
-- `loader` und `action` sowie deren server-only Imports (`activateServerI18n`, `resolveLocaleFromRequest`, `requireSystemAdminUser`, `ensureRuntimeStarted`, Backend-Service-Calls) in einer dünnen `dashboard.tsx` belassen; diese Datei re-exportiert `default` aus einem Client-Modul.
-- Konsequenz: `t` wird im Server-Teil entweder gar nicht mehr verwendet (Notice-Strings über Lookup-Tabellen oder serverseitige `t`-Variante) oder über einen lokalen Import isoliert.
-
-**Aufwandsschätzung:** groß (Touch auf ~2.900 Zeilen, mehrere Sub-Komponenten, Anpassung aller Form-State-Tests, Risiko von subtilen Render-/State-Regressionen).
-
-**Erwarteter Gewinn:**
-
-- Server-only Code (Backend-Service-Imports, i18n-Server-Setup) verschwindet aus dem Client-Bundle.
-- `dashboard-*.js`-Chunk wird kleiner und in `loader`/`action`/`Component`-Chunks aufgeteilt.
-- Bessere Wartbarkeit der einzelnen Sub-Komponenten als Seiteneffekt.
-- Der vorhandene `eslint-disable`-Kommentar mit `max-lines`/`max-lines-per-function`/`complexity` kann zurückgebaut werden.
-
-**Wann wählen:** Wenn ohnehin ein größerer UI-Refactor der Dashboard-Route ansteht (z. B. neue Sektion, neues Layout) oder wenn das Performance-Budget für `/dashboard` perspektivisch enger wird.
-
-## Empfehlung
-
-**Option A (Status quo)** als Default. Begründung:
-
-- Die dominante Größe von `dashboard.tsx` ist nicht das Chunk-Splitting, sondern die monolithische Struktur der Komponente selbst. Ein Splitting allein, ohne den ohnehin nötigen UI-Refactor, würde nur die Verpackung ändern, nicht den Inhalt.
-- 31 KB für eine selten genutzte Admin-Route sind kein akuter Engpass.
-- Der Risikofaktor eines 2.900-Zeilen-Refactors ist hoch und sollte mit einer realen UI-Motivation gekoppelt sein.
-
-**Option B** sollte bewusst geplant werden, sobald ohnehin größere Dashboard-Änderungen anstehen — dann lassen sich Komponenten-Extraktion und Route-Splitting in einem Zug umsetzen. Ein eigenständiger Plan rein für das Splitting wird nicht empfohlen.
-
-## Akzeptanzkriterien
-
-Nur relevant, wenn Option B aktiv umgesetzt wird:
-
-- [ ] Build-Manifest enthält für `routes/dashboard` separate Chunks für `loader`, `action` und `Component` (statt eines einzigen `module`-Eintrags).
-- [ ] Der Client-Chunk für die Dashboard-Komponente enthält keine Backend-Service-Imports mehr (verifizierbar per Source-Map oder Chunk-Inspektion).
-- [ ] `pnpm agent:check` läuft ohne neue Fehler oder Warnings durch.
-- [ ] Manueller Smoke-Test im Dev-Server: alle Form-Aktionen (Create-/Rename-/Token-/Config-Flows) funktionieren wie vorher, Filter- und Aufklapp-State bleibt erhalten.
-- [ ] Der `eslint-disable`-Header in `dashboard.tsx` ist mindestens für die Regeln zurückgebaut, deren Verletzung durch die Extraktion entfällt (z. B. `max-lines`, `max-lines-per-function`).
+- **Status quo als Standard:** Das Dashboard ist eine selten genutzte Admin-Oberfläche ohne festgelegtes Performance-Budget. Ein Splitting allein ändert die Verpackung und nicht den Inhalt.
+- **Extraktion nur bei konkretem Anlass:** Ein neuer Bereich, ein neues Layout oder ein engeres Performance-Budget rechtfertigt den Aufwand. Dann werden Extraktion und Umbau zusammen umgesetzt.
+- **Server-Code bleibt getrennt:** `loader`, `action` und Backend-Aufrufe bleiben in Route- und Server-Modulen. Ansichtsmodule importieren aus `@relanto/backend` nur, was im Browser zulässig ist.
 
 ## Betroffene Dateien
 
-| Datei                                                            | Beschreibung                                                                                                                   |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `packages/frontend/app/routes/dashboard.tsx`                     | Aktueller Monolith mit `loader`, `action`, Default-Export und allen Sub-Komponenten. Bei Option B würde dieser Re-Export-Stub. |
-| `packages/frontend/app/lib/i18n/tag.ts`                          | Liefert `t` — primärer Splitting-Blocker durch Verwendung in Server- und Client-Code derselben Datei.                          |
-| `packages/frontend/react-router.config.ts`                       | Setzt `v8_splitRouteModules: true`. Bleibt in beiden Optionen unverändert.                                                     |
-| `packages/frontend/build/client/assets/manifest-*.js`            | Build-Output zur Verifikation, dass tatsächlich separate Chunks entstehen (nur Option B).                                      |
-| `.sf-plugin/review/review-report-2026-06-08-rr7-future-flags.md` | Quelle des Findings R-0000004.                                                                                                 |
+| Datei                                              | Beschreibung                                                                        |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `packages/frontend/app/routes/dashboard.view.tsx`  | Bei Anlass: Tabellen und Formulare nach Bereich in eigene Module auslagern.         |
+| `packages/frontend/app/routes/dashboard.action.ts` | Bei Anlass: Verarbeitung der Formulare nach Bereich trennen.                        |
+| `packages/frontend/app/routes/dashboard*.tsx`      | Bei Anlass: Importe der betroffenen Routen anpassen.                                |
+| `packages/frontend/app/routes/dashboard*.test.ts*` | Bei Anlass: Tests an die neuen Module anpassen, ohne geprüftes Verhalten zu ändern. |
+
+## Implementierungsdetails
+
+### Vorgehen
+
+1. Auf einen größeren UI-Umbau des Dashboards oder ein festgelegtes Performance-Budget warten.
+2. Vor Beginn Größe und Aufteilung der Client-Dateien mit einem Build neu messen.
+3. Die vom Umbau betroffenen Teile aus `dashboard.view.tsx` und `dashboard.action.ts` nach Bereich auslagern.
+4. Die dateiweiten Lint-Ausnahmen entfernen, deren Verletzung durch die Extraktion entfällt.
+
+### Randfälle
+
+- Schlägt ein Formular fehl, bleiben Eingaben und Meldung am selben Formular sichtbar.
+- Filter- und Aufklappzustände bleiben nach einer Aktion erhalten.
+- Jede neue Routendatei ist in `packages/frontend/app/routes.ts` registriert.
+
+## Akzeptanzkriterien
+
+Die Kriterien gelten nur, wenn eine Extraktion umgesetzt wird:
+
+- [ ] Die ausgelagerten Bereiche liegen in eigenen Modulen, und `dashboard.view.tsx` und `dashboard.action.ts` sind entsprechend kleiner.
+- [ ] Der Client-Build enthält keine Backend-Abhängigkeiten. `client-bundle.test.ts` läuft mit vorhandenem Build erfolgreich.
+- [ ] Mindestens die Lint-Ausnahmen `max-lines` und `max-lines-per-function` sind in den aufgeteilten Dateien entfernt, soweit die Extraktion ihren Anlass beseitigt.
+- [ ] Alle Formular-Aktionen für Anlegen, Umbenennen, Tokens und SMTP-Konfiguration verhalten sich wie vorher.
+- [ ] `pnpm agent:check` läuft ohne neue Fehler oder Warnungen durch.
+
+## Validierungsplan
+
+- Vorhandene Dashboard-Tests in `packages/frontend/app/routes` ausführen.
+- Einen Build erstellen und Anzahl und Größe der Client-Dateien der Dashboard-Routen vorher und nachher vergleichen.
+- Anlegen, Umbenennen, Token- und SMTP-Formulare sowie Filter im Dev-Server manuell prüfen.
+
+## Annahmen und offene Punkte
+
+- Die früheren Dateigrößen stammen aus dem ursprünglichen Befund. Sie wurden für den heutigen Stand nicht neu gemessen.
+- Das frühere Kriterium separater Chunks für `loader`, `action` und Komponente entfällt. Annahme: `splitRouteModules` teilt nur clientseitige Exporte wie `clientLoader` und `clientAction` auf, während `loader` und `action` gar nicht in den Client gelangen. Die Dashboard-Routen exportieren keine solchen clientseitigen Funktionen.
+
+## Offene Punkte
+
+- Soll der Plan als überholt geschlossen werden, weil die Aufteilung von `dashboard.tsx` bereits im Code vorliegt, oder soll er für die weitere Aufteilung von `dashboard.view.tsx` und `dashboard.action.ts` offen bleiben?
