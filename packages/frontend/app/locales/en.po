@@ -1463,6 +1463,10 @@ msgstr "Revoke"
 msgid "Revoked"
 msgstr "Revoked"
 
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid "Revoked tokens cannot be rotated. Create a new token instead."
+msgstr "Revoked tokens cannot be rotated. Create a new token instead."
+
 #: packages/frontend/app/routes/dashboard.view.tsx#TokenList
 msgid "Rotate secret"
 msgstr "Rotate secret"

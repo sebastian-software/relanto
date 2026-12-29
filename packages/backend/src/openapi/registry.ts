@@ -922,6 +922,7 @@ export const operations: ApiOperation[] = [
       },
       ...AUTH_ERRORS,
       404: error(MSG_TOKEN_NOT_FOUND),
+      409: error("Revoked tokens cannot be rotated."),
     },
     scope: "manageTokens",
     security: "bearer",

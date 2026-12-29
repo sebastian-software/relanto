@@ -1157,6 +1157,35 @@ describe("dashboard rename actions", () => {
     });
   });
 
+  it("reports a rotation of a revoked token without returning a secret", async () => {
+    vi.mocked(backend.rotateToken).mockImplementation(() => {
+      throw new Error("Revoked tokens cannot be rotated");
+    });
+
+    const { action } = await import("./dashboard");
+    const formData = new FormData();
+    formData.set("intent", "rotateToken");
+    formData.set("formKey", "application-admin-token-list:admin_1");
+    formData.set("tokenId", "token_1");
+
+    const response = await action({
+      context: {},
+      params: {},
+      request: new Request("http://localhost/dashboard", {
+        body: formData,
+        method: "POST",
+      }),
+    } as never);
+    const body = await response.text();
+
+    expect(JSON.parse(body)).toMatchObject({
+      formError: "Revoked tokens cannot be rotated. Create a new token instead.",
+      intent: "rotateToken",
+      ok: false,
+    });
+    expect(body).not.toContain("clientSecret");
+  });
+
   it("renames an application and returns a success notice", async () => {
     vi.mocked(backend.renameApplication).mockReturnValue({
       applicationAdminId: "admin_1",
@@ -1375,6 +1404,32 @@ describe("dashboard form pending states", () => {
 
     const button = getButtonByText("Create application admin");
     expect(button.getAttribute("aria-busy")).toBe("false");
+  });
+
+  it("offers secret rotation only for tokens that are not revoked", async () => {
+    const data = useLoaderData() as { admins: Array<{ tokens: unknown[] }> };
+    data.admins[0].tokens.push({
+      clientId: "client_2",
+      createdAt: new Date("2026-06-01T00:00:00Z").toISOString(),
+      id: "token_2",
+      label: "Old Token",
+      revokedAt: new Date("2026-06-02T00:00:00Z").toISOString(),
+      scopes: ["manageTokens"],
+    });
+
+    await mountDashboard();
+    await openAllPanels();
+
+    const buttonLabels = (tokenLabel: string): Array<null | string> => {
+      const item = Array.from(container.querySelectorAll("li.tokenItem")).find(
+        (node) => node.querySelector(".tokenLabel")?.textContent === tokenLabel,
+      );
+      return Array.from(item?.querySelectorAll("button") ?? [], (node) => node.textContent);
+    };
+
+    expect(buttonLabels("CI Token")).toContain("Rotate secret");
+    expect(buttonLabels("Old Token")).toContain("Delete");
+    expect(buttonLabels("Old Token")).not.toContain("Rotate secret");
   });
 
   it("shows a pending state on the confirmation dialog confirm and cancel buttons", async () => {

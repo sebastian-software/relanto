@@ -14,6 +14,7 @@ const pauseJob = vi.fn();
 const requireAdminOrScope = vi.fn();
 const resumeJob = vi.fn();
 const retryJob = vi.fn();
+const rotateToken = vi.fn();
 const upsertSmtpConfig = vi.fn();
 const logApiFailureMock = vi.fn();
 
@@ -41,6 +42,7 @@ vi.mock("./api._shared", async () => {
       pauseJob,
       resumeJob,
       retryJob,
+      rotateToken,
       upsertSmtpConfig,
     },
     requireAdminOrScope,
@@ -58,6 +60,7 @@ describe("API domain error mapping", () => {
     requireAdminOrScope.mockReset();
     resumeJob.mockReset();
     retryJob.mockReset();
+    rotateToken.mockReset();
     upsertSmtpConfig.mockReset();
     logApiFailureMock.mockReset();
 
@@ -175,6 +178,24 @@ describe("API domain error mapping", () => {
     expect(response.status).toBe(409);
     await expect(response.json()).resolves.toStrictEqual({
       error: "Only failed or uncertain jobs can be retried manually",
+      ok: false,
+    });
+  });
+
+  it("maps rotation of a revoked token to a 409 JSON response", async () => {
+    rotateToken.mockImplementation(() => {
+      throw new Error("Revoked tokens cannot be rotated");
+    });
+
+    const { action } = await import("./api.tokens.$tokenId.rotate");
+    const response = await action({
+      params: { tokenId: "tok_1" },
+      request: new Request("http://localhost/api/v1/tokens/tok_1/rotate", { method: "POST" }),
+    });
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toStrictEqual({
+      error: "Revoked tokens cannot be rotated",
       ok: false,
     });
   });

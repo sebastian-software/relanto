@@ -4854,6 +4854,16 @@
             },
             "description": "Token not found."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Revoked tokens cannot be rotated."
+          },
           "500": {
             "content": {
               "application/json": {

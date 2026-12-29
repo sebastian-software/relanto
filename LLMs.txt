@@ -1224,6 +1224,7 @@ Response on success (HTTP `200`):
 
 Important behavior:
 
+- A revoked token cannot be rotated: the request fails with HTTP `409` and `{ "ok": false, "error": "Revoked tokens cannot be rotated" }`, and no secret is issued. Create a new token instead.
 - Rotation generates a new `clientSecret` and invalidates all previously issued JWTs immediately.
 - The new `clientSecret` is only returned in this response. Store it immediately and roll over the calling client.
 
@@ -1248,7 +1249,7 @@ Response on success (HTTP `200`):
 Important behavior:
 
 - Revocation sets `revokedAt` and rejects subsequent token-exchange and bearer requests.
-- A revoked token cannot be unrevoked. If you need active credentials again, create a new token.
+- A revoked token cannot be unrevoked, and `POST /api/v1/tokens/:tokenId/rotate` answers HTTP `409` for it (see "Rotate token"). If you need active credentials again, create a new token.
 
 ## Endpoint: Update token scopes
 

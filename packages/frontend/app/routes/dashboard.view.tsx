@@ -1424,13 +1424,15 @@ function TokenList({
               >
                 {editingScopeTokenId === token.id ? t`Cancel edit` : t`Edit scopes`}
               </button>
-              <InlineIntentForm
-                confirmationMessage={t`Do you really want to rotate this token? The current client secret will stop working immediately.`}
-                formKey={formKey}
-                intent="rotateToken"
-                label={t`Rotate secret`}
-                tokenId={token.id}
-              />
+              {token.revokedAt ? null : (
+                <InlineIntentForm
+                  confirmationMessage={t`Do you really want to rotate this token? The current client secret will stop working immediately.`}
+                  formKey={formKey}
+                  intent="rotateToken"
+                  label={t`Rotate secret`}
+                  tokenId={token.id}
+                />
+              )}
               {token.revokedAt ? null : (
                 <InlineIntentForm
                   confirmationMessage={t`Do you really want to revoke this token? It will no longer work for API access.`}
