@@ -2,3 +2,6 @@
 
 # mdtheme checks the generated README byte for byte.
 /README.md
+
+# Effective Flow reads its activation record byte for byte.
+/docs/system/activation-record.md
