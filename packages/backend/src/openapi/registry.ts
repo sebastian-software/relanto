@@ -108,8 +108,9 @@ function retentionDaysField(field: string) {
 
 /**
  * Request body for `POST /api/v1/configs/:configId/tokens`. The route hands the
- * `principalId`-based payload to `createToken` (a legacy input shape not covered
- * by a schema in `types.ts`), so it is modeled here for the spec.
+ * `principalId`-based payload to `createToken`, a legacy input shape. `types.ts`
+ * covers only its `principalId` (`configTokenPrincipalSchema`), not the whole
+ * body, so the body is modeled here for the spec.
  */
 export const createConfigTokenRequestSchema = z.object({
   label: z.string().min(1),
@@ -333,19 +334,32 @@ const jobIdParameter = pathParameter("jobId", "Identifier of the mail job.");
 const configIdParameter = pathParameter("configId", "Identifier of the SMTP config.");
 const tokenIdParameter = pathParameter("tokenId", "Identifier of the token.");
 
-// Shared 401/403/500 response map spread into every authenticated operation so
-// each entry does not repeat the same three error lines.
+// Temporary fault while a bearer token is checked, shared by every operation that accepts one.
+const SERVICE_UNAVAILABLE = error(
+  "Temporary fault while the bearer token was checked (`Service temporarily unavailable`). The response has no `Retry-After` header. Retry with backoff and keep the credentials.",
+);
+
+// Shared 401/403/500/503 response map spread into authenticated operations so
+// each entry does not repeat the same four error lines.
 const AUTH_ERRORS = {
   401: error(MSG_UNAUTHENTICATED),
   403: error("Scope or ownership violation."),
   500: error(MSG_SERVER_ERROR),
+  503: SERVICE_UNAVAILABLE,
 } as const;
+
+// Shared by the send operation and both delivery-status operations.
+const RECIPIENT_OUTCOMES_NOTE =
+  "`recipientOutcomes` is present for jobs sent with a `to` list, `cc`, `bcc` or `replyTo`. It is also present for a job with a string `to` and at least one additional `Cc` or `Bcc` header recipient, once a delivery attempt finds that any of these addresses, including `to`, is suppressed; from that attempt on the job follows the same rules. If the relay accepts all remaining recipients, such a job still ends as `failed` with `errorCode: recipient_suppressed`.";
+const DELIVERED_NOTE =
+  "With `recipientOutcomes`, `delivered` means that the relay accepted every recipient. For a string `to` with `Cc` or `Bcc` header recipients and no `recipientOutcomes`, it only means that the relay accepted the message for at least one recipient; refused recipients, including `to`, are not reported.";
 
 const DOWNLOAD_DEADLINE_SECONDS = attachmentDownloadLimits.deadlineMs / 1000;
 
 const SEND_MAIL_DESCRIPTION = [
   "Enqueues a mail job (or sends it directly). Only application tokens may send.",
   "`to` takes one address or a non-empty list; `cc`, `bcc` and `replyTo` are optional. `to`, `cc` and `bcc` together accept at most 100 submitted recipients. The send rate limit counts requests, not recipients. With a `to` list, `cc`, `bcc` or `replyTo`, custom headers must have valid names and must not set To, Cc, Bcc, Reply-To or Resent-*. Recipient outcomes describe acceptance by the SMTP relay, not delivery to the mailbox. Only deferred or not yet reached recipients are retried automatically; accepted recipients are excluded from every retry. Repeating a request with the same `idempotencyKey` returns the stored job without another delivery attempt for these jobs. An optional `scheduledAt` sets the earliest delivery time for queued delivery and cannot be combined with direct delivery. Repeating an `idempotencyKey` returns the existing job with its current schedule; a direct repeat never sends a scheduled job inline.",
+  `The response of a newly queued send contains no \`recipientOutcomes\`; read them from the delivery-status endpoints. ${RECIPIENT_OUTCOMES_NOTE} A direct send then returns 200 with \`ok: true\`, and repeating the \`idempotencyKey\` starts no delivery. For a string \`to\` with \`Cc\` or \`Bcc\` header recipients and no \`recipientOutcomes\`, \`sent\` only means that the relay accepted the message for at least one recipient; refused recipients, including \`to\`, are not reported.`,
   `Each attachment has exactly one source, \`contentBase64\` or \`url\`, and both can be mixed in one request: at most ${sendMailPayloadLimits.maxAttachmentCount} attachments, ${sendMailPayloadLimits.maxAttachmentBytes} bytes each and ${sendMailPayloadLimits.maxTotalAttachmentBytes} bytes in total across decoded Base64 content and downloaded files.`,
   `A \`url\` must be public HTTPS on port 443 without credentials. The host and up to ${attachmentDownloadLimits.maxRedirects} redirects per attachment must resolve only to public addresses. The storage host must answer a plain GET with a complete, non-empty HTTP 200 response without content encoding that carries a Content-Length header or uses chunked transfer encoding; a body delimited only by the connection close is rejected.`,
   `In both delivery modes the server downloads every URL before it accepts the mail, with a shared time limit of ${DOWNLOAD_DEADLINE_SECONDS} seconds per request. The job stores the downloaded content, so a URL may expire after acceptance. If any download fails, no job is created and no mail is sent; the same \`idempotencyKey\` can be used for a retry. If a request with an \`idempotencyKey\` fails while another request with the same key has created a job, that existing job is returned instead of the error.`,
@@ -440,7 +454,9 @@ export const operations: ApiOperation[] = [
       400: error("Missing or empty clientId/clientSecret."),
       401: error("Invalid or revoked client credentials."),
       413: error(MSG_BODY_TOO_LARGE),
-      429: error("Rate limit exceeded."),
+      429: error(
+        "Rate limit exceeded. The `Retry-After` header contains the waiting time in seconds.",
+      ),
       500: error(MSG_SERVER_ERROR),
     },
     scope: null,
@@ -479,6 +495,7 @@ export const operations: ApiOperation[] = [
       502: error(
         "An attachment could not be retrieved from its URL. `issues[].path` contains the zero-based attachment index.",
       ),
+      503: SERVICE_UNAVAILABLE,
       504: error(
         `The attachment downloads exceeded the shared time limit of ${DOWNLOAD_DEADLINE_SECONDS} seconds. \`issues[].path\` contains the zero-based index of the attachment being downloaded.`,
       ),
@@ -499,6 +516,7 @@ export const operations: ApiOperation[] = [
       403: error("Only application tokens may read the application config."),
       404: error(MSG_CONFIG_NOT_FOUND),
       500: error(MSG_SERVER_ERROR),
+      503: SERVICE_UNAVAILABLE,
     },
     scope: "readConfig",
     security: "bearer",
@@ -526,6 +544,7 @@ export const operations: ApiOperation[] = [
       401: error(MSG_UNAUTHENTICATED),
       403: error("Scope violation."),
       500: error(MSG_SERVER_ERROR),
+      503: SERVICE_UNAVAILABLE,
     },
     scope: "readStatus",
     security: "bearer",
@@ -533,8 +552,11 @@ export const operations: ApiOperation[] = [
     tags: ["Jobs"],
   },
   {
-    description:
-      "Returns delivery-status polling results for a bounded list of known job IDs. Unknown, deleted or retention-purged IDs are returned as per-job 'unknown' results. Jobs sent with a `to` list, `cc`, `bcc` or `replyTo` include `recipientOutcomes`. The optional smtpDelivery object of a tracked job can still change after a terminal result.",
+    description: [
+      "Returns delivery-status polling results for a bounded list of known job IDs. Unknown, deleted or retention-purged IDs are returned as per-job 'unknown' results. The optional smtpDelivery object of a tracked job can still change after a terminal result.",
+      RECIPIENT_OUTCOMES_NOTE,
+      DELIVERED_NOTE,
+    ].join("\n\n"),
     method: "post",
     operationId: "readJobDeliveryStatuses",
     path: "/api/v1/jobs/delivery-status",
@@ -549,6 +571,7 @@ export const operations: ApiOperation[] = [
       403: error("Scope or ownership violation."),
       413: error(MSG_BODY_TOO_LARGE),
       500: error(MSG_SERVER_ERROR),
+      503: SERVICE_UNAVAILABLE,
     },
     scope: "readStatus",
     security: "bearer",
@@ -572,8 +595,11 @@ export const operations: ApiOperation[] = [
     tags: ["Jobs"],
   },
   {
-    description:
-      "Returns the client-facing delivery status for a single job ID. Unknown, deleted or retention-purged IDs are returned as an 'unknown' result. Jobs sent with a `to` list, `cc`, `bcc` or `replyTo` include `recipientOutcomes`; `providerResponseCode` is then only set when no recipient was accepted and all share one SMTP code. The optional smtpDelivery object of a tracked job can still change after a terminal result.",
+    description: [
+      "Returns the client-facing delivery status for a single job ID. Unknown, deleted or retention-purged IDs are returned as an 'unknown' result. The optional smtpDelivery object of a tracked job can still change after a terminal result.",
+      `${RECIPIENT_OUTCOMES_NOTE} With \`recipientOutcomes\`, \`providerResponseCode\` is only set when no recipient was accepted and all share one SMTP code.`,
+      DELIVERED_NOTE,
+    ].join("\n\n"),
     method: "get",
     operationId: "readJobDeliveryStatus",
     parameters: [jobIdParameter],
@@ -726,6 +752,7 @@ export const operations: ApiOperation[] = [
       403: error("Application tokens cannot create applications."),
       404: error("Application admin not found."),
       500: error(MSG_SERVER_ERROR),
+      503: SERVICE_UNAVAILABLE,
     },
     scope: "manageApplications",
     security: "bearer",
@@ -761,6 +788,7 @@ export const operations: ApiOperation[] = [
       409: error("SMTP config application cannot be changed."),
       423: error("SMTP config is locked."),
       500: error(MSG_SERVER_ERROR),
+      503: SERVICE_UNAVAILABLE,
     },
     scope: "manageApplications",
     security: "bearer",
@@ -799,6 +827,7 @@ export const operations: ApiOperation[] = [
       409: error("SMTP config application cannot be changed."),
       423: error("SMTP config is locked."),
       500: error(MSG_SERVER_ERROR),
+      503: SERVICE_UNAVAILABLE,
     },
     scope: "manageApplications",
     security: "bearer",
@@ -849,12 +878,15 @@ export const operations: ApiOperation[] = [
         description: "The created token (with clientSecret).",
         schema: "CreatedTokenResponse",
       },
-      400: error("Validation error or invalid scopes."),
+      400: error(
+        "Validation error, invalid scopes, or a `principalId` that is missing, empty or does not identify the application or application admin that owns the SMTP config.",
+      ),
       401: error(MSG_UNAUTHENTICATED),
       403: error(MSG_OWNERSHIP),
       404: error(MSG_CONFIG_NOT_FOUND),
       409: error("Application requires an SMTP config before tokens can be issued."),
       500: error(MSG_SERVER_ERROR),
+      503: SERVICE_UNAVAILABLE,
     },
     scope: "manageTokens",
     security: "bearer",
@@ -897,7 +929,8 @@ export const operations: ApiOperation[] = [
     tags: ["Tokens"],
   },
   {
-    description: "Replaces the scope set of a token.",
+    description:
+      "Replaces the scope set of a token. Access tokens issued before the update are rejected afterwards, even if the scopes did not change. The client secret stays valid, so request a new access token after the update.",
     method: "patch",
     operationId: "updateTokenScopes",
     parameters: [tokenIdParameter],
@@ -910,6 +943,7 @@ export const operations: ApiOperation[] = [
       403: error(MSG_OWNERSHIP),
       404: error(MSG_TOKEN_NOT_FOUND),
       500: error(MSG_SERVER_ERROR),
+      503: SERVICE_UNAVAILABLE,
     },
     scope: "manageTokens",
     security: "bearer",

@@ -27,6 +27,7 @@ import {
   retryJob,
   revokeToken,
   rotateToken,
+  updateTokenScopes,
   upsertSmtpConfig,
 } from "./service.ts";
 
@@ -277,6 +278,39 @@ describe("regression suite", () => {
         expect(() => authenticateAccessToken(accessToken, "send")).toThrowError(
           "Invalid or revoked token",
         );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("rejects earlier access tokens after a scope update, even with unchanged scopes", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+
+      try {
+        const { applicationToken } = createFixture();
+        const credentials = {
+          clientId: applicationToken.clientId,
+          clientSecret: applicationToken.clientSecret,
+        };
+
+        for (const scopes of [["send", "readStatus"], ["readStatus"]]) {
+          const earlierAccessToken = issueClientAccessToken(credentials).accessToken;
+          expect(authenticateAccessToken(earlierAccessToken, "readStatus")).toMatchObject({
+            tokenId: applicationToken.id,
+          });
+
+          vi.advanceTimersByTime(1000);
+          updateTokenScopes("system", "systemAdmin", applicationToken.id, { scopes });
+
+          expect(() => authenticateAccessToken(earlierAccessToken, "readStatus")).toThrowError(
+            "Invalid or revoked token",
+          );
+          // The client secret stays valid and the new access token carries the new scopes.
+          expect(
+            authenticateAccessToken(issueClientAccessToken(credentials).accessToken),
+          ).toMatchObject({ scopes, tokenId: applicationToken.id });
+        }
       } finally {
         vi.useRealTimers();
       }

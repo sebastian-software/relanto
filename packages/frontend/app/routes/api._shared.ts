@@ -62,6 +62,7 @@ const DOMAIN_ERROR_STATUS_BY_MESSAGE = new Map<string, number>([
   ["Only paused jobs can be resumed", 409],
   ["Only pending jobs can be paused", 409],
   ["Only pending scheduled jobs can be rescheduled or cancelled", 409],
+  ["principalId must identify the application or application admin that owns the SMTP config", 400],
   ["Processing jobs cannot be deleted", 409],
   ["Sent jobs cannot be deleted", 409],
   ["SMTP config application cannot be changed", 409],
