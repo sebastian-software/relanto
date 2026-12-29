@@ -176,6 +176,45 @@ describe("openapi spec", () => {
 
 type JsonObject = Record<string, unknown>;
 
+function documentedResponses(method: string, path: string): Record<string, JsonObject> {
+  const document = buildOpenApiDocument();
+  const paths = document.paths as Record<string, Record<string, JsonObject>>;
+
+  return paths[path][method].responses as Record<string, JsonObject>;
+}
+
+describe("openapi authentication fault responses", () => {
+  const bearerOperations = operations.filter(
+    (operation) => operation.security === "bearer" && operation.path.startsWith("/api/v1/"),
+  );
+
+  it("declares 503 on every bearer-authenticated /api/v1 operation", () => {
+    const missing = bearerOperations
+      .filter(({ method, path }) => !("503" in documentedResponses(method, path)))
+      .map(({ method, path }) => `${method} ${path}`);
+
+    expect(bearerOperations).not.toHaveLength(0);
+    expect(missing).toStrictEqual([]);
+  });
+
+  it("adds no 503 to operations without bearer authentication", () => {
+    const unexpected = operations
+      .filter(({ security }) => security !== "bearer")
+      .filter(({ path }) => path !== "/health")
+      .filter(({ method, path }) => "503" in documentedResponses(method, path))
+      .map(({ method, path }) => `${method} ${path}`);
+
+    expect(unexpected).toStrictEqual([]);
+  });
+
+  it("keeps the own 503 responses of the monitoring operations", () => {
+    expect(documentedResponses("get", "/health")["503"].description).toBe("Service unhealthy.");
+    expect(documentedResponses("get", "/metrics")["503"].description).toBe(
+      "Failed to collect metrics.",
+    );
+  });
+});
+
 function getSendOperation(): JsonObject {
   const document = buildOpenApiDocument();
   const paths = document.paths as Record<string, Record<string, JsonObject>>;

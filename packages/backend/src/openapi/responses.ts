@@ -106,7 +106,12 @@ export const smtpConfigViewSchema = z.object({
   port: z.number().int(),
   requireTls: z.boolean(),
   secure: z.boolean(),
-  sendRateLimitPerMinute: z.number().int(),
+  sendRateLimitPerMinute: z
+    .number()
+    .int()
+    .describe(
+      "Authenticated send requests the application may make in a sliding 60-second window. Requests that later fail validation count; requests rejected by this limit do not. `0` means no limit.",
+    ),
   socketTimeoutMs: z.number().int(),
   updatedAt: z.string(),
   username: z.string(),
@@ -207,7 +212,7 @@ export const recipientOutcomeSchema = z.object({
       "SMTP reply code of a refusal or deferral, when the relay sent one for this recipient. Removed when the error-detail retention window ends.",
     ),
   status: recipientOutcomeStatusSchema.describe(
-    "Outcome at the SMTP relay, not at the mailbox. `pending`: not decided yet. `accepted`: the relay took the message; never sent to again. `deferred`: temporarily refused. `rejected`: permanently refused. `uncertain`: the relay may have accepted the message, its final reply is missing. `exhausted`: automatic attempts ended without a permanent refusal of this recipient.",
+    "Outcome at the SMTP relay, not at the mailbox. `pending`: not decided yet. `accepted`: the relay took the message; never sent to again. `deferred`: temporarily refused. `rejected`: permanently refused. `uncertain`: the relay may have accepted the message, its final reply is missing. `suppressed`: skipped because of the suppression list; not retried automatically and checked again after a manual retry. `exhausted`: automatic attempts ended without a permanent refusal of this recipient.",
   ),
 });
 
@@ -225,7 +230,7 @@ export const deliveryStatusResultSchema = z.object({
     .array(recipientOutcomeSchema)
     .optional()
     .describe(
-      "Relay outcome per recipient, including `bcc`. Present only for jobs sent with a `to` list, `cc`, `bcc` or `replyTo`.",
+      "Relay outcome per recipient, including `bcc`. Present for jobs sent with a `to` list, `cc`, `bcc` or `replyTo`. Also present for a job with a string `to` and additional `Cc` or `Bcc` header recipients once a delivery attempt finds that any of these addresses, including `to`, is suppressed.",
     ),
   retryCount: z.number().int().optional(),
   scheduledAt: z.string().optional(),
@@ -362,7 +367,7 @@ export const sendMailResponseSchema = z.object({
     .array(recipientOutcomeSchema)
     .optional()
     .describe(
-      "Delivery outcome per recipient of a direct send with structured addressing or a filtered legacy envelope.",
+      "Relay outcome per recipient of a direct send, including `bcc`. Present for jobs sent with a `to` list, `cc`, `bcc` or `replyTo`. Also present for a job with a string `to` and additional `Cc` or `Bcc` header recipients once a delivery attempt finds that any of these addresses, including `to`, is suppressed.",
     ),
   status: mailJobStatusSchema,
 });

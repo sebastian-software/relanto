@@ -41,7 +41,7 @@ const sendRateLimiter = createRateLimiter({
 });
 
 /**
- * Enforces the per-token send limit. Returns a `429` response when the token
+ * Enforces the send limit of the application. Returns a `429` response when the application
  * has exceeded its quota, otherwise `undefined` so the caller proceeds.
  */
 function enforceSendRateLimit(
@@ -252,16 +252,24 @@ async function submitAndDeliver(
  * `recipientOutcomes` to the body. A replay of a structured job never starts a delivery
  * and answers from the stored job, also when that job is scheduled.
  *
- * **Response body:** `{ jobId, status, acceptedAt, ok, recipientOutcomes? }`.
+ * **String `to` with additional `Cc` or `Bcc` header recipients:** once a delivery attempt
+ * finds that any of the addresses, including `to`, is suppressed, the job gets
+ * `recipientOutcomes` and follows the structured rules from that attempt on. If the relay
+ * accepts all remaining recipients, the job ends as `failed` with `recipient_suppressed`,
+ * and a direct send still returns HTTP 200 with `ok: true`. A replay with the same
+ * `idempotencyKey` starts no delivery and answers from the stored job.
+ *
+ * **Response body:** `{ jobId, status, acceptedAt, ok, errorCode?, recipientOutcomes? }`.
+ * `errorCode` is only set to `recipient_suppressed`.
  *
  * **Status codes:**
  * - `200` — job accepted (queued), or sent to all or some recipients (direct)
  * - `400` — request body validation failed, or an attachment URL is not allowed
  * - `403` — not an application token
- * - `409` — direct request whose job did not end up sent; with structured addressing, only
+ * - `409` — direct request whose job did not end up sent; with `recipientOutcomes`, only
  *   when the relay accepted no recipient
  * - `413` — attachment payload exceeds size limit
- * - `429` — per-token send rate limit exceeded, or too many concurrent downloads
+ * - `429` — send rate limit of the application exceeded, or too many concurrent downloads
  * - `502` — an attachment could not be retrieved from its URL
  * - `504` — attachment downloads exceeded the shared time limit
  *

@@ -6,7 +6,7 @@ Use `pnpm agent:check` to check code changes. Do not run agent:check on git comm
 
 ## Routes
 
-React Router 7 does **not** use file-based routing automatically. Every new route file under `packages/frontend/app/routes/` must also be registered in `packages/frontend/app/routes.ts`. A route file that is not listed there will return a 500 error in production.
+React Router does **not** use file-based routing automatically. Every new route file under `packages/frontend/app/routes/` must also be registered in `packages/frontend/app/routes.ts`. A route file that is not listed there will return a 500 error in production.
 
 ## Sprache
 

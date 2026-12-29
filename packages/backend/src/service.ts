@@ -83,6 +83,7 @@ import {
   type ApplicationAdminToken,
   type ApplicationToken,
   type AuthenticatedToken,
+  configTokenPrincipalSchema,
   type CreateApplicationAdminInput,
   createApplicationAdminInputSchema,
   type CreateApplicationAdminTokenInput,
@@ -2715,6 +2716,9 @@ export function createApplicationToken(
   } as CreatedApplicationToken;
 }
 
+const PRINCIPAL_MISMATCH_MESSAGE =
+  "principalId must identify the application or application admin that owns the SMTP config";
+
 export function createToken(
   actorId: string,
   actorType: "systemAdmin" | ActorType,
@@ -2722,15 +2726,16 @@ export function createToken(
 ): CreatedMailerToken {
   const config = getConfigRecord(input.configId);
   const application = getApplicationById(String(config.application_id));
+  const { principalId } = configTokenPrincipalSchema.parse(input);
 
-  const admin = databaseGet("SELECT id FROM application_admins WHERE id = ?", input.principalId);
+  const admin = databaseGet("SELECT id FROM application_admins WHERE id = ?", principalId);
   if (admin) {
-    if (String(config.application_admin_id) !== input.principalId) {
-      throw new Error("Application admin can only receive tokens for managed applications");
+    if (String(config.application_admin_id) !== principalId) {
+      throw new Error(PRINCIPAL_MISMATCH_MESSAGE);
     }
 
     return createApplicationAdminToken(actorId, actorType, {
-      applicationAdminId: input.principalId,
+      applicationAdminId: principalId,
       label: input.label,
       retainAttachmentsDays: input.retainAttachmentsDays,
       retainErrorDetailsDays: input.retainErrorDetailsDays,
@@ -2740,12 +2745,12 @@ export function createToken(
     });
   }
 
-  if (application.id !== input.principalId) {
-    throw new Error("Application token must belong to the application owning the SMTP config");
+  if (application.id !== principalId) {
+    throw new Error(PRINCIPAL_MISMATCH_MESSAGE);
   }
 
   return createApplicationToken(actorId, actorType, {
-    applicationId: input.principalId,
+    applicationId: principalId,
     label: input.label,
     retainAttachmentsDays: input.retainAttachmentsDays,
     retainErrorDetailsDays: input.retainErrorDetailsDays,
@@ -2812,9 +2817,9 @@ export function rotateToken(
  * Looks up the token by `clientId` (trying application tokens first, then admin tokens),
  * verifies the secret against the stored hash, and issues a signed JWT valid for
  * `ACCESS_TOKEN_LIFETIME_SECONDS` seconds. The JWT embeds the token's current
- * `updated_at` as `credentialUpdatedAt`; token rotation or revocation changes
- * `updated_at`, causing {@link authenticateAccessToken} to reject previously issued JWTs
- * on their next use without waiting for expiry.
+ * `updated_at` as `credentialUpdatedAt`; token rotation, revocation or a scope update
+ * changes `updated_at`, causing {@link authenticateAccessToken} to reject previously issued
+ * JWTs on their next use without waiting for expiry.
  *
  * @param input - The `clientId` and `clientSecret` to authenticate.
  * @returns A signed Bearer JWT with its expiry duration and token type.
@@ -2937,9 +2942,10 @@ export function deleteToken(
  *
  * Scope validation is kind-specific: application tokens reject management scopes
  * (`manageApplications`, `manageTokens`); application admin tokens reject `send`
- * and `readConfig`. The updated scopes take effect on the next access token issuance;
- * existing short-lived access tokens continue to carry their previously embedded
- * scopes until they expire.
+ * and `readConfig`. The updated scopes take effect on the next access token issuance.
+ * Access tokens issued before the update are rejected afterwards, even if the scopes are
+ * unchanged, because `updated_at` no longer matches their `credentialUpdatedAt`. The client
+ * secret stays valid and can be exchanged for a new access token.
  *
  * @param actorId - ID of the actor performing the update.
  * @param actorType - Role of the actor.
@@ -2991,15 +2997,17 @@ export function updateTokenScopes(
  * 1. JWT signature and structural validity via {@link verifyJwt}.
  * 2. `aud`, `exp`, `iat` and claim type guards.
  * 3. Optional scope check: throws if `requiredScope` is present but absent from the token.
- * 4. Live database lookup: verifies the token has not been revoked or rotated since
- *    issuance (the `credentialUpdatedAt` claim must match the stored `updated_at`).
+ * 4. Live database lookup: verifies the token has not been revoked, rotated or given new
+ *    scopes since issuance (the `credentialUpdatedAt` claim must match the stored
+ *    `updated_at`).
  *
  * Updates `last_used_at` on success.
  *
  * @param rawToken - The compact JWT string from the `Authorization: Bearer` header.
  * @param requiredScope - If provided, the token must include this scope or the call throws.
  * @returns A typed {@link AuthenticatedToken} describing the principal and their scopes.
- * @throws {Error} If the token is invalid, expired, revoked, rotated, or missing the required scope.
+ * @throws {Error} If the token is invalid, expired, revoked, rotated, issued before a scope update,
+ *   or missing the required scope.
  */
 export function authenticateAccessToken(
   rawToken: string,
@@ -5868,7 +5876,9 @@ function writeStructuredTransition(
 /**
  * Reconciles a result that arrived after recovery already marked the attempt as uncertain.
  * All outcomes are merged, but the job never gets another automatic attempt: it becomes
- * `sent` when every recipient is accepted and otherwise stays `delivery_uncertain`.
+ * `sent` when every recipient is accepted, `failed` with `recipient_suppressed` when all
+ * recipients are accepted or suppressed and at least one is suppressed, and otherwise stays
+ * `delivery_uncertain`.
  *
  * @param attempt - The attempt that recovery interrupted.
  * @param result - Its late result.

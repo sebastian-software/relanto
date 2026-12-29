@@ -409,6 +409,11 @@ export const createApplicationTokenInputSchema = z.object({
   ...retentionSchema,
 });
 
+/** Owner reference of a token created for an SMTP config: an application or application admin ID. */
+export const configTokenPrincipalSchema = z.object({
+  principalId: requiredString("principalId"),
+});
+
 export const updateTokenScopesInputSchema = z.object({
   scopes: scopesField,
 });

@@ -6,7 +6,7 @@ Dieser Überblick richtet sich an Entwicklerinnen und Entwickler, die am Projekt
 
 Das Projekt ist ein pnpm-Monorepo mit zwei Paketen:
 
-- **`packages/frontend`** — React-Router-7-Anwendung. Enthält die Adminoberfläche und die gesamte HTTP-Schicht. API-Endpunkte sind als Resource-Routes unter `app/routes/api.*.ts` implementiert und müssen manuell in `app/routes.ts` registriert werden. Eine Route, die dort fehlt, liefert in der Produktion einen 500-Fehler.
+- **`packages/frontend`** — React-Router-Anwendung. Enthält die Adminoberfläche und die gesamte HTTP-Schicht. API-Endpunkte sind als Resource-Routes unter `app/routes/api.*.ts` implementiert und müssen manuell in `app/routes.ts` registriert werden. Eine Route, die dort fehlt, liefert in der Produktion einen 500-Fehler.
 - **`packages/backend`** — Domänenlogik, Persistenz und Worker. Enthält **keine eigene HTTP-Schicht** — alle API-Endpunkte liegen im Frontend-Paket.
 
 ## In-Process-Worker
@@ -19,7 +19,7 @@ Der Worker besteht aus zwei unabhängigen Loops und, nur bei konfigurierter Boun
 - **Retention-Loop**: ruft in Intervallen von `MAILER_RETENTION_INTERVAL_MS` Millisekunden (Default: 3 600 000 ms) `runRetention()` aus `service.ts` auf und bereinigt abgelaufene Datensätze.
 - **Bounce-Intake** (optional): liest das Bounce-Postfach in einer eigenen, begrenzten Aufgabe (`bounce-intake.ts`). Sie verzögert weder Versand noch Ticks. Ein Startfehler schaltet nur den Intake ab, nicht den Versand.
 
-**Bootstrap**: Der Worker startet über `startWorkerLoop()`, das von `ensureRuntimeStarted()` in `packages/frontend/app/lib/server/bootstrap.server.ts` beim ersten Request aufgerufen wird.
+**Bootstrap**: Der Worker startet über `startWorkerLoop()`, das `ensureRuntimeStarted()` in `packages/frontend/app/lib/server/bootstrap.server.ts` aufruft. In der Produktion ruft `packages/frontend/serverStartup.mjs` `ensureRuntimeStarted()` beim Prozessstart auf, bevor der Server Anfragen annimmt. Nur im Entwicklungsserver startet der Worker erst beim ersten Request.
 
 **Graceful Shutdown**: Bei SIGTERM oder SIGINT stoppt der Worker neue Ticks und wartet bis zu `MAILER_SHUTDOWN_TIMEOUT_MS` Millisekunden (Default: 10 000 ms) auf den laufenden Tick. Den Bounce-Intake bricht er im selben Zeitbudget ab, statt ihn zu Ende laufen zu lassen: Die IMAP-Verbindung wird geschlossen, danach greift keine Intake-Fortsetzung mehr auf die Datenbank zu. Eine unterbrochene Nachricht wird nach dem Neustart erneut gelesen. Danach wird die Datenbankverbindung geschlossen. Sobald der Shutdown begonnen hat, übernimmt der laufende Tick keine weiteren Jobs mehr: Ein bereits übernommener Job wird noch versendet, alle noch nicht übernommenen fälligen Jobs (auch solche mit geplantem Retry) bleiben in der Queue und werden nach dem nächsten Start verarbeitet.
 
@@ -36,7 +36,7 @@ Bei strukturierten Jobs (siehe [Strukturierte Adressierung](#strukturierte-adres
 
 **Späte Ergebnisse**: Trifft das Ergebnis eines Versands erst ein, nachdem ein Recovery-Pfad den Job bereits eingeordnet hat, ergänzt es nur einen `job_events`-Eintrag (`lateOutcome`). Einzige Ausnahme ist ein später Erfolg: Er setzt einen `delivery_uncertain`-Job auf `sent`.
 
-Bei strukturierten Jobs gilt eine andere Regel, weil ein Versuch mehrere Empfänger mit unterschiedlichen Ergebnissen betreffen kann. Ein spätes Ergebnis wird nur übernommen, solange derselbe Versuch (`delivery_attempt_id`) den nicht gelöschten Job noch besitzt. Dann werden alle Empfängerergebnisse zusammengeführt, ein bereits erfasstes `accepted` bleibt unverändert. Der Job wird nur `sent`, wenn danach jeder Empfänger `accepted` ist. Andernfalls bleibt er `delivery_uncertain` und erhält keinen automatischen Retry; noch `pending` oder `deferred` Empfänger werden `exhausted`. Ein manueller Retry löscht die Versuchsidentität und macht ein später eintreffendes Ergebnis des alten Versuchs damit ungültig: Es hinterlässt nur noch einen `lateOutcome`-Eintrag ohne Adressen und ohne Providertext.
+Bei strukturierten Jobs gilt eine andere Regel, weil ein Versuch mehrere Empfänger mit unterschiedlichen Ergebnissen betreffen kann. Ein spätes Ergebnis wird nur übernommen, solange derselbe Versuch (`delivery_attempt_id`) den nicht gelöschten Job noch besitzt. Dann werden alle Empfängerergebnisse zusammengeführt, ein bereits erfasstes `accepted` bleibt unverändert. Der Job wird nur `sent`, wenn danach jeder Empfänger `accepted` ist. Sind alle Empfänger `accepted` oder `suppressed` und mindestens einer ist `suppressed`, wird er `failed` mit `recipient_suppressed`. Andernfalls bleibt er `delivery_uncertain` und erhält keinen automatischen Retry; noch `pending` oder `deferred` Empfänger werden `exhausted`. Ein manueller Retry löscht die Versuchsidentität und macht ein später eintreffendes Ergebnis des alten Versuchs damit ungültig: Es hinterlässt nur noch einen `lateOutcome`-Eintrag ohne Adressen und ohne Providertext.
 
 **Manueller Retry**: Ein `delivery_uncertain`-Job mit `handoff_interrupted` lässt sich unverändert über `POST /api/v1/jobs/:jobId/retry` bzw. „Erneut versuchen“ im Dashboard erneut versenden. Das Dashboard weist darauf hin, dass die Nachricht möglicherweise bereits zugestellt wurde. Bei einem strukturierten Job setzt der manuelle Retry alle nicht angenommenen Empfänger (auch `rejected`, `uncertain` und `exhausted`) wieder auf `pending` und setzt `retryCount` auf 0. Empfänger mit `accepted` bleiben ausgeschlossen. Für Empfänger mit `uncertain` kann der Retry ein Duplikat erzeugen. Sind die gespeicherten Empfängerdaten nicht lesbar, lehnt der Retry mit HTTP 409 ab.
 
@@ -56,9 +56,9 @@ Bei strukturierten Jobs gilt eine andere Regel, weil ein Versuch mehrere Empfän
 | `busy_timeout` | `5000`   | Bis zu 5 Sekunden auf Lock warten statt sofort SQLITE_BUSY  |
 | `synchronous`  | `NORMAL` | Empfohlene Durability-Stufe bei WAL                         |
 
-**Migrationen**: Beim ersten Aufruf von `getDatabase()` werden ausstehende Migrationen automatisch bis zur aktuellen Schema-Version (16) angewendet. Kein externes Tool nötig. Version 15 fügt die nullable Spalte `mail_jobs.scheduled_at` hinzu (früheste Zustellzeit als UTC-Text mit Millisekunden); bestehende Jobs behalten `NULL` und bleiben wie bisher sofort zustellbar. `next_retry_at` bleibt das unabhängige Retry-Gate. Version 16 ergänzt den Speicher für asynchrone SMTP-Bounces (siehe [Speicher und Retention](#speicher-und-retention)).
+**Migrationen**: Beim ersten Aufruf von `getDatabase()` werden ausstehende Migrationen aus [`packages/backend/src/db.ts`](../../packages/backend/src/db.ts) automatisch angewendet. Kein externes Tool nötig. Version 15 fügt die nullable Spalte `mail_jobs.scheduled_at` hinzu (früheste Zustellzeit als UTC-Text mit Millisekunden); bestehende Jobs behalten `NULL` und bleiben wie bisher sofort zustellbar. `next_retry_at` bleibt das unabhängige Retry-Gate. Version 16 ergänzt den Speicher für asynchrone SMTP-Bounces (siehe [Speicher und Retention](#speicher-und-retention)). Version 17 ergänzt die Tabelle `recipient_suppressions` für die Sperrliste und die Spalte `smtp_handoffs.suppression_applied`. Die Spalte hält fest, dass ein Bounce bereits auf die Sperrliste angewendet wurde.
 
-**Haupttabellen**: `application_admins`, `applications`, `smtp_configs`, `application_admin_tokens`, `application_tokens`, `mail_jobs`, `job_events`, `audit_logs`, `api_request_failures`, `smtp_handoffs`, `smtp_bounce_cursors`.
+**Haupttabellen**: `application_admins`, `applications`, `smtp_configs`, `application_admin_tokens`, `application_tokens`, `mail_jobs`, `job_events`, `audit_logs`, `api_request_failures`, `smtp_handoffs`, `smtp_bounce_cursors`, `recipient_suppressions`.
 
 **Schema-Version 14**: Die Migration ergänzt vier nullable Textspalten in `mail_jobs`. Keine der Spalten ist Teil der Job-Views; Empfängerergebnisse erscheinen nur in den Delivery-Status-Antworten.
 
@@ -69,7 +69,7 @@ Bei strukturierten Jobs gilt eine andere Regel, weil ein Versuch mehrere Empfän
 | `delivery_attempt_id`              | Identität des Versuchs, dem die laufende oder zuletzt unterbrochene SMTP-Übergabe gehört                                    |
 | `delivery_attempt_recipients_json` | Umschlag dieses Versuchs                                                                                                    |
 
-Skalare und ältere Jobs behalten in allen vier Spalten `NULL` und lesen ihren einzigen Empfänger weiter aus `to_address`. Bei strukturierten Jobs enthält `to_address` nur die erste `to`-Adresse als Projektion für bestehende Job-Views.
+Skalare und ältere Jobs haben in allen vier Spalten `NULL` und lesen ihren einzigen Empfänger weiter aus `to_address`. Eine Ausnahme gilt für Jobs mit `to` als Zeichenkette und zusätzlichen `Cc`- oder `Bcc`-Headerempfängern: Steht beim Zustellversuch eine dieser Adressen oder `to` auf der Sperrliste, legt der Worker Adressierung und Empfängerergebnisse in diesen Spalten an. Ab dann verarbeitet er den Job je Empfänger. Bei strukturierten Jobs enthält `to_address` nur die erste `to`-Adresse als Projektion für bestehende Job-Views.
 
 **Indizes auf `mail_jobs`**:
 
@@ -92,6 +92,7 @@ Skalare und ältere Jobs behalten in allen vier Spalten `NULL` und lesen ihren e
 | Anhang-Download        | `src/attachment-download.ts`                                                  | Lädt Anhänge per HTTPS-URL vor der Annahme herunter: Zielprüfung, gepinnte Adresse, Limits, Parallelitäts-Slots |
 | Empfänger              | `src/recipients.ts`                                                           | Strukturierte Adressierung normalisieren, Empfängerergebnisse speichern, lesen und zusammenführen               |
 | SMTP-Evidenz           | `src/smtp-evidence.ts`                                                        | SMTP-Transaktionslog auf Phasen und Antwortcodes reduzieren, Ergebnis je Empfänger klassifizieren               |
+| Sperrliste             | `src/suppressions.ts`                                                         | Gesperrte Adressen anlegen, auflisten, entfernen und für den Versand prüfen; dauerhafte Bounces eintragen       |
 | Sicherheit             | `src/security.ts`                                                             | AES-256-GCM für SMTP-Passwörter, JWT HS256, Token-Hashing (SHA-256)                                             |
 | Typen                  | `src/types.ts`                                                                | Zod-Schemas für alle öffentlichen Datenstrukturen                                                               |
 | Metriken               | `src/metrics.ts`                                                              | Datenbankgesundheit und Queue-Zähler für den `/metrics`-Endpunkt                                                |
@@ -128,7 +129,7 @@ Skalare und ältere Jobs behalten in allen vier Spalten `NULL` und lesen ihren e
 
 ### Strukturierte Adressierung
 
-Ein Request ist strukturiert, sobald `to` eine Liste ist oder `cc`, `bcc` oder `replyTo` vorkommen (`usesStructuredAddressing` in `types.ts`, auch bei leeren Listen). Alle anderen Requests behalten den skalaren Pfad unverändert.
+Ein Request ist strukturiert, sobald `to` eine Liste ist oder `cc`, `bcc` oder `replyTo` vorkommen (`usesStructuredAddressing` in `types.ts`, auch bei leeren Listen). Alle anderen Requests nehmen den skalaren Pfad. Hat ein solcher Job zusätzliche `Cc`- oder `Bcc`-Headerempfänger und steht eine seiner Adressen auf der Sperrliste, wechselt er beim Zustellversuch in die Verarbeitung je Empfänger.
 
 **Validierung und Normalisierung**: `to`, `cc` und `bcc` zusammen dürfen höchstens 100 übermittelte Einträge enthalten; die Prüfung läuft vor der Deduplizierung. Ein `bcc`-Eintrag, der auch in `to` oder `cc` steht, wird ohne Beachtung der Groß- und Kleinschreibung abgelehnt. Absender und `replyTo` sind als Blindkopie erlaubt. Zeilenumbrüche in Adressen werden vor dem Trimmen abgelehnt. `createStructuredDelivery` entfernt Duplikate in der ursprünglichen Reihenfolge (lokaler Teil exakt, Domain ohne Beachtung der Groß- und Kleinschreibung); eine Adresse in `to` und `cc` bleibt in `to`. Eigene Header müssen gültige Feldnamen haben und dürfen weder `To`, `Cc`, `Bcc`, `Reply-To` noch `Resent-*` setzen (`isAllowedStructuredHeader`). Der Rate-Limit-Zähler zählt Requests, nicht Empfänger.
 
@@ -136,14 +137,15 @@ Ein Request ist strukturiert, sobald `to` eine Liste ist oder `cc`, `bcc` oder `
 
 **Empfängerergebnisse**:
 
-| Status      | Bedeutung                                                                                                                                     |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pending`   | Noch nicht entschieden, für den nächsten Versuch vorgesehen                                                                                   |
-| `accepted`  | Das Relay hat die Nachricht angenommen. Der Empfänger wird nie wieder angeschrieben                                                           |
-| `deferred`  | Vorübergehend abgelehnt (4xx, Ablehnung ohne lesbaren Code oder 552, wenn derselbe Versuch andere Empfänger zuließ), automatisch wiederholbar |
-| `rejected`  | Dauerhaft abgelehnt (5xx)                                                                                                                     |
-| `uncertain` | Das Relay hat die Nachricht womöglich angenommen, die Schlussantwort fehlt                                                                    |
-| `exhausted` | Die automatischen Versuche sind beendet, ohne dass das Relay diesen Empfänger dauerhaft abgelehnt hat                                         |
+| Status       | Bedeutung                                                                                                                                     |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pending`    | Noch nicht entschieden, für den nächsten Versuch vorgesehen                                                                                   |
+| `accepted`   | Das Relay hat die Nachricht angenommen. Der Empfänger wird nie wieder angeschrieben                                                           |
+| `deferred`   | Vorübergehend abgelehnt (4xx, Ablehnung ohne lesbaren Code oder 552, wenn derselbe Versuch andere Empfänger zuließ), automatisch wiederholbar |
+| `rejected`   | Dauerhaft abgelehnt (5xx)                                                                                                                     |
+| `uncertain`  | Das Relay hat die Nachricht womöglich angenommen, die Schlussantwort fehlt                                                                    |
+| `exhausted`  | Die automatischen Versuche sind beendet, ohne dass das Relay diesen Empfänger dauerhaft abgelehnt hat                                         |
+| `suppressed` | Wegen der Sperrliste übersprungen. Kein automatischer Retry; nach einem manuellen Retry wird erneut geprüft                                   |
 
 `accepted` beschreibt die Annahme durch das Relay, nicht die Zustellung in das Postfach. Fehlt die Antwort auf `RCPT TO`, weil der Versuch vorher scheitert (Verbindung, TLS, Authentifizierung, `MAIL FROM`), bleibt der Empfänger `pending`. Er wird `exhausted`, sobald der Fehler dauerhaft ist oder die automatischen Versuche enden; einen SMTP-Code erhält er dabei nicht.
 
@@ -175,13 +177,13 @@ Ein Request ist strukturiert, sobald `to` eine Liste ist oder `cc`, `bcc` oder `
 
 #### Rollback unter Schema-Version 15
 
-Ältere Versionen kennen `scheduled_at` nicht, ignorieren die Spalte und senden jeden `queued`-Job sofort. Der Worker startet im Webserver bei der ersten Anfrage und lässt sich nicht getrennt abschalten. Ein Rollback unter Version 15 läuft deshalb in dieser Reihenfolge; ohne sie ist ein Rollback nicht unterstützt:
+Ältere Versionen kennen `scheduled_at` nicht. Ihr Worker startet mit dem Serverprozess, versendet sofort und ignoriert `scheduled_at` bei `queued`-Jobs und bei fälligen `retry_scheduled`-Jobs. Er lässt sich nicht getrennt abschalten. Nach dem Ausrollen gibt es deshalb kein sicheres Zeitfenster. Ein Rollback unter Version 15 läuft deshalb in dieser Reihenfolge; ohne sie ist ein Rollback nicht unterstützt:
 
 1. Clients daran hindern, Mails mit `scheduledAt` einzureichen oder umzuplanen, oder den gesamten Sendeverkehr sperren.
-2. Alle Jobs mit `scheduled_at` nach dem aktuellen Zeitpunkt im Status `queued` oder `retry_scheduled` pausieren (`POST /api/v1/jobs/:jobId/pause`) und ihre IDs notieren. Der ältere Worker claimt `paused`-Jobs nie.
-3. Die ältere Version ausrollen.
+2. Alle Jobs mit `scheduled_at` nach dem aktuellen Zeitpunkt im Status `queued` oder `retry_scheduled` pausieren (`POST /api/v1/jobs/:jobId/pause`) und ihre IDs notieren. Der ältere Worker claimt `paused`-Jobs nie. Danach beide Status erneut abfragen: Der Schritt ist erst abgeschlossen, wenn dort kein Job mit künftigem `scheduledAt` mehr steht.
+3. Erst nach Abschluss von Schritt 2 die aktuelle Version stoppen. Sie muss vollständig beendet sein, bevor die ältere Version startet. Dann die ältere Version ausrollen.
 4. Clients weiterhin keine Anfragen mit `scheduledAt` senden lassen, bis wieder auf die neue Version aktualisiert wird.
-5. Auf die neue Version aktualisieren und genau die notierten IDs wieder fortsetzen (`POST /api/v1/jobs/:jobId/resume`).
+5. Auf die neue Version aktualisieren und genau die notierten IDs wieder fortsetzen (`POST /api/v1/jobs/:jobId/resume`). Die Jobs erst auf der neuen Version fortsetzen, nie auf der älteren.
 
 ## Cutover und Rollback
 
@@ -220,10 +222,10 @@ Relanto kann asynchrone Zustellberichte (DSNs, RFC 3464) des SMTP-Relays einem J
 
 Schema-Version 16 ergänzt `mail_jobs.error_stage` und zwei Tabellen:
 
-| Tabelle               | Inhalt                                                                                                                                                                                      |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `smtp_handoffs`       | Eine Zeile je verfolgter SMTP-Transaktion: `job_id` (`ON DELETE CASCADE`), `envelope_id` (eindeutig), `acceptance`, `accepted_at`, `dsn_disposition`, `dsn_status_code`, `dsn_reported_at`. |
-| `smtp_bounce_cursors` | Höchste verarbeitete UID je `(mailbox_key, uid_validity)`.                                                                                                                                  |
+| Tabelle               | Inhalt                                                                                                                                                                                                                                                                                                     |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `smtp_handoffs`       | Eine Zeile je verfolgter SMTP-Transaktion: `job_id` (`ON DELETE CASCADE`), `envelope_id` (eindeutig), `acceptance`, `accepted_at`, `dsn_disposition`, `dsn_status_code`, `dsn_reported_at`. Seit Schema-Version 17 außerdem `suppression_applied`: Der Bounce wurde bereits auf die Sperrliste angewendet. |
+| `smtp_bounce_cursors` | Höchste verarbeitete UID je `(mailbox_key, uid_validity)`.                                                                                                                                                                                                                                                 |
 
 Gespeichert werden nur diese normalisierten Felder. Rohberichte, Adressen aus dem Bericht, Diagnosetexte und Zugangsdaten landen weder in der Datenbank noch in Logs oder Antworten. Der Statuscode gehört zum Ergebnis und bleibt bis zum Löschen des Jobs.
 
@@ -343,7 +345,7 @@ Die System-Admin-Oberfläche verwendet eine Session-basierte Anmeldung über Poc
 
 **Token-Widerruf stoppt keine geplanten Jobs:** Ein widerrufenes Token verhindert neue Anfragen, aber bereits eingereihte Jobs bleiben in der Queue und werden zum geplanten Zeitpunkt gesendet. Das ist beabsichtigt. Nach einem Widerruf die ausstehenden Jobs der Anwendung (`queued`, `paused`, `retry_scheduled` mit `scheduledAt`) prüfen und unerwünschte separat abbrechen, mit einem gültigen `send`-Token derselben Anwendung (`POST …/cancel`, leert auch die Inhalte) oder per `DELETE /api/v1/jobs/:jobId` mit `manageApplications`.
 
-Die vollständige API-Beschreibung mit Request-/Response-Schemata steht in `LLMs.txt` (API-Semantik für Integrierende) und in der generierten OpenAPI-Spezifikation `packages/backend/openapi.json` (OpenAPI 3.1, 29 Operationen).
+Die vollständige API-Beschreibung mit Request-/Response-Schemata steht in `LLMs.txt` (API-Semantik für Integrierende) und in der generierten OpenAPI-Spezifikation [`packages/backend/openapi.json`](../../packages/backend/openapi.json) (OpenAPI 3.1).
 
 ### Begriffe im Dashboard
 

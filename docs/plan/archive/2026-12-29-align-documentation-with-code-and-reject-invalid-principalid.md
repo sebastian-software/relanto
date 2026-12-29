@@ -1,6 +1,6 @@
 # Align documentation with code and reject invalid principalId
 
-**Plan status:** Not implemented
+**Plan status:** Implemented
 **Source:** effective-flow plan
 **Recommended workflow:** Bugfix (`effective-flow fix`)
 

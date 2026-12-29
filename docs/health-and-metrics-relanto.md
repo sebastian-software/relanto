@@ -4,7 +4,7 @@ Projektspezifische Umsetzung der [allgemeinen Spezifikation](./health-and-metric
 
 ## Architektur-Kontext
 
-- **Framework:** React Router 7 (SSR, Node-Adapter)
+- **Framework:** React Router (SSR, Node-Adapter)
 - **Datenbank:** SQLite via `better-sqlite3` (synchron)
 - **Worker:** In-Process Poll-Loop (`startWorkerLoop()` in `@relanto/backend/worker`)
 - **Worker-Intervall:** Konfigurierbar via `MAILER_WORKER_INTERVAL_MS` (Default: 2500ms, Min: 250ms)
@@ -147,7 +147,7 @@ Die `mail_jobs`-Tabelle verwendet folgende Status-Werte (definiert in `packages/
 Der Worker setzt vor der Übergabe an den SMTP-Transport intern den Marker `handoff_started_at` (nicht in der API sichtbar). Findet der Startup-Reclaim oder der Per-Tick-Reaper (`MAILER_PROCESSING_TIMEOUT_MS`) einen Job in `processing` vor:
 
 - ohne Marker: Der Job wird erneut eingeplant (`queued` beim Startup-Reclaim, `retry_scheduled` beim Reaper).
-- mit Marker: Der Job wird nicht automatisch erneut versendet, sondern erhält `delivery_uncertain` mit `error_code = 'handoff_interrupted'`, `error_category = 'unknown'` und `error_permanent = 0`. Die Nachricht kann bereits zugestellt worden sein. Ein manueller Retry bleibt möglich; ein spät eintreffender Versanderfolg setzt den Job auf `sent`. Bei Jobs mit strukturierter Adressierung gilt das nur, wenn der Relay alle Empfänger angenommen hat; andernfalls werden die Einzelergebnisse übernommen und der Job bleibt `delivery_uncertain`.
+- mit Marker: Der Job wird nicht automatisch erneut versendet, sondern erhält `delivery_uncertain` mit `error_code = 'handoff_interrupted'`, `error_category = 'unknown'` und `error_permanent = 0`. Die Nachricht kann bereits zugestellt worden sein. Ein manueller Retry bleibt möglich; ein spät eintreffender Versanderfolg setzt den Job auf `sent`. Bei Jobs mit strukturierter Adressierung gilt das nur, wenn der Relay alle Empfänger angenommen hat; andernfalls werden die Einzelergebnisse übernommen. Der Job wird `failed` mit `recipient_suppressed`, wenn alle übrigen Empfänger angenommen wurden und mindestens einer gesperrt ist; sonst bleibt er `delivery_uncertain`.
 
 Die Garantie gilt für Prozessabbrüche, OOM-Kills und Drain-Timeouts beim Shutdown. Bei Absturz des Betriebssystems oder Stromausfall kann das Commit des Markers verloren gehen (WAL mit `synchronous = NORMAL`); dann ist ein einzelnes Duplikat weiterhin möglich.
 
