@@ -236,6 +236,8 @@ function mapActionError(intent: string, error: unknown): string {
     case "Private IPv4 targets are not allowed":
     case "Private IPv6 targets are not allowed":
       return t`Private network targets are not allowed for SMTP validation.`;
+    case "Revoked tokens cannot be rotated":
+      return t`Revoked tokens cannot be rotated. Create a new token instead.`;
     case "Sent jobs cannot be deleted":
       return t`Sent jobs cannot be deleted.`;
     case "SMTP config not found":

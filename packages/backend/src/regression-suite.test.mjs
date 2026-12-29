@@ -316,6 +316,31 @@ describe("regression suite", () => {
       }
     });
 
+    it.each([
+      ["application", "application_tokens", "applicationToken"],
+      ["application-admin", "application_admin_tokens", "applicationAdminToken"],
+    ])("refuses to rotate a revoked %s token and changes nothing", (_kind, table, key) => {
+      const fixture = createFixture();
+      const token = fixture[key];
+      const tokenRow = () =>
+        getDatabase()
+          .prepare(`SELECT revoked_at, hashed_token, updated_at FROM ${table} WHERE id = ?`)
+          .get(token.id);
+
+      revokeToken("system", "systemAdmin", token.id);
+      const before = tokenRow();
+
+      expect(() => rotateToken("system", "systemAdmin", token.id)).toThrowError(
+        "Revoked tokens cannot be rotated",
+      );
+      expect(tokenRow()).toStrictEqual(before);
+      expect(
+        getDatabase()
+          .prepare("SELECT action FROM audit_logs WHERE entity_id = ? AND action LIKE '%.rotated'")
+          .all(token.id),
+      ).toStrictEqual([]);
+    });
+
     it("revokes application tokens so they can no longer authenticate", () => {
       const { applicationToken } = createFixture();
       const accessToken = issueClientAccessToken({

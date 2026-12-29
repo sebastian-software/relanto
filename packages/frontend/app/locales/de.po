@@ -1497,6 +1497,12 @@ msgstr "Widerrufen"
 msgid "Revoked"
 msgstr "Widerrufen"
 
+#: packages/frontend/app/routes/dashboard.action.ts#mapActionError
+msgid "Revoked tokens cannot be rotated. Create a new token instead."
+msgstr ""
+"Widerrufene Tokens können nicht rotiert werden. Erstelle stattdessen ein "
+"neues Token."
+
 #: packages/frontend/app/routes/dashboard.view.tsx#TokenList
 msgid "Rotate secret"
 msgstr "Secret erneuern"

@@ -59,3 +59,16 @@ Tests: `packages/backend/src/regression-suite.test.mjs`
 - DANN lehnt die API das alte Zugriffstoken ab
 
 Tests: `packages/backend/src/regression-suite.test.mjs`
+
+## API-004: Ein widerrufenes Token bleibt widerrufen
+
+Der Widerruf eines Tokens ist endgültig. Relanto rotiert ein widerrufenes Token weder über die API noch über das Dashboard. Die API antwortet mit HTTP 409 und gibt kein neues `clientSecret` aus. Für neue Zugangsdaten ist ein neues Token nötig.
+
+### Szenario: Rotation nach dem Widerruf
+
+- WENN ein Token widerrufen wurde
+- UND ein berechtigter Client `POST /api/v1/tokens/:tokenId/rotate` für dieses Token aufruft
+- DANN antwortet die API mit HTTP 409
+- UND das Token bleibt widerrufen
+
+Tests: `packages/backend/src/regression-suite.test.mjs`, `packages/frontend/app/routes/api.domain-errors.test.ts`

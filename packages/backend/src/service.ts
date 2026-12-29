@@ -2779,6 +2779,7 @@ export function getTokenById(tokenId: string): ApplicationAdminToken | Applicati
  * @param actorType - Role of the actor.
  * @param tokenId - ID of the token to rotate.
  * @returns The updated token record plus the new one-time-visible `clientSecret`.
+ * @throws {Error} If the token does not exist or is revoked.
  */
 export function rotateToken(
   actorId: string,
@@ -2789,19 +2790,24 @@ export function rotateToken(
   const clientSecret = createPlainToken();
   const table = token.kind === "application" ? "application_tokens" : "application_admin_tokens";
 
-  databaseRun(
+  const rotated = databaseGet(
     `UPDATE ${table}
     SET
       hashed_token = ?,
       token_preview = ?,
-      revoked_at = NULL,
       updated_at = ?
-    WHERE id = ?`,
+    WHERE id = ?
+      AND revoked_at IS NULL
+    RETURNING id`,
     hashToken(clientSecret),
     getTokenPreview(clientSecret),
     advanceIsoTimestamp(token.updatedAt),
     tokenId,
   );
+
+  if (!rotated) {
+    throw new Error("Revoked tokens cannot be rotated");
+  }
 
   logAudit(actorType, actorId, `${token.kind}_token.rotated`, `${token.kind}_token`, tokenId, {});
 
