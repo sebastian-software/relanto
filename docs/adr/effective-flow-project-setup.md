@@ -39,3 +39,4 @@ Diese ADR enthält die versionierte Effective-Flow-Konfiguration dieses Projekts
 | tracker.mode                      | remote                     |
 | tracker.remoteToolOverride        | auto                       |
 | executionProfiles.fast.enabled    | true                       |
+| structure.version                 | 2                          |
