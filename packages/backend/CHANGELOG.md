@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.2](https://github.com/sebastian-software/relanto/compare/backend-v0.23.1...backend-v0.23.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* align job cleanup with retention settings ([96eeeee](https://github.com/sebastian-software/relanto/commit/96eeeeeebd691ad4aefc4d320650f41b0c4f93dc))
+* align token rotation with token state ([42d7d9e](https://github.com/sebastian-software/relanto/commit/42d7d9e45bb584bf183ddcd5a9a76a67ed1ad424))
+
 ## [0.23.1](https://github.com/sebastian-software/relanto/compare/backend-v0.23.0...backend-v0.23.1) (2026-12-29)
 
 
