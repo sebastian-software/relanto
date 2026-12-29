@@ -1,6 +1,6 @@
 # 0034: Route-Modul-Splitting für `dashboard.tsx`
 
-**Planungsstatus:** Nicht umgesetzt
+**Planungsstatus:** Umgesetzt
 **Quelle:** Review-Report vom 2026-06-08 zu den React-Router-Future-Flags, Befund R-0000004 (Bericht nicht im Repository)
 **Empfohlener Workflow:** Refactoring (`effective-flow refactor`)
 
@@ -12,7 +12,7 @@
 - **Betroffene Anforderungs-IDs:** keine.
 - **Nicht-Ziele:** kein eigenständiges Refactoring nur für das Splitting, keine Änderung an Verhalten, Routen oder API, keine Änderung an `react-router.config.ts`.
 - **Risiken:** Eine Aufteilung kann Formular-, Filter- und Aufklappzustände beschädigen. Ohne konkreten Anlass steht diesem Risiko kein belegter Nutzen gegenüber.
-- **Offen:** Der ursprüngliche Befund ist weitgehend überholt. Ob der Plan geschlossen wird, entscheidet eine Person.
+- **Abschluss:** Der ursprüngliche Befund ist überholt. Der Plan ist am 2026-12-29 geschlossen worden, die Details stehen unter „Workflow-Abschluss“.
 
 ## Anforderung
 
@@ -42,7 +42,7 @@ Der Workflow ist ein Refactoring, weil eine Aufteilung nur Struktur und Ausliefe
 **Zuletzt bewerteter Versuch:** Kein Versuch unter diesem Plan.
 **Versuche ohne Fortschritt:** 0
 **Bisheriger Ansatz:** Status quo als Standard. Die Aufteilung der Routen und Ansichten entstand außerhalb dieses Plans.
-**Fortsetzungsentscheidung:** Keine.
+**Fortsetzungsentscheidung:** Geschlossen, keine Fortsetzung.
 
 ## Architekturentscheidungen
 
@@ -97,4 +97,12 @@ Die Kriterien gelten nur, wenn eine Extraktion umgesetzt wird:
 
 ## Offene Punkte
 
-- Soll der Plan als überholt geschlossen werden, weil die Aufteilung von `dashboard.tsx` bereits im Code vorliegt, oder soll er für die weitere Aufteilung von `dashboard.view.tsx` und `dashboard.action.ts` offen bleiben?
+- Keine offenen Punkte.
+
+## Workflow-Abschluss
+
+Sebastian hat am 2026-12-29 entschieden, den Plan als überholt zu schließen.
+
+- **Bereits vorhanden:** `action` und Ansichten lagen schon im ersten Commit dieses Repositorys (2026-08-27) in eigenen Modulen neben `dashboard.tsx`. Mit den Umbauten im Dezember 2026 kamen eigene Routen für die Dashboard-Bereiche hinzu. Ein eigener Umsetzungslauf zu diesem Plan ist nicht dokumentiert.
+- **Nicht umgesetzt:** Die weitere Aufteilung von `dashboard.view.tsx` und `dashboard.action.ts` wird nicht verfolgt. Die Akzeptanzkriterien galten nur für diese Extraktion und bleiben deshalb offen markiert.
+- **Bei neuem Anlass:** Ein größerer UI-Umbau oder ein Performance-Budget für das Dashboard bekommt einen neuen Plan.
