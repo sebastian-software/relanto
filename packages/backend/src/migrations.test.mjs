@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDashboardSenderDnsSettings } from "./dashboard-sender-dns.ts";
 import { getDatabase, resetDatabase } from "./db.ts";
 import {
+  applyJobRetention,
   createApplication,
   createApplicationAdmin,
   createApplicationToken,
@@ -635,7 +636,7 @@ describe("legacy schema migration (table rewrite)", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(17);
+    expect(userVersion(database)).toBe(18);
     expect(dueLookupColumns(database)).toEqual(DUE_LOOKUP_COLUMNS);
 
     // The table-rewrite branch drops the legacy tables entirely.
@@ -784,7 +785,7 @@ describe("incremental ALTER/UPDATE migrations", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(17);
+    expect(userVersion(database)).toBe(18);
     expect(dueLookupColumns(database)).toEqual(DUE_LOOKUP_COLUMNS);
 
     // Retention columns added to mail_jobs and backfilled from the owning token.
@@ -859,7 +860,7 @@ describe("no-op migration path", () => {
     // Second open must take the no-op path for every migration.
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(17);
+    expect(userVersion(database)).toBe(18);
     expect(dueLookupColumns(database)).toEqual(DUE_LOOKUP_COLUMNS);
     expect(tableExists(database, "principals")).toBe(false);
     expect(tableExists(database, "access_tokens")).toBe(false);
@@ -873,7 +874,7 @@ describe("smtp config primary-key repair migration", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(17);
+    expect(userVersion(database)).toBe(18);
     expect(dueLookupColumns(database)).toEqual(DUE_LOOKUP_COLUMNS);
     expect(primaryKeyColumns(database, "smtp_configs")).toContain("id");
     expect(
@@ -944,7 +945,7 @@ describe("handoff marker migration (v12 to v13)", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(17);
+    expect(userVersion(database)).toBe(18);
     expect(dueLookupColumns(database)).toEqual(DUE_LOOKUP_COLUMNS);
     expect(columnNames(database, "mail_jobs")).toContain("handoff_started_at");
 
@@ -1101,7 +1102,7 @@ describe("structured recipients migration (v13 to v14)", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(17);
+    expect(userVersion(database)).toBe(18);
     expect(columnNames(database, "mail_jobs")).toStrictEqual(
       expect.arrayContaining(STRUCTURED_COLUMNS),
     );
@@ -1167,7 +1168,7 @@ describe("structured recipients migration (v13 to v14)", () => {
 
     const reopened = getDatabase();
 
-    expect(userVersion(reopened)).toBe(17);
+    expect(userVersion(reopened)).toBe(18);
     expect(
       columnNames(reopened, "mail_jobs").filter((name) => STRUCTURED_COLUMNS.includes(name)),
     ).toHaveLength(STRUCTURED_COLUMNS.length);
@@ -1177,7 +1178,7 @@ describe("structured recipients migration (v13 to v14)", () => {
 
     resetDatabase();
 
-    expect(userVersion(getDatabase())).toBe(17);
+    expect(userVersion(getDatabase())).toBe(18);
   });
 
   it("keeps structured data when a v14 database is opened again", () => {
@@ -1253,7 +1254,7 @@ describe("scheduled delivery migration (v14 to v15)", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(17);
+    expect(userVersion(database)).toBe(18);
     expect(dueLookupColumns(database)).toEqual(DUE_LOOKUP_COLUMNS);
     expect(columnNames(database, "mail_jobs")).toContain("scheduled_at");
 
@@ -1296,7 +1297,7 @@ describe("scheduled delivery migration (v14 to v15)", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(17);
+    expect(userVersion(database)).toBe(18);
     expect(dueLookupColumns(database)).toEqual(DUE_LOOKUP_COLUMNS);
     expect(
       columnNames(database, "mail_jobs").filter((name) => name === "scheduled_at"),
@@ -1332,7 +1333,7 @@ describe("SMTP bounce migration (v15 to v16)", () => {
 
     const database = getDatabase();
 
-    expect(userVersion(database)).toBe(17);
+    expect(userVersion(database)).toBe(18);
     expect(dueLookupColumns(database)).toEqual(DUE_LOOKUP_COLUMNS);
     expect(
       database.prepare("SELECT status, error_stage, scheduled_at FROM mail_jobs").all(),
@@ -1363,8 +1364,97 @@ describe("recipient suppression migration (v16 to v17)", () => {
     legacy.close();
 
     const database = getDatabase();
-    expect(userVersion(database)).toBe(17);
+    expect(userVersion(database)).toBe(18);
     expect(columnNames(database, "smtp_handoffs")).toContain("suppression_applied");
     expect(database.prepare("SELECT * FROM recipient_suppressions").all()).toStrictEqual([]);
+  });
+});
+
+describe("deleted job content migration (v17 to v18)", () => {
+  const CREATED_AT = "2024-04-01T00:00:00.000Z";
+  const CLEARED = {
+    addressing_json: null,
+    attachments_json: "[]",
+    delivery_attempt_id: null,
+    delivery_attempt_recipients_json: null,
+    headers_json: "{}",
+    html: "",
+    recipient_outcomes_json: null,
+    text_body: "",
+  };
+
+  // Creates a current database with filled content columns, then rewinds it to v17.
+  function createVersion17Database() {
+    getDatabase();
+    resetDatabase();
+
+    const legacy = new BetterSqlite3(databasePath);
+    legacy.pragma("foreign_keys = OFF");
+
+    const insertJob = legacy.prepare(
+      `INSERT INTO mail_jobs (
+         id, application_id, config_id, message_id, from_address, to_address, subject, html,
+         text_body, headers_json, attachments_json, addressing_json, recipient_outcomes_json,
+         delivery_attempt_id, delivery_attempt_recipients_json, status, delivery_mode,
+         retry_count, created_at, updated_at, deleted_at
+       ) VALUES (?, 'app-x', 'config-x', 'm', 'a@example.com', 'b@example.com', 's', 'h', 't',
+         '{"X-A":"1"}', '[{"filename":"a.txt"}]', '{"to":[]}', '[]', 'attempt-1', '[]', ?,
+         'queued', 0, '2024-04-01T00:00:00.000Z', '2024-04-01T00:00:00.000Z', ?)`,
+    );
+    insertJob.run("deleted-cancelled", "cancelled", CREATED_AT);
+    insertJob.run("deleted-retry", "retry_scheduled", CREATED_AT);
+    insertJob.run("deleted-sent", "sent", CREATED_AT);
+    insertJob.run("live-failed", "failed", null);
+    insertJob.run("live-queued", "queued", null);
+    insertJob.run("live-sent", "sent", null);
+    legacy.pragma("user_version = 17");
+
+    const before = legacy.prepare("SELECT * FROM mail_jobs ORDER BY id").all();
+    legacy.close();
+
+    return before;
+  }
+
+  function allJobs(database) {
+    return database.prepare("SELECT * FROM mail_jobs ORDER BY id").all();
+  }
+
+  it("clears the content of deleted jobs, leaves other jobs unchanged and runs once", () => {
+    const before = createVersion17Database();
+
+    const database = getDatabase();
+
+    expect(userVersion(database)).toBe(18);
+
+    const expected = before.map((row) => {
+      if (row.deleted_at === null) {
+        return row;
+      }
+
+      const status = row.status === "retry_scheduled" ? "cancelled" : row.status;
+
+      return { ...row, ...CLEARED, status };
+    });
+    expect(allJobs(database)).toStrictEqual(expected);
+
+    resetDatabase();
+    const reopened = getDatabase();
+
+    expect(userVersion(reopened)).toBe(18);
+    expect(allJobs(reopened)).toStrictEqual(expected);
+  });
+
+  it("closes a deleted job in an open status so that a later sweep removes it", () => {
+    createVersion17Database();
+
+    const database = getDatabase();
+    const findRetryJob = () =>
+      database.prepare("SELECT status FROM mail_jobs WHERE id = 'deleted-retry'").get();
+
+    expect(findRetryJob()).toStrictEqual({ status: "cancelled" });
+
+    applyJobRetention("2024-06-01T00:00:00.000Z");
+
+    expect(findRetryJob()).toBeUndefined();
   });
 });

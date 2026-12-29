@@ -614,7 +614,8 @@ export const operations: ApiOperation[] = [
     tags: ["Jobs"],
   },
   {
-    description: "Deletes an owned mail job that is neither processing nor sent.",
+    description:
+      "Deletes an owned mail job that is neither processing nor sent. HTML, text, custom headers and attachments are cleared at once. The remaining job data is removed after `retainFailedJobsDays`.",
     method: "delete",
     operationId: "deleteJob",
     parameters: [jobIdParameter],

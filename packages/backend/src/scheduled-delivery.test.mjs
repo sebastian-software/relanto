@@ -592,7 +592,7 @@ describe("claim gate", () => {
 
     const migrated = getDatabase();
 
-    expect(migrated.prepare("PRAGMA user_version").get().user_version).toBe(17);
+    expect(migrated.prepare("PRAGMA user_version").get().user_version).toBe(18);
     expect(jobRow(job.id).scheduled_at).toBeNull();
     expect(getJob(job.id).scheduledAt).toBeUndefined();
 
@@ -1099,13 +1099,20 @@ describe("claim versus mutation ordering", () => {
 });
 
 describe("administrator deleteJob", () => {
-  it("keeps the content, writes the existing event and audit and releases the key", () => {
+  it("clears the content, writes the existing event and audit and releases the key", () => {
     const { authToken } = createFixture();
     const job = enqueueScheduled(authToken, iso(SCHEDULE_MS), {
-      headers: { "X-Custom": "kept" },
+      attachments: [
+        {
+          contentBase64: createBase64Payload(4),
+          contentDisposition: "attachment",
+          contentType: "text/plain",
+          filename: "note.txt",
+        },
+      ],
+      headers: { "X-Custom": "value" },
       idempotencyKey: "key-delete",
     });
-    const before = jobRow(job.id);
 
     setClock(T0 + 1_000);
     deleteJob("system-admin-1", "systemAdmin", job.id);
@@ -1113,13 +1120,13 @@ describe("administrator deleteJob", () => {
     const after = jobRow(job.id);
 
     expect(after).toMatchObject({
-      attachments_json: before.attachments_json,
+      attachments_json: "[]",
       deleted_at: iso(T0 + 1_000),
-      headers_json: before.headers_json,
-      html: "<p>Hello</p>",
+      headers_json: "{}",
+      html: "",
       idempotency_key: null,
       status: "cancelled",
-      text_body: "Hello",
+      text_body: "",
     });
     expect(eventsOf(job.id).at(-1)).toEqual({ details: { deleted: true }, status: "cancelled" });
     expect(auditsOf(job.id).at(-1)).toEqual({

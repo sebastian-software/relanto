@@ -68,3 +68,45 @@ Tests: `packages/backend/src/regression-suite.test.mjs`
 - DANN bleibt der Job erhalten
 
 Tests: `packages/backend/src/regression-suite.test.mjs`
+
+## DLV-005: Gelöschte und stornierte Jobs verlieren ihre Inhalte sofort
+
+Löscht ein Client einen Job oder storniert er einen geplanten Job, entfernt Relanto im selben Schritt HTML, Text, eigene Header und Anhänge. Betreff, Absender und die erste Empfängeradresse bleiben gespeichert, bis der Job nach `retainFailedJobsDays` endgültig gelöscht wird. Ein vorhandener Fehlertext wird nach `retainErrorDetailsDays` entfernt, spätestens mit dem Job.
+
+### Szenario: Job mit Anhang gelöscht
+
+- WENN ein Job mit HTML, Text, eigenen Headern und einem Anhang weder versendet ist noch gerade verarbeitet wird
+- UND ein berechtigter Client `DELETE /api/v1/jobs/:jobId` aufruft
+- DANN enthält der gespeicherte Job weder HTML noch Text, eigene Header oder Anhänge
+
+Tests: `packages/backend/src/scheduled-delivery.test.mjs`
+
+### Szenario: Fehlertext eines gelöschten Jobs
+
+- WENN ein fehlgeschlagener Job mit Fehlertext gelöscht wurde
+- UND seit dem Löschen `retainErrorDetailsDays` abgelaufen ist, `retainFailedJobsDays` aber noch nicht
+- UND der Aufräumlauf startet
+- DANN enthält der gespeicherte Job keinen Fehlertext mehr
+
+Tests: `packages/backend/src/regression-suite.test.mjs`
+
+## DLV-006: Nicht zugestellte Jobs werden nach ihrer Frist gelöscht
+
+Relanto löscht einen Job im Status `failed`, `delivery_uncertain` oder `cancelled`, sobald seit seinem letzten Zustellergebnis oder seit dem Löschen beziehungsweise Stornieren die Frist `retainFailedJobsDays` abgelaufen ist und der nächste Aufräumlauf stattfindet. Maßgeblich ist die Frist, die das Token beim Anlegen des Jobs hatte. Das Entfernen von Anhängen oder Fehlerdetails verlängert die Frist nicht.
+
+### Szenario: Gelöschter Job nach Ablauf der Frist
+
+- WENN ein Job mit einer Frist von 10 Tagen vor mehr als 10 Tagen gelöscht wurde
+- UND der Aufräumlauf startet
+- DANN löscht Relanto den Job endgültig
+
+Tests: `packages/backend/src/regression-suite.test.mjs`
+
+### Szenario: Fehlgeschlagener Job mit früher entfernten Anhängen
+
+- WENN ein Job mit einer Frist von 10 Tagen vor mehr als 10 Tagen fehlgeschlagen ist
+- UND ein früherer Aufräumlauf seine Anhänge entfernt hat
+- UND der Aufräumlauf startet
+- DANN löscht Relanto den Job endgültig
+
+Tests: `packages/backend/src/regression-suite.test.mjs`

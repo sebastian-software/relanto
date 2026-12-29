@@ -892,10 +892,14 @@ function calculateRetentionCutoff(now: Date, retainDays: number): string {
  * Enforces per-token retention policies on mail jobs in a single database transaction.
  *
  * Executes three operations in order:
- * 1. **Purge** — soft-deletes (`deleted_at`) terminal jobs past their retention window.
+ * 1. **Purge** — removes the rows of terminal jobs past their retention window, including
+ *    soft-deleted ones.
  * 2. **Attachment redaction** — replaces `attachments_json` with `'[]'` for eligible jobs.
  * 3. **Error detail redaction** — nullifies `last_error` and related error columns and
- *    removes the SMTP codes of individual recipients.
+ *    removes the SMTP codes of individual recipients, also on soft-deleted jobs.
+ *
+ * Redaction leaves `updated_at` unchanged, because the retention window of unsent jobs
+ * starts there.
  *
  * Counts are captured before purging so jobs that are both redacted and purged in the
  * same sweep still appear in the redaction totals, matching the previous per-row semantics.
@@ -924,12 +928,9 @@ export function applyJobRetention(now = nowIso()): {
     ) ELSE 0 END`;
 
   const errorCondition = `
-    deleted_at IS NULL
-    AND status IN ('delivery_uncertain', 'failed')
+    status IN ('cancelled', 'delivery_uncertain', 'failed')
     AND ((last_error IS NOT NULL AND last_error <> '') OR ${hasRecipientCodes})
     AND ${JOB_TERMINAL_AT_SQL} <= ${retentionCutoffSql("retain_error_details_days")}`;
-
-  const purgeCondition = `deleted_at IS NULL AND ${JOB_EXPIRED_SQL}`;
 
   const applyRetention = database.transaction((nowValue: string) => {
     const parameters = { now: nowValue };
@@ -948,17 +949,14 @@ export function applyJobRetention(now = nowIso()): {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- COUNT(*) AS count always yields a numeric column.
     const redactedErrorDetails = (errorCountRow as undefined | { count?: number })?.count ?? 0;
 
-    // Purge before redacting so deletion decisions use the original updated_at
-    // (redaction bumps updated_at, which would otherwise move non-sent jobs out of
-    // their purge window).
+    // Purge after counting and before redacting, so expired rows are counted above but
+    // not rewritten below.
     const purgeResult = database
-      .prepare(`DELETE FROM mail_jobs WHERE ${purgeCondition}`)
+      .prepare(`DELETE FROM mail_jobs WHERE ${JOB_EXPIRED_SQL}`)
       .run(parameters);
     const purgedJobs = purgeResult.changes;
 
-    // A single UPDATE keeps both redaction branches evaluated against the pre-update
-    // row, so the attachment redaction cannot shift the error-redaction cutoff (or
-    // vice versa).
+    // A single UPDATE evaluates both redaction branches against the pre-update row.
     database
       .prepare(
         `UPDATE mail_jobs
@@ -975,8 +973,7 @@ export function applyJobRetention(now = nowIso()): {
               CASE WHEN type = 'object' THEN json_remove(value, '$.smtpCode') ELSE json_quote(value) END
             ))
             FROM json_each(recipient_outcomes_json)
-          ) ELSE recipient_outcomes_json END,
-          updated_at = CASE WHEN (${attachmentCondition}) OR (${errorCondition}) THEN @now ELSE updated_at END
+          ) ELSE recipient_outcomes_json END
         WHERE (${attachmentCondition}) OR (${errorCondition})`,
       )
       .run(parameters);
@@ -4308,7 +4305,9 @@ export function retryJob(
  * Sets `status = "cancelled"`, stamps `deleted_at`, and clears `idempotency_key` so
  * the same key can be reused for a new job. Jobs that are currently `processing` or
  * have already been `sent` cannot be deleted. The status is checked by the write itself,
- * so a job claimed in the meantime is never deleted. Message content stays stored.
+ * so a job claimed in the meantime is never deleted. The same write clears the message
+ * content, custom headers and attachments. Retention removes the row after the
+ * failed-job period.
  *
  * @param actorId - ID of the actor deleting the job.
  * @param actorType - Role of the actor.
@@ -4323,13 +4322,18 @@ export function deleteJob(
   const now = nowIso();
 
   runJobTransition(() => {
-    // Retention skips soft-deleted rows, so structured recipient data is cleared here.
+    // The row stays until retention removes it, so content and structured recipient data
+    // are cleared here.
     const deleted = databaseGet(
       `UPDATE mail_jobs
       SET
         status = 'cancelled',
         deleted_at = ?,
         idempotency_key = NULL,
+        html = '',
+        text_body = '',
+        headers_json = '{}',
+        attachments_json = '[]',
         addressing_json = NULL,
         recipient_outcomes_json = NULL,
         delivery_attempt_id = NULL,
@@ -4438,9 +4442,9 @@ export function rescheduleJob(
 /**
  * Cancels a pending scheduled job on behalf of its owning application.
  *
- * Soft-deletes the job and releases its idempotency key like {@link deleteJob}, and also
- * clears the message content, custom headers and attachments. A job the worker claimed
- * first is not changed and nothing is recorded.
+ * Soft-deletes the job, releases its idempotency key and clears the message content, custom
+ * headers and attachments like {@link deleteJob}. A job the worker claimed first is not
+ * changed and nothing is recorded.
  *
  * @param authToken - The authenticated application token.
  * @param jobId - ID of the scheduled mail job.

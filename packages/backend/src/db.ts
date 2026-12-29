@@ -869,6 +869,53 @@ function migrateRecipientSuppressions(databaseInstance: DatabaseSync): void {
     .immediate();
 }
 
+/**
+ * Clears the stored content of soft-deleted jobs (schema version 18).
+ *
+ * Content and structured recipient columns get the values that a deletion writes. A deleted
+ * job in an open status becomes `cancelled`, because retention only removes terminal jobs.
+ * `updated_at` stays unchanged, so the retention window keeps its start.
+ *
+ * The indexes serve the retention sweep, which also covers soft-deleted jobs:
+ * `mail_jobs_status` spares it the content of waiting jobs, and `job_events_job_id` keeps the
+ * cascade from scanning all events for every removed job.
+ *
+ * @param databaseInstance - The SQLite connection to migrate.
+ */
+function migrateDeletedJobContent(databaseInstance: DatabaseSync): void {
+  if (getUserVersion(databaseInstance) >= 18) {
+    return;
+  }
+
+  databaseInstance
+    .transaction(() => {
+      execute(
+        databaseInstance,
+        `
+          UPDATE mail_jobs
+          SET
+            status = CASE
+              WHEN status IN ('sent', 'failed', 'delivery_uncertain', 'cancelled') THEN status
+              ELSE 'cancelled'
+            END,
+            html = '',
+            text_body = '',
+            headers_json = '{}',
+            attachments_json = '[]',
+            addressing_json = NULL,
+            recipient_outcomes_json = NULL,
+            delivery_attempt_id = NULL,
+            delivery_attempt_recipients_json = NULL
+          WHERE deleted_at IS NOT NULL;
+          CREATE INDEX IF NOT EXISTS mail_jobs_status ON mail_jobs(status);
+          CREATE INDEX IF NOT EXISTS job_events_job_id ON job_events(job_id);
+        `,
+      );
+      setUserVersion(databaseInstance, 18);
+    })
+    .immediate();
+}
+
 function migrateLegacySchema(databaseInstance: DatabaseSync): void {
   const userVersion = getUserVersion(databaseInstance);
 
@@ -1356,6 +1403,7 @@ const migrations = [
   migrateScheduledAtSchema,
   migrateSmtpBounceSchema,
   migrateRecipientSuppressions,
+  migrateDeletedJobContent,
   migrateDashboardSetupSchema,
   migrateDashboardDelivery,
 ];

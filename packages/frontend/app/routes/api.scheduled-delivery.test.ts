@@ -783,7 +783,7 @@ describe("POST /api/v1/jobs/:jobId/cancel", () => {
 });
 
 describe("DELETE /api/v1/jobs/:jobId (administrator)", () => {
-  it("still answers 409 for a processing job and 200 for a pending one that keeps its content", async () => {
+  it("still answers 409 for a processing job and 200 for a pending one that loses its content", async () => {
     const context = createContext("delete");
     const cookie = { cookie: await systemAdminCookie() };
     const processingId = await scheduledJob(context, "2026-12-14T11:00:00Z");
@@ -816,7 +816,7 @@ describe("DELETE /api/v1/jobs/:jobId (administrator)", () => {
     expect(pending).toStrictEqual({ body: { ok: true }, status: 200 });
     expect(
       getDatabase().prepare("SELECT html, status FROM mail_jobs WHERE id = ?").get(pendingId),
-    ).toStrictEqual({ html: "<p>Hello</p>", status: "cancelled" });
+    ).toStrictEqual({ html: "", status: "cancelled" });
   });
 });
 
