@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.23.1](https://github.com/sebastian-software/relanto/compare/frontend-v0.23.0...frontend-v0.23.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **api:** reject an invalid principalId with 400 and align docs with code ([a470e31](https://github.com/sebastian-software/relanto/commit/a470e31242b34a71d1134532fa9703ac20f13dea))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @relanto/backend bumped to 0.23.1
+
 ## [0.23.0](https://github.com/sebastian-software/relanto/compare/frontend-v0.22.0...frontend-v0.23.0) (2026-12-15)
 
 
