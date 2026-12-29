@@ -9,6 +9,7 @@ import {
   applyApiFailureRetention,
   authenticateAccessToken,
   applyJobRetention,
+  cancelScheduledJob,
   createApplication,
   createApplicationAdmin,
   createApplicationAdminToken,
@@ -725,6 +726,147 @@ describe("regression suite", () => {
         status: "sent",
       });
     });
+  });
+
+  describe("retention of deleted and redacted jobs", () => {
+    const START_MS = Date.parse("2030-01-01T00:00:00.000Z");
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const afterDays = (days) => new Date(START_MS + days * DAY_MS).toISOString();
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(START_MS));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function setJob(jobId, assignments, ...values) {
+      getDatabase()
+        .prepare(`UPDATE mail_jobs SET ${assignments} WHERE id = ?`)
+        .run(...values, jobId);
+    }
+
+    function findJob(jobId) {
+      return getDatabase().prepare("SELECT * FROM mail_jobs WHERE id = ?").get(jobId);
+    }
+
+    function countEvents(jobId) {
+      return getDatabase()
+        .prepare("SELECT COUNT(*) AS count FROM job_events WHERE job_id = ?")
+        .get(jobId).count;
+    }
+
+    it.each([
+      [
+        "deleted",
+        ({ application, authToken }) => {
+          const job = enqueueMail(authToken, createSendMailInput(), "queued");
+
+          setJob(job.id, "retain_failed_jobs_days = 10");
+          deleteJob(application.id, "application", job.id);
+
+          return job;
+        },
+      ],
+      [
+        "cancelled scheduled",
+        ({ authToken }) => {
+          const job = enqueueMail(
+            authToken,
+            createSendMailInput({ scheduledAt: afterDays(1) }),
+            "queued",
+          );
+
+          setJob(job.id, "retain_failed_jobs_days = 10");
+          cancelScheduledJob(authToken, job.id);
+
+          return job;
+        },
+      ],
+    ])("removes a %s job and its events after the failed-job period", (_name, createRemovedJob) => {
+      const job = createRemovedJob(createFixture());
+
+      expect(applyJobRetention(afterDays(9))).toMatchObject({ purgedJobs: 0 });
+      expect(findJob(job.id)).toBeDefined();
+      expect(countEvents(job.id)).toBeGreaterThan(0);
+
+      expect(applyJobRetention(afterDays(10))).toMatchObject({ purgedJobs: 1 });
+      expect(findJob(job.id)).toBeUndefined();
+      expect(countEvents(job.id)).toBe(0);
+    });
+
+    it("removes the error text of a deleted failed job after the error-detail period", () => {
+      const { application, authToken } = createFixture();
+      const job = enqueueMail(authToken, createSendMailInput(), "queued");
+
+      setJob(
+        job.id,
+        `status = 'failed', last_error = 'SMTP auth failed', error_category = 'auth',
+        error_permanent = 1, retain_error_details_days = 2, retain_failed_jobs_days = 10`,
+      );
+      deleteJob(application.id, "application", job.id);
+
+      applyJobRetention(afterDays(1));
+      expect(findJob(job.id)).toMatchObject({ last_error: "SMTP auth failed" });
+
+      applyJobRetention(afterDays(2));
+      expect(findJob(job.id)).toMatchObject({ error_category: null, last_error: null });
+
+      applyJobRetention(afterDays(10));
+      expect(findJob(job.id)).toBeUndefined();
+    });
+
+    function createRedactableJob(authToken, status) {
+      const job = enqueueMail(
+        authToken,
+        createSendMailInput({ attachments: [createAttachment()] }),
+        "queued",
+      );
+
+      setJob(
+        job.id,
+        `status = ?, updated_at = ?, last_error = 'SMTP failed', retain_attachments_days = 1,
+        retain_error_details_days = 2, retain_failed_jobs_days = 10`,
+        status,
+        afterDays(0),
+      );
+
+      return job;
+    }
+
+    it.each(["failed", "delivery_uncertain"])(
+      "keeps updated_at when redacting a %s job",
+      (status) => {
+        const { authToken } = createFixture();
+        const job = createRedactableJob(authToken, status);
+
+        expect(applyJobRetention(afterDays(3))).toMatchObject({
+          redactedAttachments: 1,
+          redactedErrorDetails: 1,
+        });
+        expect(findJob(job.id)).toMatchObject({
+          attachments_json: "[]",
+          last_error: null,
+          updated_at: afterDays(0),
+        });
+      },
+    );
+
+    it.each(["failed", "delivery_uncertain"])(
+      "removes a redacted %s job at the original end of the failed-job period",
+      (status) => {
+        const { authToken } = createFixture();
+        const job = createRedactableJob(authToken, status);
+
+        applyJobRetention(afterDays(1));
+        applyJobRetention(afterDays(2));
+
+        expect(applyJobRetention(afterDays(10))).toMatchObject({ purgedJobs: 1 });
+        expect(findJob(job.id)).toBeUndefined();
+      },
+    );
   });
 
   describe("api request failures", () => {

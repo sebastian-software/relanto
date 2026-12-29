@@ -3337,7 +3337,7 @@
     },
     "/api/v1/jobs/{jobId}": {
       "delete": {
-        "description": "Deletes an owned mail job that is neither processing nor sent. Requires the `manageApplications` scope.",
+        "description": "Deletes an owned mail job that is neither processing nor sent. HTML, text, custom headers and attachments are cleared at once. The remaining job data is removed after `retainFailedJobsDays`. Requires the `manageApplications` scope.",
         "operationId": "deleteJob",
         "parameters": [
           {

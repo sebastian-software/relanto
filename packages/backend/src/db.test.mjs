@@ -6,13 +6,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { getDatabase, resetDatabase } from "./db.ts";
 
-const EXPECTED_USER_VERSION = 17;
+const EXPECTED_USER_VERSION = 18;
 
 const EXPECTED_MAIL_JOBS_INDEXES = [
   "mail_jobs_status_created_at",
   "mail_jobs_status_updated_at",
   "mail_jobs_application_created_at",
   "mail_jobs_message_id",
+  "mail_jobs_status",
 ];
 
 describe("db migrations", () => {
@@ -64,6 +65,17 @@ describe("db migrations", () => {
     for (const expected of EXPECTED_MAIL_JOBS_INDEXES) {
       expect(rows).toContain(expected);
     }
+  });
+
+  it("finds the events of a removed job through an index", () => {
+    const plan = getDatabase()
+      .prepare("EXPLAIN QUERY PLAN SELECT 1 FROM job_events WHERE job_id = ?")
+      .all("job")
+      .map((row) => row.detail);
+
+    expect(plan).toStrictEqual([
+      "SEARCH job_events USING COVERING INDEX job_events_job_id (job_id=?)",
+    ]);
   });
 
   it("enables WAL journal mode, busy_timeout and synchronous NORMAL on the connection", () => {

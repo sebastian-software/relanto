@@ -581,7 +581,7 @@ Important response behavior:
 - `scheduledAt` is present only for jobs submitted with a schedule and shows the current normalized value, also after a reschedule. A job waiting for its scheduled time reports `deliveryStatus: "queued"`; compare `scheduledAt` with the current time to tell waiting from delayed. It is absent for unscheduled and unknown jobs. A cancelled job is soft-deleted and reported as `unknown`.
 - `terminal` is `false` for `queued`, `processing`, and `retrying`; it is `true` for all final success, failure, cancelled, unknown, or expired states. Exception: a `permanently_failed` result with `errorCode: "handoff_interrupted"` (job status `delivery_uncertain`) is reported as `terminal: true` but can still become `delivered` when a late send result arrives, so clients should keep polling such a job for a while instead of treating it as final.
 - Unknown, deleted, and retention-purged jobs are intentionally represented as `unknown` with `failureCategory: "expired_or_unknown"` because purged jobs no longer have tombstone data.
-- Job status remains queryable only while the job row is retained. The exact window depends on the token retention policy captured when the job was created: `retainSentJobsDays`, `retainFailedJobsDays`, and `retainErrorDetailsDays`. After purge, the API can no longer distinguish an expired job from a never-known `jobId`.
+- Job status remains queryable only while the job row is retained. The exact window depends on the token retention policy captured when the job was created: `retainSentJobsDays`, `retainFailedJobsDays`, and `retainErrorDetailsDays`. After purge, the API can no longer distinguish an expired job from a never-known `jobId`. Deleted and cancelled jobs are reported as `unknown` at once; their rows are removed by retention `retainFailedJobsDays` after the deletion or cancellation.
 - Failure diagnostics are redacted and may be absent after `retainErrorDetailsDays` has elapsed. This includes the `smtpCode` of every recipient outcome of a `failed` or `delivery_uncertain` job; the recipient `status` values remain. Terminal failure still remains visible until the job itself is purged.
 
 ### SMTP delivery reports (`smtpDelivery`)
@@ -668,7 +668,7 @@ Important behavior:
 - Jobs in status `sent` cannot be deleted (`409 Sent jobs cannot be deleted`).
 - A successful delete sets `deletedAt` and transitions the job to `cancelled`; the same `idempotencyKey` may then be reused for a fresh send. For a structured job the stored addressing and recipient outcomes are cleared as well.
 - The delete is a conditional write: a job the worker claims first is not deleted and the request returns `409 Processing jobs cannot be deleted`.
-- This administrative delete keeps the stored message content (HTML, text, headers, attachments). To clear the content of a scheduled job, the owning application uses `POST /api/v1/jobs/:jobId/cancel` instead.
+- The same write clears `html`, `text`, custom headers and attachments of the job. Subject, sender and first recipient address stay stored until retention removes the job `retainFailedJobsDays` after the deletion. Error details are removed after `retainErrorDetailsDays`, at the latest with the job.
 
 ## Endpoint: Reschedule job
 
@@ -735,8 +735,7 @@ Response on success (HTTP `200`):
 Important behavior:
 
 - Only jobs that were submitted with a schedule and are in status `queued`, `paused`, or `retry_scheduled` can be cancelled. The job is soft-deleted (`deletedAt` set, status `cancelled`) and no further delivery attempt is made.
-- The same write clears `html`, `text`, custom headers and attachments of the job and releases its `idempotencyKey`, so a new send with the same key creates a new job. Metadata (including recipient, subject and the error text of an earlier failed attempt) and audit history are kept. For a structured job the stored addressing and recipient outcomes are cleared, as with the administrative delete. Afterwards the job is hidden from `GET /api/v1/jobs/:jobId` and reported as `unknown` by the delivery-status endpoints.
-- This differs from the administrative `DELETE /api/v1/jobs/:jobId`, which keeps the message content.
+- The same write clears `html`, `text`, custom headers and attachments of the job and releases its `idempotencyKey`, so a new send with the same key creates a new job. Metadata (including recipient and subject) stays stored until retention removes the job `retainFailedJobsDays` after the cancellation; the error text of an earlier failed attempt is removed after `retainErrorDetailsDays`, at the latest with the job. Audit history is kept. For a structured job the stored addressing and recipient outcomes are cleared, as with the administrative delete. Afterwards the job is hidden from `GET /api/v1/jobs/:jobId` and reported as `unknown` by the delivery-status endpoints.
 - A job the worker claims first is not cancelled and the request fails with `409`.
 - Cancelling cannot be undone. To only postpone a mail, use `PATCH /api/v1/jobs/:jobId/schedule`.
 
@@ -1106,7 +1105,7 @@ Request body fields:
 - `label` (required, string) — human-readable label, shown in the admin frontend and on the metadata API.
 - `scopes` (required, array of strings) — at least one of `send`, `validate`, `readStatus`, `readConfig`, `manageTokens`, `manageApplications`. Application tokens reject management scopes; pick scopes that match the intended integration.
 - `retainSentJobsDays` (optional, integer) — between `1` and `365`. Default: `30`. Lifetime for sent jobs created by this token.
-- `retainFailedJobsDays` (optional, integer) — between `1` and `365`. Default: `30`. Lifetime for failed/cancelled jobs created by this token.
+- `retainFailedJobsDays` (optional, integer) — between `1` and `365`. Default: `30`. Lifetime for failed, uncertain and cancelled jobs created by this token; for deleted and cancelled jobs it counts from the deletion or cancellation.
 - `retainAttachmentsDays` (optional, integer) — between `1` and `365`. Default: `30`. Lifetime for attachment payloads before they are redacted.
 - `retainErrorDetailsDays` (optional, integer) — between `1` and `365`. Default: `30`. Lifetime for error details before they are redacted.
 
