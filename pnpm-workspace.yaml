@@ -20,7 +20,7 @@ overrides:
   "brace-expansion@<1.1.21": 1.1.22
   "cross-spawn@>=7.0.0 <7.1.1": 7.1.2
   "glob@<=14.0.5": 15.0.3
-  "minimatch@>=7.0.0 <11.0.8": 11.0.12
+  "minimatch@>=7.0.0 <11.0.8": 11.0.25
   "vite>postcss@^8.5.16": "8.5.35"
   # Das ESLint-Plugin verlangt dieselbe Oxlint-Minorversion.
   "eslint-config-setup>eslint-plugin-oxlint": "1.97.0"
