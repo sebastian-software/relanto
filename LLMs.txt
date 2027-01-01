@@ -338,6 +338,10 @@ Query parameters (all optional):
 - `messageId` (string) — exact match on the mail Message-ID.
 - `status` (string) — one of `queued`, `paused`, `processing`, `sent`, `failed`, `retry_scheduled`, `delivery_uncertain`, `cancelled`.
 
+Use UTC (`Z`) or a numeric offset. Encode a literal plus sign as `%2B` in the URL.
+For example, `createdAfter=2026-12-01T01:00:00%2B02:00` excludes a job created at
+`2026-11-30T23:00:00.000Z`. Invalid timestamps return HTTP 400.
+
 Response on success (HTTP `200`):
 
 ```json

@@ -530,8 +530,14 @@ export const operations: ApiOperation[] = [
     parameters: [
       queryParameter("applicationId", "Restrict by application (ignored for application tokens)."),
       queryParameter("configId", "Restrict by SMTP config."),
-      queryParameter("createdAfter", "Only jobs created strictly after this ISO 8601 instant."),
-      queryParameter("createdBefore", "Only jobs created strictly before this ISO 8601 instant."),
+      queryParameter(
+        "createdAfter",
+        "Only jobs created strictly after this ISO 8601 instant (Z or numeric offset, e.g. +02:00).",
+      ),
+      queryParameter(
+        "createdBefore",
+        "Only jobs created strictly before this ISO 8601 instant (Z or numeric offset, e.g. +02:00).",
+      ),
       queryParameter("messageId", "Exact match on the mail Message-ID."),
       queryParameter("status", "Restrict by job status.", {
         $ref: "#/components/schemas/MailJobStatus",

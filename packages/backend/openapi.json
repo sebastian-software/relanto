@@ -3133,7 +3133,7 @@
             }
           },
           {
-            "description": "Only jobs created strictly after this ISO 8601 instant.",
+            "description": "Only jobs created strictly after this ISO 8601 instant (Z or numeric offset, e.g. +02:00).",
             "in": "query",
             "name": "createdAfter",
             "required": false,
@@ -3142,7 +3142,7 @@
             }
           },
           {
-            "description": "Only jobs created strictly before this ISO 8601 instant.",
+            "description": "Only jobs created strictly before this ISO 8601 instant (Z or numeric offset, e.g. +02:00).",
             "in": "query",
             "name": "createdBefore",
             "required": false,
