@@ -3201,6 +3201,34 @@ export function canTokenAccessJob(authToken: AuthenticatedToken, jobId: string):
   return getApplicationById(job.applicationId).applicationAdminId === authToken.applicationAdminId;
 }
 
+const jobInstant = z.iso
+  .datetime({ offset: true })
+  .refine((value) => Number.isFinite(Date.parse(value)));
+const jobWindow = z.object({
+  createdAfter: jobInstant.optional(),
+  createdBefore: jobInstant.optional(),
+});
+
+function appendJobTimeFilters(
+  clauses: string[],
+  values: Array<null | number | string>,
+  filters: { createdAfter?: string; createdBefore?: string },
+) {
+  const { createdAfter, createdBefore } = jobWindow.parse(filters);
+  if (createdAfter) {
+    clauses.push("created_at > ?");
+    values.push(new Date(createdAfter).toISOString());
+  }
+  if (createdBefore) {
+    // Jobs have millisecond precision. A finer upper bound still includes the
+    // job at the start of that millisecond, unless all extra digits are zero.
+    // eslint-disable-next-line regexp/require-unicode-sets-regexp -- The frontend typecheck compiles this source for a target without the `v` flag.
+    const betweenTicks = /\.\d{3,}[1-9]/u.test(createdBefore);
+    clauses.push(betweenTicks ? "created_at <= ?" : "created_at < ?");
+    values.push(new Date(createdBefore).toISOString());
+  }
+}
+
 export function listJobs(
   filters: {
     applicationAdminId?: string;
@@ -3232,15 +3260,7 @@ export function listJobs(
     values.push(filters.configId);
   }
 
-  if (filters.createdAfter) {
-    clauses.push("created_at >= ?");
-    values.push(filters.createdAfter);
-  }
-
-  if (filters.createdBefore) {
-    clauses.push("created_at <= ?");
-    values.push(filters.createdBefore);
-  }
+  appendJobTimeFilters(clauses, values, filters);
 
   if (filters.messageId) {
     clauses.push("message_id = ?");
@@ -3328,15 +3348,7 @@ export function listJobStatusViews(
     values.push(filters.configId);
   }
 
-  if (filters.createdAfter) {
-    clauses.push("created_at >= ?");
-    values.push(filters.createdAfter);
-  }
-
-  if (filters.createdBefore) {
-    clauses.push("created_at <= ?");
-    values.push(filters.createdBefore);
-  }
+  appendJobTimeFilters(clauses, values, filters);
 
   if (filters.messageId) {
     clauses.push("message_id = ?");

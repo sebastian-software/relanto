@@ -721,6 +721,25 @@ describe("api.jobs with real backend: structured recipients", () => {
     rmSync(tempDir, { force: true, recursive: true });
   });
 
+  it("filters the job list by the encoded offset and rejects invalid bounds with HTTP 400", async () => {
+    const jobId = await seedJob(appA, structuredInput(), undefined);
+    getDatabase()
+      .prepare("UPDATE mail_jobs SET created_at = ? WHERE id = ?")
+      .run("2026-11-30T23:00:00.000Z", jobId);
+    requireAdminOrScope.mockResolvedValue({ kind: "token", token: appA });
+    const { loader } = await import("./api.jobs");
+    const list = async (query: string) =>
+      loader({ request: new Request(`http://localhost/api/v1/jobs?${query}`) });
+
+    const equal = await list("createdAfter=2026-12-01T01:00:00%2B02:00");
+    await expect(equal.json()).resolves.toMatchObject({ jobs: [], ok: true });
+    const later = await list("createdBefore=2026-12-01T01:00:01%2B02:00");
+    await expect(later.json()).resolves.toMatchObject({ jobs: [{ id: jobId }], ok: true });
+    const invalid = await list("createdBefore=2026-02-29T12:00:00Z");
+    expect(invalid.status).toBe(400);
+    await expect(invalid.json()).resolves.toMatchObject({ ok: false });
+  });
+
   describe("delivery-status routes", () => {
     it("exposes recipientOutcomes to the authorized caller on both routes", async () => {
       const jobId = await seedJob(

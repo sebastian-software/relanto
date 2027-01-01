@@ -138,6 +138,36 @@ describe("delivery status polling view", () => {
     rmSync(tempDir, { force: true, recursive: true });
   });
 
+  it("compares job creation instants strictly across offsets and fractional precision", () => {
+    const { authToken } = createSendContext();
+    const job = enqueueTestMail(authToken, "creation-window");
+    const instant = "2026-11-30T23:00:00.000Z";
+    getDatabase().prepare("UPDATE mail_jobs SET created_at = ? WHERE id = ?").run(instant, job.id);
+
+    for (const list of [listJobs, listJobStatusViews]) {
+      for (const bound of [instant, "2026-11-30T23:00:00Z", "2026-12-01T01:00:00+02:00"]) {
+        expect(list({ createdAfter: bound })).toEqual([]);
+        expect(list({ createdBefore: bound })).toEqual([]);
+      }
+      const window = {
+        createdAfter: "2026-12-01T00:59:59.999+02:00",
+        createdBefore: "2026-11-30T18:00:00.0001-05:00",
+      };
+      expect(list(window).map(({ id }) => id)).toEqual([job.id]);
+      expect(list({ ...window, applicationId: "other" })).toEqual([]);
+      expect(list({ createdAfter: window.createdBefore })).toEqual([]);
+      expect(list({ createdBefore: "2026-11-30T23:00:00.0000Z" })).toEqual([]);
+    }
+  });
+
+  it("rejects invalid calendar dates, invalid offsets and missing time zones", () => {
+    for (const list of [listJobs, listJobStatusViews]) {
+      expect(() => list({ createdBefore: "2026-02-29T12:00:00Z" })).toThrow(/createdBefore/);
+      expect(() => list({ createdAfter: "2026-01-01T12:00:00+25:00" })).toThrow(/createdAfter/);
+      expect(() => list({ createdAfter: "2026-01-01T12:00:00" })).toThrow(/createdAfter/);
+    }
+  });
+
   it("keeps test sends private and idempotent and counts production sends separately", async () => {
     const { application, authToken } = createSendContext();
     const sendMail = vi.fn().mockResolvedValue({ messageId: "provider-message" });
